@@ -143,10 +143,21 @@ async function capture3D(page, name) {
 }
 
 async function readyAvatar(page, { look = 'nova', bodyFitted = false } = {}) {
-  await page.waitForFunction(expected => {
-    const state = window.A1GltfProof?.snapshot();
-    return state?.state === 'ready' && state.look === expected.look && state.bodyFitted === expected.bodyFitted;
-  }, { look, bodyFitted }, { timeout: 45000 });
+  try {
+    await page.waitForFunction(expected => {
+      const state = window.A1GltfProof?.snapshot();
+      return state?.state === 'ready' && state.look === expected.look && state.bodyFitted === expected.bodyFitted;
+    }, { look, bodyFitted }, { timeout: 45000 });
+  } catch (cause) {
+    const state = await page.evaluate(() => ({
+      viewer: window.A1GltfProof?.snapshot(),
+      status: document.querySelector('#avatar-bridge-status')?.textContent,
+      viewerStatus: document.querySelector('#gltf-status')?.textContent,
+      photoConsent: document.querySelector('#avatar-reference-consent')?.checked,
+      proportionConsent: document.querySelector('#avatar-proportion-consent')?.checked
+    }));
+    throw new Error(`WebGL viewer did not reach ${look}, bodyFitted=${bodyFitted}: ${JSON.stringify(state)}`, { cause });
+  }
   const value = await page.evaluate(() => A1GltfProof.snapshot());
   assert.equal(value.look, look); assert.equal(value.bones, 73); assert.ok(value.skinnedMeshes >= 10);
   // Zoom can cull meshes, and a reused shadow map submits no shadow geometry.
@@ -308,9 +319,12 @@ async function verifyBodyReplacement(browser) {
   const trial = await prepare(browser, { width: 1280, height: 900, touch: false, lang: 'ko' });
   const { page } = trial;
   const consent = page.locator('#avatar-reference-consent');
+  const studioModel = '#studio-personal-model[data-state=ready] canvas';
   try {
     await analyze(page, { personalize: true });
     await readyRecommendations(page);
+    await page.locator(studioModel).waitFor();
+    const firstModel = await canvasHash(page, studioModel);
     assert.equal(trial.calls.includes('/assets/nova-avatar/avatar.glb'), false, 'the primary analysis path does not download Nova');
     assert.equal(await page.locator('#gltf-proof-root:visible').count(), 0);
     await page.locator('#lab-open-avatar').click();
@@ -333,6 +347,8 @@ async function verifyBodyReplacement(browser) {
     assert.deepEqual(await page.evaluate(() => [__flowBodySelections, __flowAnalyses]), [2, 2]);
     await readyAvatar(page, { bodyFitted: true });
     assert.notEqual(await page.locator('#ai-metrics').innerText(), firstMetrics, 'replacement displays the updated body proportions');
+    await page.locator(studioModel).waitFor();
+    assert.notEqual(await canvasHash(page, studioModel), firstModel, 'replacement redraws the owned 2D studio model');
     const secondFrame = await renderedFrame(page);
     const second = PNG.sync.read(secondFrame);
     assert.deepEqual([first.width, first.height], [second.width, second.height], 'the compared frames have identical dimensions');
