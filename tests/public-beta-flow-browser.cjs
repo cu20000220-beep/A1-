@@ -21,6 +21,7 @@ const tracked=['assets/approved-products.json','catalog/source-approvals.json','
 const sources=['assets/local-fashion-core.js','assets/public-beta-bootstrap.js','assets/preview-experience.js','assets/shopping-search.js','assets/product-discovery-view.js','assets/catalog-fitting.js','assets/lab-entry.js','assets/lab-loader.js','assets/product-lab.js','assets/stylist.js','assets/ai-studio.js','index.html','stylist.html','product-lab.html','functions/api/policy.js','functions/api/stylist.js','server/free-beta.mjs','server/ai-stylist.mjs','scripts/build-site.cjs','scripts/lib/catalog-public-headers.cjs','assets/photos/coat.jpg',...tracked];
 sources.push('fitting-studio.html','gltf-proof.html','assets/fitting-studio-view.html','assets/main-fitting-studio.css','assets/avatar-photo-bridge.js','assets/fitting-studio-3d.js','assets/gltf-proof.js','assets/natural-avatar-fit.js','assets/nova-avatar/avatar.glb','assets/proportion-controls.js','assets/proportion-recommendations.js','assets/shopping-conversation.js','assets/site-navigation.js');
 sources.push('assets/product-discovery.js','assets/product-images.js');
+sources.push('assets/studio-personal-model.js','assets/studio/male-sheet.png','assets/studio/female-sheet.png');
 function instrumentPage({realPose}){
  const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);window.__betaUrls=new Set();window.__betaSelections=0;window.__betaReady=0;window.__localReady=0;window.__betaFetches=[];window.__betaPolicyResponses=[];
  URL.createObjectURL=blob=>{const url=create(blob);__betaUrls.add(url);return url;};URL.revokeObjectURL=url=>{__betaUrls.delete(url);revoke(url);};
@@ -38,16 +39,17 @@ function staticHeaders(pathname,text=fs.readFileSync(path.join(dist,'_headers'),
  }
  return headers;
 }
-function privateApprovedFixture(){
+function privateApprovedFixture({fallback=false}={}){
  const {compileCatalog}=require('../scripts/lib/product-catalog.cjs');
  const {PNG}=require('pngjs');
  const now=Date.now(),products=[],sources=[],rasters=new Map();
  for(const [market,currency,price,fit] of [['kr','KRW',49000,'wide'],['us','USD',49,'straight']]){
   const id='PRIVATE-APPROVED-'+market.toUpperCase(),seller='Private retailer fixture '+market.toUpperCase(),domain=market+'.retailer.invalid';
-  const sourceUrl='https://'+domain+'/reviewed-feed',purchaseUrl='https://'+domain+'/products/test-slacks';
-  const imageUrl='https://images.retailer.invalid/'+market+'-slacks.png';
+  const item=fallback?'tee':'slacks';
+  const sourceUrl='https://'+domain+'/reviewed-feed',purchaseUrl='https://'+domain+'/products/test-'+item;
+  const imageUrl='https://images.retailer.invalid/'+market+'-'+item+'.png';
   sources.push({id:'source-'+market,seller,domains:[domain],imageDomains:['images.retailer.invalid'],rightsConfirmed:true,displayApproved:true,fittingUseApproved:true,storageApproved:true,storageEvidenceRef:'Isolated synthetic storage fixture only',validUntil:new Date(now+3600000).toISOString(),evidenceRef:'Isolated synthetic browser fixture only',sourceUrl,retentionHours:1});
-  products.push({id,approvalId:'source-'+market,name:'PRIVATE TEST '+market.toUpperCase()+' SLACKS',brand:'Private test',retailer:seller,category:'bottoms',type:'slacks',fit,gender:'unisex',color:'black',styles:[],occasions:[],price,currency,sizes:['M'],sizeChart:null,imageUrl,fittingImageUrl:imageUrl,sourceUrl,purchaseUrl,permissionChecked:true,stock:'in_stock',lastChecked:new Date(now-1000).toISOString(),tags:[],material:'Cotton test label',shippingCountries:['KR','US']});
+  products.push({id,approvalId:'source-'+market,name:'PRIVATE TEST '+market.toUpperCase()+' '+item.toUpperCase(),brand:'Private test',retailer:seller,category:fallback?'tops':'bottoms',type:fallback?'tshirt':'slacks',fit:fallback?'regular':fit,gender:fallback?'women':'unisex',color:fallback?'beige':'black',styles:[],occasions:[],price,currency,sizes:['M'],sizeChart:null,imageUrl,fittingImageUrl:imageUrl,sourceUrl,purchaseUrl,permissionChecked:true,stock:'in_stock',lastChecked:new Date(now-1000).toISOString(),tags:[],material:'Cotton test label',shippingCountries:['KR','US']});
   // A transparent striped trousers raster checks trim, alpha and aspects. It
   // exists only in a route interception, never in a build or seller feed.
   const png=new PNG({width:120,height:160});
@@ -82,11 +84,12 @@ function privateGarmentFixture(){
    imageUrl,delivery:'local-copy',sha256,bytes,width,height,imageKind:'unverified',checkedAt:now}]
  }};
 }
-async function prepare(browser,handlers,{width=820,height=1180,touch=true,dpr=1,lang='ko',entry='/',host=origin,policyMode='true',serverFlag=policyMode==='false'?'false':'true',tamper=false,late=false,realPose=false,imageFixture=null,approvedFixture=null}={}){
+async function prepare(browser,handlers,{width=820,height=1180,touch=true,dpr=1,lang='ko',entry='/',host=origin,policyMode='true',serverFlag=policyMode==='false'?'false':'true',tamper=false,late=false,realPose=false,imageFixture=null,approvedFixture=null,holdAvatar=false}={}){
  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:dpr,hasTouch:touch,isMobile:touch,locale:lang==='ko'?'ko-KR':'en-US',reducedMotion:'reduce',serviceWorkers:'block'});
  const calls=[],errors=[],routeErrors=[],violations=[],apiResponses=[],stats={databaseCalls:0,forbiddenBindingReads:0};
  const env=environment(serverFlag,stats),privateEnv=environment('false',stats);privateEnv.A1_FREE_BETA_MODE=serverFlag;
  let release,notice;const gate=new Promise(r=>release=r),seen=new Promise(r=>notice=r);
+ let rejectAvatar;const avatarGate=new Promise(resolve=>rejectAvatar=resolve);
  if(tamper)await context.addCookies([{name:'A1_FREE_BETA_MODE',value:'true',url:host},{name:'paid',value:'true',url:host},{name:'plan',value:'PREMIUM',url:host}]);
  const imageManifest=imageFixture?.manifest||JSON.parse(fs.readFileSync(path.join(dist,imageManifestPath),'utf8'));
  const allowedImages=new Set(imageManifest.products.map(row=>row.imageUrl));
@@ -128,6 +131,9 @@ async function prepare(browser,handlers,{width=820,height=1180,touch=true,dpr=1,
     await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:text});return;
    }
    assert.equal(request.method(),'GET');for(const[key,value]of url.searchParams){assert.equal(key,'v');assert.match(value,/^[a-z0-9-]+$/i);}
+   if(holdAvatar&&url.pathname==='/assets/nova-avatar/avatar.glb'){
+    await avatarGate;await route.fulfill({status:503,contentType:'text/plain',body:''});return;
+   }
    if(approvedFixture&&url.pathname==='/assets/approved-products.json'){assert.equal(url.search,'');await route.fulfill({json:approvedFixture.snapshot});return;}
    if(imageFixture&&url.pathname==='/'+observationsPath){assert.equal(url.search,'');await route.fulfill({json:imageFixture.observations});return;}
    if(imageFixture&&url.pathname==='/'+imageManifestPath){
@@ -149,7 +155,7 @@ async function prepare(browser,handlers,{width=820,height=1180,touch=true,dpr=1,
  await context.addInitScript(instrumentPage,{realPose});
  if(tamper)await context.addInitScript(()=>{window.A1_FREE_BETA_MODE=true;window.freeBetaMode=true;localStorage.setItem('A1_FREE_BETA_MODE','true');localStorage.setItem('plan','PREMIUM');});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.exposeFunction('recordBetaCsp',v=>violations.push(v));await page.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>window.recordBetaCsp(e.effectiveDirective)));
- const trial={page,context,calls,errors,routeErrors,violations,apiResponses,stats,seen,release,host,
+ const trial={page,context,calls,errors,routeErrors,violations,apiResponses,stats,seen,release,rejectAvatar,host,
   blockGarmentDelivery(){garmentDeliveryBlocked=true;},revokeGarmentPermission(){garmentPermissionRevoked=true;},permitPurchase(url){permittedPurchase=url;}};trials.push(trial);
  await page.goto(host+entry,{waitUntil:'domcontentloaded'});
  if(host===origin&&!late&&policyMode!=='timeout')await page.waitForFunction(()=>__betaPolicyResponses.some(row=>row.credentials==='omit'));
@@ -204,7 +210,7 @@ function assertEmbeddedTransport(trial,initialUrl){
   'the embedded studio does not fetch a standalone page or a proof HTML template');
 }
 
-async function startEmbeddedPhoto(trial,{throughNavigation=false}={}){
+async function startEmbeddedPhoto(trial,{throughNavigation=false,open3D=true}={}){
  const {page}=trial;
  await ready(page,{free:false});
  if(throughNavigation){
@@ -225,6 +231,16 @@ async function startEmbeddedPhoto(trial,{throughNavigation=false}={}){
  assert.ok(!trial.calls.some(call=>new URL(call.url).pathname.endsWith('.glb')),'no model download before the visitor starts fitting');
  await photo.locator('#ai-photo').setInputFiles(path.join(dist,'assets/photos/man.jpg'));
  await photo.locator('#ai-analyze-fit').click();
+ await studio.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
+ assert.ok(!trial.calls.some(call=>new URL(call.url).pathname.endsWith('.glb')),'recommendations are ready before choosing the optional 3D renderer');
+ assert.equal(await analysisConsent.isChecked(),true);
+ assert.equal(await page.evaluate(()=>__betaSelections),1);
+ if(!open3D){
+  assert.equal(await avatar.isVisible(),false);
+  assertEmbeddedTransport(trial,initialUrl);
+  return {studio,photo,panel,avatar,analysisConsent,initialUrl};
+ }
+ await photo.locator('#lab-open-avatar').click();
  await page.waitForFunction(()=>{
   const frame=window.A1GltfProof?.snapshot();
   return frame?.state==='ready'&&frame.look==='nova'&&frame.bodyFitted&&frame.bodyFitAxes.length>0&&frame.renderCount>0;
@@ -241,9 +257,7 @@ async function startEmbeddedPhoto(trial,{throughNavigation=false}={}){
   await page.screenshot({path:path.join(out,'PRIVATE-embedded-visibility-failure-'+layout.viewport[0]+'.png')});
   throw error;
  });
- assert.equal(await analysisConsent.isChecked(),true);
  assert.equal(await avatar.isVisible(),true);
- assert.equal(await page.evaluate(()=>__betaSelections),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(trial.calls.filter(call=>new URL(call.url).pathname==='/assets/fitting-studio-view').length,1);
  assertEmbeddedTransport(trial,initialUrl);
@@ -258,16 +272,17 @@ async function resetEmbeddedPhoto(page,{photo,avatar,analysisConsent}){
  assert.equal(await analysisConsent.isChecked(),false);
  assert.equal(await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.width*canvas.height),1);
  assert.equal(await page.evaluate(()=>window.A1GltfProof.snapshot().bodyFitted),false);
+ assert.equal(await page.evaluate(()=>window.A1StudioPortrait.fittingTarget()),null);
  assert.equal(await page.evaluate(()=>__betaUrls.size),0);
 }
 
-async function compareInAvatarChat(trial,avatar,message,expectedAvailability){
+async function compareInAvatarChat(trial,studio,message,expectedAvailability){
  const {page,calls}=trial;
- const reply=avatar.locator('#avatar-conversation-replies .shopping-conversation-reply').last();
+ const reply=studio.locator('#avatar-conversation-replies .shopping-conversation-reply').last();
  const comparison=reply.locator('[data-conversation-comparison]');
  const before=calls.length;
- await avatar.locator('#avatar-conversation-input').fill(message);
- await avatar.locator('#avatar-conversation-send').click();
+ await studio.locator('#avatar-conversation-input').fill(message);
+ await studio.locator('#avatar-conversation-send').click();
  await comparison.waitFor();
  assert.equal(await comparison.getAttribute('data-conversation-comparison'),expectedAvailability);
  assert.equal(await reply.locator('a[href="#avatar-recommendation-results"]').count(),1);
@@ -283,7 +298,7 @@ async function verifyPhotoToAvatar(trial){
  const {page}=trial;
  await page.waitForSelector('#shopping-search:visible');
  const embedded=await startEmbeddedPhoto(trial,{throughNavigation:true});
- const {avatar,initialUrl}=embedded;
+ const {studio,avatar,initialUrl}=embedded;
  const results=page.locator('#avatar-recommendation-results'),cards=results.locator('[data-discovery-id]'),canvas=avatar.locator('#gltf-canvas');
  await page.waitForSelector('#avatar-recommendation-results[data-state="ready"]:visible');
  assert.equal(await cards.first().getAttribute('data-discovery-id'),'musinsa-4644434','reported shoulder ratio drives the first result');
@@ -298,7 +313,7 @@ async function verifyPhotoToAvatar(trial){
  const trouserFrame=sha(await canvas.screenshot());
  assert.notEqual(trouserFrame,fittedFrame,'the independent sample renders on the fitted body');
 
- const measurements=avatar.locator('#avatar-proportion-input');
+ const measurements=studio.locator('#avatar-proportion-input');
  await measurements.locator('summary').click();
  await measurements.locator('[data-proportion-field=shoulderWidthCm]').fill('34');
  await measurements.locator('[data-proportion-field=hipWidthCm]').fill('41');
@@ -317,14 +332,14 @@ async function verifyPhotoToAvatar(trial){
 
  await measurements.locator('#avatar-proportion-reset').click();
  await page.waitForFunction(()=>document.querySelector('#avatar-recommendation-results [data-discovery-id]')?.dataset.discoveryId==='musinsa-4644434');
- const input=avatar.locator('#avatar-conversation-input'),send=avatar.locator('#avatar-conversation-send'),replies=avatar.locator('#avatar-conversation-replies');
+ const input=studio.locator('#avatar-conversation-input'),send=studio.locator('#avatar-conversation-send'),replies=studio.locator('#avatar-conversation-replies');
  const apiBefore=trial.calls.filter(call=>new URL(call.url).pathname.startsWith('/api/')).length;
  await input.fill('검정 슬랙스');await send.click();
  await page.waitForFunction(()=>{const ids=[...document.querySelectorAll('#avatar-recommendation-results [data-discovery-id]')].map(card=>card.dataset.discoveryId);return ids.length===2&&ids.includes('musinsa-1168906')&&ids.includes('musinsa-4644434');});
  await replies.getByText(/검정.*슬랙스/).first().waitFor();
  await replies.getByText(/판매 여부 미확인.*공식 상품 페이지/).first().waitFor();
  const historicalNames=await cards.locator('h4').allTextContents();
- const historicalComparison=await compareInAvatarChat(trial,avatar,'compare these','historical');
+ const historicalComparison=await compareInAvatarChat(trial,studio,'compare these','historical');
  assert.match(historicalComparison,/판매 미확인 상품의 확인 당시 정보 비교/);
  for(const name of historicalNames)assert.ok(historicalComparison.includes(name),'comparison keeps the same reference products');
  assert.equal(historicalComparison.match(/49,900/g)?.length,2,'each observation retains its listed price');
@@ -336,7 +351,7 @@ async function verifyPhotoToAvatar(trial){
  const singleCandidateReply=replies.locator('.shopping-conversation-reply').last();
  await singleCandidateReply.getByText(/비교할 후보가 두 개 미만/).waitFor();
  assert.equal(await singleCandidateReply.locator('[data-conversation-comparison]').count(),0);
- await avatar.locator('#avatar-conversation').screenshot({path:path.join(out,'PRIVATE-production-local-style-chat.png')});
+ await studio.locator('#avatar-conversation').screenshot({path:path.join(out,'PRIVATE-production-local-style-chat.png')});
  await input.fill('흰색으로');await send.click();
  await replies.getByText(/현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다/).waitFor();
  assert.equal(await cards.count(),0,'the dialogue returns an empty result rather than unrelated garments');
@@ -369,8 +384,8 @@ async function verifyRealInference(trial){
  const embedded=await startEmbeddedPhoto(trial);
  assert.ok(vendor().some(call=>new URL(call.url).pathname.endsWith('/pose_landmark_lite.tflite')));
  assert.ok(vendor().some(call=>new URL(call.url).pathname.endsWith('.wasm')));
- await embedded.avatar.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
- assert.ok(await embedded.avatar.locator('#avatar-recommendation-results [data-discovery-id]').count()>0);
+ await embedded.studio.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
+ assert.ok(await embedded.studio.locator('#avatar-recommendation-results [data-discovery-id]').count()>0);
  await embedded.avatar.locator('#gltf-canvas').screenshot({path:path.join(out,'PRIVATE-production-real-inference-3d.png')});
  await resetEmbeddedPhoto(page,embedded);
  assertEmbeddedTransport(trial,embedded.initialUrl);
@@ -378,26 +393,39 @@ async function verifyRealInference(trial){
 }
 
 async function verifyMobileConsent(trial){
- const {page}=trial,embedded=await startEmbeddedPhoto(trial),{photo,avatar,analysisConsent,initialUrl}=embedded;
+ const {page}=trial,embedded=await startEmbeddedPhoto(trial),{studio,photo,avatar,analysisConsent,initialUrl}=embedded;
  await page.screenshot({path:path.join(out,'PRIVATE-production-mobile-studio-viewport.png')});
- const results=avatar.locator('#avatar-recommendation-results');
- await avatar.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
+ const results=studio.locator('#avatar-recommendation-results');
+ await studio.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
  const originalPhoto=await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL());
- await avatar.locator('#avatar-proportion-consent').uncheck();
+ await studio.locator('#avatar-proportion-consent').uncheck();
  await page.waitForFunction(()=>window.A1GltfProof?.snapshot().bodyFitted===false);
  assert.equal(await analysisConsent.isChecked(),false);
- assert.equal(await results.isVisible(),false);
- assert.equal(await avatar.locator('#avatar-conversation').isVisible(),false);
+ assert.equal(await results.locator('[data-proportion-reasons]').count(),0);
+ assert.equal(await page.evaluate(()=>window.A1StudioPortrait.fittingTarget()),null);
  assert.equal(await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL()),originalPhoto,'withdrawal preserves the existing local analysis for a later choice');
  await analysisConsent.check();
  await photo.locator('#lab-open-avatar').click();
  await page.waitForFunction(()=>window.A1GltfProof?.snapshot().bodyFitted===true);
- await avatar.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
+ await studio.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
  assert.equal(await page.evaluate(()=>__betaSelections),1);
  await avatar.locator('#gltf-canvas').screenshot({path:path.join(out,'PRIVATE-production-mobile-3d.png')});
  await resetEmbeddedPhoto(page,embedded);
  assertEmbeddedTransport(trial,initialUrl);
  networkClean(trial);
+}
+async function readOwnedPortrait(page,model){
+ return page.evaluate(async model=>{
+  const canvas=window.A1StudioPortrait.fittingTarget(),context=canvas.getContext('2d');
+  const source=new Image();source.src='/assets/studio/'+model+'-sheet.png';await source.decode();
+  const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=90;
+  const cropContext=crop.getContext('2d');cropContext.drawImage(source,0,0,crop.width,crop.height,0,0,crop.width,crop.height);
+  const owned=cropContext.getImageData(0,0,crop.width,crop.height).data;
+  const head=context.getImageData(0,0,crop.width,crop.height).data;
+  const [left,right]=canvas.fittingLandmarks;
+  return {dims:[canvas.width,canvas.height],headMatches:head.every((value,index)=>value===owned[index]),image:canvas.toDataURL(),
+   shoulderWidth:Math.abs(left.x-right.x),landmarkCount:canvas.fittingLandmarks.length};
+ },model);
 }
 async function verifyExpiredImages(trial){
  const {page,host,calls}=trial;
@@ -416,9 +444,58 @@ async function verifyExpiredImages(trial){
  assert.ok(calls.every(call=>new URL(call.url).origin===host));
  networkClean(trial);
 }
+async function verifyRecommendationsWithout3D(trial,fixture){
+ const {page}=trial;
+ await ready(page,{free:false});
+ const studio=page.locator('#main-fitting-studio'),photo=studio.locator('#ai-studio'),results=studio.locator('#avatar-recommendation-results');
+ const input=studio.locator('#avatar-conversation-input'),send=studio.locator('#avatar-conversation-send');
+ const initialUrl=page.url(),novaPath='/assets/nova-avatar/avatar.glb';
+ await analyze(page);
+ await results.locator('[data-discovery-id]').first().waitFor();
+ assert.equal(await photo.locator('#avatar-reference-consent').isChecked(),false);
+ assert.equal(await results.locator('[data-proportion-reasons]').count(),0,'photo-only analysis never personalizes recommendations without permission');
+ assert.equal(await page.evaluate(()=>A1StudioPortrait.fittingTarget()),null);
+ await photo.locator('#avatar-reference-consent').check();
+ await results.locator('[data-proportion-evidence="matched"]').first().waitFor();
+ assert.equal(await studio.locator('#avatar-conversation').isVisible(),true);
+ assert.ok(!trial.calls.some(call=>new URL(call.url).pathname===novaPath),'personalized recommendations are available without downloading Nova');
+
+ const requested=page.waitForRequest(request=>new URL(request.url()).pathname===novaPath);
+ await photo.locator('#lab-open-avatar').click();
+ await requested;
+ await input.fill('여성 베이지 티셔츠');await send.click();
+ const historical=results.locator('[data-discovery-references] [data-discovery-id="29cm-3239399"]');
+ await historical.waitFor();
+ assert.equal(await historical.getAttribute('data-sale-state'),'unconfirmed');
+ assert.equal(await historical.getAttribute('data-proportion-evidence'),'unconfirmed');
+ assert.equal(await historical.locator('[data-proportion-reasons],[data-discovery-fit]').count(),0);
+ const historicalUrl=require('../assets/observed-products.json').products.find(row=>row.id==='29cm-3239399').productUrl;
+ assert.equal(await historical.locator('[data-discovery-buy]').getAttribute('href'),historicalUrl);
+ for(const product of fixture.snapshot.products){
+  const card=results.locator('[data-approved-recommendation="'+product.id+'"]');
+  await card.waitFor();
+  assert.equal(await card.getAttribute('data-sale-state'),'available');
+  assert.equal(await card.getAttribute('data-proportion-evidence'),'unconfirmed');
+  assert.equal(await card.locator('[data-proportion-reasons]').count(),0);
+  assert.equal(await card.locator('[data-discovery-approved-buy]').getAttribute('href'),product.productUrl);
+ }
+ assert.equal(await page.evaluate(()=>A1GltfProof.snapshot().state),'loading');
+ trial.rejectAvatar();
+ await page.waitForFunction(()=>window.A1GltfProof?.snapshot().state==='error');
+ assert.equal(await historical.isVisible(),true,'the viewer error leaves the product list usable');
+ const currentComparison=await compareInAvatarChat(trial,studio,'compare these','current');
+ assert.match(currentComparison,/통화가 달라 가격 순위를 매기지 않습니다/);
+ assert.equal(await input.isEnabled(),true);
+ assert.equal(await page.evaluate(()=>__betaSelections),1);
+ assertEmbeddedTransport(trial,initialUrl);
+ await photo.locator('#ai-clear').click();
+ assert.equal(await results.isVisible(),false);
+ assert.equal(await studio.locator('#avatar-conversation-replies [data-conversation-comparison]').count(),0);
+ networkClean(trial);
+}
 async function verifyRecommendedProduct2D(trial,imageFixture){
- const {page}=trial,embedded=await startEmbeddedPhoto(trial),{studio,photo,avatar,initialUrl}=embedded;
- const item=avatar.locator('#avatar-recommendation-results [data-discovery-id="'+id+'"]');
+ const {page}=trial,embedded=await startEmbeddedPhoto(trial),{studio,photo,initialUrl}=embedded;
+ const item=studio.locator('#avatar-recommendation-results [data-discovery-id="'+id+'"]');
  const action=item.locator('[data-discovery-fit="'+id+'"]');
  const lab=studio.locator('#main-fitting-lab #lab-local-photo-fitting');
  const result=lab.locator('#lab-local-photo-result');
@@ -472,13 +549,13 @@ async function verifyRecommendedProduct2D(trial,imageFixture){
  networkClean(trial);
 }
 async function verifyApprovedJourney(trial,fixture){
- const {page}=trial,embedded=await startEmbeddedPhoto(trial),{studio,photo,avatar,initialUrl}=embedded;
- const results=avatar.locator('#avatar-recommendation-results');
+ const {page}=trial,embedded=await startEmbeddedPhoto(trial,{open3D:false}),{studio,photo,initialUrl}=embedded;
+ const results=studio.locator('#avatar-recommendation-results');
  const kr=fixture.snapshot.products.find(product=>product.currency==='KRW');
  const us=fixture.snapshot.products.find(product=>product.currency==='USD');
  const cards=results.locator('[data-approved-recommendation]');
  const card=product=>cards.filter({has:page.locator('[data-discovery-approved-buy="'+product.id+'"]')});
- const input=avatar.locator('#avatar-conversation-input'),send=avatar.locator('#avatar-conversation-send');
+ const input=studio.locator('#avatar-conversation-input'),send=studio.locator('#avatar-conversation-send');
  const apiBefore=trial.calls.filter(call=>new URL(call.url).pathname.startsWith('/api/')).length;
  await input.fill('검정 슬랙스');await send.click();
  await card(kr).waitFor();await card(us).waitFor();
@@ -490,7 +567,7 @@ async function verifyApprovedJourney(trial,fixture){
   assert.match(await card(product).innerText(),new RegExp(product.currency));
   assert.equal(await card(product).locator('[data-avatar-sample]').count(),0);
  }
- const approvedComparison=await compareInAvatarChat(trial,avatar,'추천 상품 비교해줘','current');
+ const approvedComparison=await compareInAvatarChat(trial,studio,'추천 상품 비교해줘','current');
  assert.match(approvedComparison,/통화가 달라 가격 순위를 매기지 않습니다/);
  assert.match(approvedComparison,/와이드|wide/i);
  assert.match(approvedComparison,/일자|스트레이트|straight/i);
@@ -502,13 +579,27 @@ async function verifyApprovedJourney(trial,fixture){
   assert.ok(approvedComparison.includes(product.price.toLocaleString('ko-KR')+' '+product.currency));
   assert.ok(approvedComparison.includes(new Date(product.checkedAt).toLocaleDateString('ko-KR')));
  }
- const measurements=avatar.locator('#avatar-proportion-input');
+ const measurements=studio.locator('#avatar-proportion-input');
+ const portrait=studio.locator('#studio-personal-model'),modelSelect=portrait.locator('#studio-personal-model-select');
+ await modelSelect.selectOption('male');
+ await portrait.and(page.locator('[data-state="ready"]')).waitFor();
+ const initialModel=await readOwnedPortrait(page,'male');
+ assert.deepEqual(initialModel.dims,[341,512]);
+ assert.equal(initialModel.landmarkCount,18);
+ assert.equal(initialModel.headMatches,true,'MODEL A keeps the head from its own stock sheet');
  await measurements.locator('summary').click();
  await measurements.locator('[data-proportion-field=shoulderWidthCm]').fill('53');
  await measurements.locator('[data-proportion-field=hipWidthCm]').fill('39');
  await measurements.locator('#avatar-proportion-apply').click();
  await page.waitForFunction(id=>document.querySelector('#avatar-recommendation-results [data-approved-recommendation]')?.dataset.approvedRecommendation===id,kr.id);
  assert.match(await card(kr).innerText(),/어깨.*골반|와이드핏/);
+ await page.waitForFunction(previous=>{
+  const canvas=window.A1StudioPortrait.fittingTarget();
+  return canvas&&canvas.toDataURL()!==previous;
+ },initialModel.image);
+ const adjustedModel=await readOwnedPortrait(page,'male');
+ assert.notEqual(adjustedModel.shoulderWidth,initialModel.shoulderWidth,'dimensions change the rendered model landmarks');
+ assert.equal(adjustedModel.headMatches,true,'shape adjustments keep the existing MODEL A face unchanged');
 
  await measurements.locator('#avatar-proportion-reset').click();
  await measurements.locator('[data-proportion-field=torsoCm]').fill('44');
@@ -516,13 +607,20 @@ async function verifyApprovedJourney(trial,fixture){
  await measurements.locator('#avatar-proportion-apply').click();
  await page.waitForFunction(id=>document.querySelector('#avatar-recommendation-results [data-approved-recommendation]')?.dataset.approvedRecommendation===id,us.id);
  assert.match(await card(us).innerText(),/다리.*몸통|일자 실루엣/);
+ await modelSelect.selectOption('female');
+ await portrait.and(page.locator('[data-state="ready"]')).waitFor();
+ const femaleModel=await readOwnedPortrait(page,'female');
+ assert.deepEqual(femaleModel.dims,[341,512]);
+ assert.equal(femaleModel.headMatches,true,'MODEL B keeps its own stock head rather than using the visitor photo');
+ assert.notEqual(femaleModel.image,adjustedModel.image);
 
- const reply=avatar.locator('#avatar-conversation-replies .shopping-conversation-reply').last();
+ const reply=studio.locator('#avatar-conversation-replies .shopping-conversation-reply').last();
  await input.fill('슬랙스를 보여줘');await send.click();
  await reply.getByText(us.name,{exact:true}).waitFor();
  assert.equal(trial.calls.filter(call=>new URL(call.url).pathname.startsWith('/api/')).length,apiBefore,'on-device dialogue does not call an API');
  const action=card(us).locator('[data-discovery-approved-fit="'+us.id+'"]');
  const lab=studio.locator('#main-fitting-lab #lab-local-photo-fitting'),result=lab.locator('#lab-local-photo-result');
+ const fitTarget=lab.locator('#lab-local-fit-target'),fitConsent=lab.locator('#lab-local-photo-consent'),fit=lab.locator('#lab-local-photo-fit');
  const originalPhoto=await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL());
  await action.click();
  await lab.locator('#lab-selected-catalog[data-image-state="ready"]').waitFor();
@@ -534,19 +632,40 @@ async function verifyApprovedJourney(trial,fixture){
  assert.deepEqual(trim,{size:[80,134],stripes:[[125,125,150,255],[65,65,90,255],[0,0,0,0]]},'trimming preserves aspect, stripe colors and transparent pixels');
  const selected=await page.evaluate(()=>A1CatalogFitting.current());
  assert.equal(selected.id,us.id);assert.equal(selected.productUrl,us.productUrl);
- assert.equal(await lab.locator('#lab-local-photo-consent').isChecked(),false);
+ assert.equal(await fitConsent.isChecked(),false);
  assert.equal(await result.isVisible(),false);
- await lab.locator('#lab-local-photo-consent').check();
- await lab.locator('#lab-local-photo-fit').click();await result.waitFor();
+ assert.equal(await fitTarget.inputValue(),'photo','the existing photo fitting remains the default target');
+ await fitConsent.check();
+ await fit.click();await result.waitFor();
  assert.equal(await result.getAttribute('data-product-id'),us.id);
+ assert.equal(await result.getAttribute('data-fit-target'),'photo');
  assert.notEqual(await lab.locator('#lab-local-photo-canvas').evaluate(canvas=>canvas.toDataURL()),originalPhoto);
+ await result.screenshot({path:path.join(out,'PRIVATE-approved-original-photo-fitting.png')});
+
+ await fitTarget.selectOption('portrait');
+ assert.equal(await result.isVisible(),false,'switching the target wipes the previous product preview');
+ assert.equal(await fitConsent.isChecked(),false,'portrait fitting needs its own action even after photo fitting consent');
+ await fit.click();assert.equal(await result.isVisible(),false);
+ await fitConsent.check();await fit.click();await result.waitFor();
+ assert.equal(await result.getAttribute('data-product-id'),us.id);
+ assert.equal(await result.getAttribute('data-fit-target'),'portrait');
+ const portraitPixels=await lab.locator('#lab-local-photo-canvas').evaluate(canvas=>{
+  const base=window.A1StudioPortrait.fittingTarget(),height=base.height-40;
+  const original=base.getContext('2d').getImageData(0,0,base.width,height).data;
+  const fitted=canvas.getContext('2d').getImageData(0,0,base.width,height).data;
+  let different=0;for(let i=0;i<original.length;i+=4)if(Math.abs(original[i]-fitted[i])+Math.abs(original[i+1]-fitted[i+1])+Math.abs(original[i+2]-fitted[i+2])>30)different++;
+  return {width:canvas.width,height:canvas.height,different};
+ });
+ assert.deepEqual([portraitPixels.width,portraitPixels.height],femaleModel.dims);
+ assert.ok(portraitPixels.different>500,'the approved raster changes the studio portrait outside the result caption');
+ await result.screenshot({path:path.join(out,'PRIVATE-approved-studio-portrait-fitting.png')});
  assert.equal(await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL()),originalPhoto);
  assert.equal(await page.evaluate(()=>__betaSelections),1);
  const buy=result.locator('[data-result-catalog-buy="'+us.id+'"]');
  assert.equal(await buy.getAttribute('href'),us.productUrl);
  await buy.evaluate(link=>link.click());
  assertEmbeddedTransport(trial,initialUrl);
- await result.screenshot({path:path.join(out,'PRIVATE-approved-original-photo-fitting.png')});
+ assert.ok(!trial.calls.some(call=>new URL(call.url).pathname.endsWith('.glb')),'the MODEL A/B fitting path does not load any 3D model');
  trial.permitPurchase(us.productUrl);
  await buy.click();await page.waitForURL(us.productUrl);
  networkClean(trial);
@@ -570,7 +689,12 @@ async function verifyApprovedJourney(trial,fixture){
  try{
   {const profile={width:744,height:1133,touch:true,dpr:2},trial=await prepare(browser,handlers,{...profile,policyMode:'false',approvedFixture});
    await verifyApprovedJourney(trial,approvedFixture);
-   report.cases.push({name:'approved-feed-photo-dialogue-cross-market-rerank-original-fitting-exact-purchase',profile,privateFixtureOnly:true,currencies:['KRW','USD'],comparisonWithoutCurrencyRanking:true,separateConsent:true,profileReranking:true,samePhoto:true,merchantNavigationIntercepted:true,passed:true});
+   report.cases.push({name:'approved-feed-photo-dialogue-cross-market-rerank-both-original-fitting-targets-exact-purchase',profile,privateFixtureOnly:true,currencies:['KRW','USD'],comparisonWithoutCurrencyRanking:true,separateConsent:true,profileReranking:true,samePhoto:true,modelABFrontPortraits:true,stockFacePixelsPreserved:true,no3DDownload:true,merchantNavigationIntercepted:true,passed:true});
+   await trial.context.close();}
+  {const profile={width:744,height:1133,touch:true,dpr:2},fixture=privateApprovedFixture({fallback:true});
+   const trial=await prepare(browser,handlers,{...profile,policyMode:'false',approvedFixture:fixture,holdAvatar:true});
+   await verifyRecommendationsWithout3D(trial,fixture);
+   report.cases.push({name:'on-device-recommendations-and-chat-survive-pending-and-failed-optional-renderer',profile,approvedFallbackPrivateFixtureOnly:true,historicalFallback:true,insufficientEvidenceLabeled:true,samePage:true,passed:true});
    await trial.context.close();}
   if(expired){
    const trial=await prepare(browser,handlers);
@@ -596,11 +720,11 @@ async function verifyApprovedJourney(trial,fixture){
   {const trial=await prepare(browser,handlers,{entry:'/stylist'}),{page}=trial;await ready(page);await sendStylist(page);await page.waitForFunction(()=>document.querySelector('[data-stylist-public-beta] [data-stylist-discovery]')?.dataset.state==='ready');assert.equal(await page.locator('[data-stylist-discovery] [data-discovery-id]').count(),2);const post=trial.apiResponses.find(row=>row.path==='/api/stylist'&&row.method==='POST');assert.equal(post.status,200);assert.equal(post.data.mode,'DEMO');assert.equal(post.data.freeBetaMode,true);assert.deepEqual(post.data.products,[]);assert.equal(post.data.usage,null);assert.equal(post.data.comparison,null);assert.deepEqual(post.data.discounts,[]);assert.equal(await page.locator('.stylist-product').count(),0);await page.locator('#stylist-clear').click();assert.equal(await page.locator('[data-stylist-discovery]').count(),0);networkClean(trial);report.cases.push({name:'production-anonymous-actual-server-DEMO-then-separate-public-facts',frontendDemoFallback:false,passed:true});await trial.context.close();}
   {const profile={width:1366,height:900,touch:false},trial=await prepare(browser,handlers,{...profile,policyMode:'false'});
    await verifyPhotoToAvatar(trial);
-   report.cases.push({name:'production-homepage-embedded-desktop-studio-photo-automatic-nova-evidence-ranked-outfit-and-dialogue',profile,serverFreeBeta:false,samePage:true,standaloneHtmlRequests:0,realGeometry:true,privatePoseFixture:true,manualProportionsRerank:true,separateExampleWardrobe:true,localFollowUps:true,historicalComparison:true,comparisonClearedWithAnalysis:true,passed:true});
+   report.cases.push({name:'production-homepage-embedded-desktop-studio-photo-optional-nova-evidence-ranked-outfit-and-dialogue',profile,serverFreeBeta:false,samePage:true,standaloneHtmlRequests:0,realGeometry:true,privatePoseFixture:true,manualProportionsRerank:true,separateExampleWardrobe:true,localFollowUps:true,historicalComparison:true,comparisonClearedWithAnalysis:true,passed:true});
    await trial.context.close();}
   {const profile={width:820,height:1180,touch:true},trial=await prepare(browser,handlers,{...profile,policyMode:'false',realPose:true});
    await verifyRealInference(trial);
-   report.cases.push({name:'production-homepage-embedded-tablet-studio-real-mediapipe-automatically-renders-personalized-nova-and-clothes',profile,samePage:true,standaloneHtmlRequests:0,realInference:true,realGeometry:true,passed:true});
+   report.cases.push({name:'production-homepage-embedded-tablet-studio-real-mediapipe-recommendations-and-optional-personalized-nova',profile,samePage:true,standaloneHtmlRequests:0,realInference:true,realGeometry:true,passed:true});
    await trial.context.close();}
   {const profile={width:390,height:844,touch:true},trial=await prepare(browser,handlers,{...profile,policyMode:'false'});
    await verifyMobileConsent(trial);

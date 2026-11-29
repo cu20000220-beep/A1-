@@ -89,6 +89,7 @@ const publicEntries = [
   'assets/fitting-studio-photo.js',
   'assets/fitting-studio-photo.css',
   'assets/studio',
+  'assets/studio-personal-model.js',
   'assets/gltf-proof.js',
   'assets/gltf-proof.css',
   'assets/humanoid-surface.js',

@@ -74,6 +74,7 @@ try{
  for(const mode of['empty','error']){
   const trial=await prepare(browser,{width:820,lang:'ko'},{mode});await trial.page.goto(origin+'/',{waitUntil:'networkidle'});await trial.page.waitForFunction(m=>document.querySelector('#shopping-discovery')?.dataset.state===(m==='error'?'error':'ready'),mode);
   assert.equal(await trial.page.locator('[data-discovery-id]').count(),0);
+  const fallback=trial.page.locator('#shopping-discovery [data-discovery-search-fallback]');assert.ok(await fallback.isVisible());assert.equal(await fallback.getAttribute('href'),'#shopping-search-results');
   if(mode==='error'){trial.unfail();await trial.page.locator('#shopping-discovery button').click();await trial.page.waitForFunction(()=>document.querySelector('#shopping-discovery').dataset.state==='ready');assert.equal(await trial.page.locator('#shopping-discovery [data-discovery-id]').count(),4);}
   assert.deepEqual(trial.errors,[]);report.cases.push({mode,passed:true});await trial.context.close();
  }

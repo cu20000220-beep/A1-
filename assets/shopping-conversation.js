@@ -81,6 +81,7 @@
       '상품 자료를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.': 'The retailer listings are unavailable. Please try again.',
       '상품 자료는 원화 기준입니다. 원화로 다시 검색해 주세요.': 'The listings use Korean won. Please search in Korean won.',
       '상품 카드에서 체형 비율을 참고한 이유를 확인할 수 있습니다.': 'Check the product cards for any recommendation reasons based on your proportions.',
+      '상품에 공개된 정보만으로는 이 후보의 체형 적합성을 확인할 수 없습니다.': 'The published product details do not establish a match for these proportions.',
       '체형에 맞춰 정렬하려면 사진 분석 또는 직접 입력 후 체형 비율 사용을 선택해 주세요.': 'To rank by body proportions, analyze a photo or enter your measurements and allow their use.',
       '추천 후보 보기': 'See the matches',
       '판매 확인 상품의 판매처 정보 비교': 'Compare verified retailer listings',
@@ -234,14 +235,17 @@
         return false;
       }
       const count = result.count || 0, unconfirmed = result.unconfirmed || 0, references = result.referenceCount || 0;
+      const products = Array.isArray(result.products) ? result.products : [];
       if (count) i18n.setText(pending, '조건에 맞는 추천 후보 {count}개를 찾았습니다.', { count });
       else if (references) i18n.setText(pending, '판매 여부 미확인 · 공식 상품 페이지 {count}개를 참고할 수 있습니다.', { count: references });
       else if (unconfirmed) pending.remove();
       else i18n.setText(pending, '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
       if (unconfirmed) panel.append(element('p', '가격 확인이 필요한 후보가 {count}개 있습니다.', { count: unconfirmed }));
-      if (hasProfile && (count || unconfirmed || references)) panel.append(element('p', '상품 카드에서 체형 비율을 참고한 이유를 확인할 수 있습니다.'));
+      if (hasProfile && products.length) {
+        const reasons = products.some(product => product.proportionReasons?.length);
+        panel.append(element('p', reasons ? '상품 카드에서 체형 비율을 참고한 이유를 확인할 수 있습니다.' : '상품에 공개된 정보만으로는 이 후보의 체형 적합성을 확인할 수 없습니다.'));
+      }
       else if (!hasProfile && wantsBody) panel.append(element('p', '체형에 맞춰 정렬하려면 사진 분석 또는 직접 입력 후 체형 비율 사용을 선택해 주세요.'));
-      const products = Array.isArray(result.products) ? result.products : [];
       const topChoice = products[0];
       if ((count || references) && comparison.test(message.trim().normalize('NFKC'))) appendComparison(panel, products, count > 0);
       else if ((count || references) && typeof topChoice?.name === 'string') {

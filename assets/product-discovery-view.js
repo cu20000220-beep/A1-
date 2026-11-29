@@ -11,8 +11,11 @@
   '실제 상품사진 · 운영자 이용 승인':'Actual product photo · operator-authorized use',
   '내 사진에 이 상품 2D 배치':'Place this product on my photo in 2D',
   '실제 판매 확인 {count}개':'Products verified for sale ({count})',
+  '실제 판매 확인 {count}개 · 공식 상품 참고 {references}개':'Products verified for sale ({count}) · Official product references ({references})',
+  '판매 확인 상품':'Products verified for sale',
   '판매 확인 상품 · 체형 맞춤 추천':'In-stock products for your proportions',
-  '판매자 승인 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.':'Approved seller listings could not load. Reload them or use retailer search.',
+  '일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.':'Some listings could not load. Reload them or use retailer search.',
+  '공개된 상품 정보로는 입력한 신체 비율과의 적합성을 확인할 수 없습니다.':'The published product details do not establish a match for these proportions.',
   '표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.':'Listed price. Check delivery and the final amount with the seller.',
   '상품의 판매 또는 이미지 이용 조건이 변경되었습니다. 상품 정보를 다시 불러오세요.':'Sale or image terms have changed. Reload the listing.',
   '판매 여부 미확인 · 공식 상품 페이지 참고':'Official product references · availability unconfirmed',
@@ -29,7 +32,6 @@
   '상품 정보를 불러오는 중입니다.':'Loading product information.',
   '현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.':'No products match these conditions. Adjust your filters or use the retailer searches.',
   '추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.':'Recommendation data is unavailable. Try the retailer searches.',
-  '현재 조건에서 신체 비율과 연결할 수 있는 상품 특성이 확인되지 않았습니다. 찾는 옷이나 용도를 바꿔 물어보세요.':'No confirmed garment feature matches these proportions and filters. Try asking about a different garment or occasion.',
   '공식 쇼핑몰 검색 보기':'Browse official retailer searches',
   '가슴':'Chest','허리':'Waist','엉덩이':'Hips','안쪽 다리':'Inseam','어깨':'Shoulders','총장':'Length',
   '가격 미확인 · 예산 충족 여부 미확정':'Price unknown · budget match unconfirmed',
@@ -65,6 +67,9 @@
   '와이드핏':'Wide fit','여유핏':'Relaxed fit','허리 밴딩':'Elastic waist','높은 허리선':'High rise',
   '반소매':'Short sleeves','긴소매':'Long sleeves','셋인 숄더':'Set-in shoulder','드롭 숄더':'Drop shoulder',
   '카디건':'Cardigan','일자 실루엣':'Straight silhouette',
+  '판매처 의류 실측표 (cm)':'Seller garment measurements (cm)',
+  '판매처 신체 치수표 (cm)':'Seller body measurements (cm)',
+  '판매처 의류 정보':'Seller garment details',
   '{ratio} ({basis}) · {attribute} 비교에 참고할 상품 표기 {feature}':'{ratio} ({basis}) · Listed {feature} for comparing {attribute}',
   '{ratio} ({basis}) · {attribute} 비교 제안 {feature}':'{ratio} ({basis}) · Consider {feature} when comparing {attribute}'
  });
@@ -182,8 +187,8 @@
   if(!target||target.dataset.discoveryView)return null;
   target.dataset.discoveryView='true';target.classList.add('product-discovery-view');
   let revision=0,disposed=false,last=null,lastProfile=null,lastExcluded=[],reported=null;
-  const heading=node('h3'),notice=node('p'),status=node('p'),imageStatus=node('p'),approvedGroup=node('section'),grid=node('div'),unknown=node('section'),references=node('section'),retry=node('button');
-  const fallback=node('a');fallback.hidden=true;
+  const heading=node('h3'),notice=node('p'),status=node('p'),sourceStatus=node('p'),imageStatus=node('p'),approvedGroup=node('section'),grid=node('div'),unknown=node('section'),references=node('section'),retry=node('button');
+  const fallback=node('a');fallback.hidden=true;fallback.dataset.discoverySearchFallback='';
   const retailerSearch=document.querySelector('#shopping-search-results');
   fallback.href=retailerSearch?'#shopping-search-results':'index.html#shopping-search';
   fallback.addEventListener('click',()=>{const details=retailerSearch?.closest('details');if(details)details.open=true;});
@@ -192,11 +197,12 @@
   I.setText(notice,'공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 재고는 판매처에서 확인하세요.');
   notice.className='product-discovery-intro';
   status.setAttribute('role','status');status.className='product-discovery-status';grid.className='product-discovery-grid';unknown.className='product-discovery-unknown';
+  sourceStatus.setAttribute('role','status');sourceStatus.hidden=true;
   retry.type='button';retry.hidden=true;I.setText(retry,'상품 정보 다시 불러오기');
   imageStatus.setAttribute('role','status');imageStatus.className='product-discovery-image-status';
   references.className='product-discovery-unknown';references.hidden=true;references.dataset.discoveryReferences='';
   approvedGroup.hidden=true;
-  target.replaceChildren(heading,notice,status,fallback,imageStatus,retry,approvedGroup,grid,unknown,references);target.hidden=true;
+  target.replaceChildren(heading,notice,status,sourceStatus,fallback,imageStatus,retry,approvedGroup,grid,unknown,references);target.hidden=true;
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
    available:'상품 원본을 이용해 내 사진에서 2D로 비교합니다.',
@@ -205,8 +211,38 @@
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
   function setFitState(note,state){note.dataset.discoveryFitState=state;note.textContent=I.t(fitStatusText[state]);}
+  const hasProportionEvidence=row=>Boolean(row.proportionReasons?.length);
+  const useProportions=()=>Boolean(requireProportionEvidence&&lastProfile&&Object.keys(lastProfile).length);
+  function preferEvidence(rows){
+   if(!useProportions())return rows;
+   const matches=rows.filter(hasProportionEvidence);
+   return matches.length?matches:rows;
+  }
+  function appendProportionEvidence(row,article,content){
+   const evidence=(row.proportionReasons||[]).map(reason=>proportionText(reason,{evidence:true})).filter(Boolean);
+   if(evidence.length){
+    article.dataset.proportionEvidence='matched';
+    const group=node('div'),list=node('ul');group.className='product-discovery-proportion';group.dataset.proportionReasons='';
+    for(const text of evidence)list.append(node('li',text));
+    group.append(node('strong',I.t('체형을 참고한 이유')),list);content.append(group);
+   }else if(useProportions()){
+    article.dataset.proportionEvidence='unconfirmed';
+    const note=node('p',I.t('공개된 상품 정보로는 입력한 신체 비율과의 적합성을 확인할 수 없습니다.'));
+    note.className='product-discovery-stock';content.append(note);
+   }
+  }
+  function appendSizeChart(details,chart){
+   if(!chart?.rows?.length)return;
+   const names={chest:'가슴',waist:'허리',hips:'엉덩이',inseam:'안쪽 다리',shoulders:'어깨',length:'총장'};
+   const measurements=node('ul');
+   for(const row of chart.rows){
+    const values=Object.entries(row).filter(([key])=>key!=='size').map(([key,value])=>I.t(names[key])+' '+value.toLocaleString(I.locale));
+    measurements.append(node('li',[row.size,...values].join(' · ')));
+   }
+   details.append(node('p',I.t(chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)')),measurements);
+  }
   function approvedCard(row,token,data){
-   const product=row.product,article=node('article');article.className='product-discovery-card';article.dataset.approvedRecommendation=product.id;article.dataset.i18nIgnore='';
+   const product=row.product,article=node('article');article.className='product-discovery-card';article.dataset.approvedRecommendation=product.id;article.dataset.i18nIgnore='';article.dataset.saleState='available';
    const content=node('div');content.className='product-discovery-content';
    const image=node('img');image.className='product-discovery-photo';image.alt=product.name;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
    image.addEventListener('error',()=>{image.hidden=true;article.prepend(node('p',I.t('상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.')));},{once:true});
@@ -216,11 +252,15 @@
    const checked=new Date(product.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    content.append(seller,node('h4',product.name),price,date,node('p',I.t('표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.')));
    if(product.material)content.append(node('p',I.t('소재 {material}',{material:product.material})));
-   const evidence=(row.proportionReasons||[]).map(reason=>proportionText(reason,{evidence:true})).filter(Boolean);
-   if(evidence.length){
-    const group=node('div'),list=node('ul');group.className='product-discovery-proportion';group.dataset.proportionReasons='';
-    for(const text of evidence)list.append(node('li',text));
-    group.append(node('strong',I.t('체형을 참고한 이유')),list);content.append(group);
+   appendProportionEvidence(row,article,content);
+   const fitName=fitLabels[product.fit];
+   if(fitName||product.sizes.length||product.sizeChart?.rows?.length){
+    const details=node('details');details.className='product-discovery-details';
+    details.append(node('summary',I.t('판매처 의류 정보')));
+    if(fitName)details.append(node('p',I.t('판매처 표시 핏 {fit}',{fit:I.t(fitName)})));
+    if(product.sizes.length)details.append(node('p',I.t('표시 사이즈 {sizes}',{sizes:product.sizes.join(', ')})));
+    appendSizeChart(details,product.sizeChart);
+    content.append(details);
    }
    const actions=node('div');actions.className='product-discovery-actions';
    const current=()=>!disposed&&token===revision&&target.isConnected;
@@ -274,13 +314,7 @@
     else if(seasonName&&featureName)reasons.append(node('li',I.t('{season}에 비교할 특성 · 판매처의 {feature} 표기',{season:I.t(seasonName),feature:I.t(featureName)})));
    }
    if(reasons.children.length)content.append(reasons);
-   const proportionReasons=(row.proportionReasons||[]).map(reason=>proportionText(reason,{evidence:true})).filter(Boolean);
-   if(proportionReasons.length){
-    const group=node('div');group.className='product-discovery-proportion';group.dataset.proportionReasons='';
-    const list=node('ul');
-    for(const reason of proportionReasons)list.append(node('li',reason));
-    group.append(node('strong',I.t('체형을 참고한 이유')),list);content.append(group);
-   }
+   appendProportionEvidence(row,article,content);
    const uncertainties=row.warnings.filter(code=>visibleWarnings.has(code));
    if(uncertainties.length){
     const caution=node('p',uncertainties.map(code=>I.t(warningLabels[code])).join(' · '));
@@ -301,15 +335,8 @@
    details.append(node('p',p.material?I.t('소재 {material}',{material:p.material}):I.t('소재 미확인')));
    const fitName=fitLabels[p.fit];
    if(fitName)details.append(node('p',I.t('판매처 표시 핏 {fit}',{fit:I.t(fitName)})));
-   if(p.sizeChart?.rows?.length){
-    const measurements=node('ul');
-    const measurementNames={chest:'가슴',waist:'허리',hips:'엉덩이',inseam:'안쪽 다리',shoulders:'어깨',length:'총장'};
-    for(const row of p.sizeChart.rows){
-     const values=Object.entries(row).filter(([key])=>key!=='size').map(([key,value])=>I.t(measurementNames[key])+' '+value.toLocaleString(I.locale));
-     measurements.append(node('li',[row.size,...values].join(' · ')));
-    }
-    details.append(node('p',I.t('판매처 실측표 (cm)')),measurements);
-   }else details.append(node('p',I.t('실측 미확인')));
+   if(p.sizeChart?.rows?.length)appendSizeChart(details,p.sizeChart);
+   else details.append(node('p',I.t('실측 미확인')));
    const source=node('a',I.t('출처 상품 페이지'));
    source.href=p.sourceUrl;source.rel='noopener noreferrer';source.referrerPolicy='no-referrer';source.dataset.discoverySource=p.id;
    source.addEventListener('click',event=>{if(!event.isTrusted||disposed||token!==revision||!D.safeProductUrl(p.sourceUrl)||source.href!==p.sourceUrl)event.preventDefault();});
@@ -381,7 +408,7 @@
    reported=null;
    target.hidden=false;target.dataset.state='loading';target.dataset.imageState='idle';
    delete target.dataset.count;delete target.dataset.snapshotCount;delete target.dataset.imageCount;
-   imageStatus.textContent='';approvedGroup.replaceChildren();approvedGroup.hidden=true;grid.replaceChildren();unknown.replaceChildren();unknown.hidden=true;references.replaceChildren();references.hidden=true;retry.hidden=true;fallback.hidden=true;I.setText(status,'상품 정보를 불러오는 중입니다.');
+   imageStatus.textContent='';sourceStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;grid.replaceChildren();unknown.replaceChildren();unknown.hidden=true;references.replaceChildren();references.hidden=true;retry.hidden=true;fallback.hidden=true;I.setText(status,'상품 정보를 불러오는 중입니다.');
    const usesObservations=!last.currency||last.currency==='KRW';
    if(!usesObservations&&!includeApproved){target.dataset.state='unsupported';fallback.hidden=false;I.setText(status,'추천 상품의 가격은 원화로 확인했습니다. KRW를 선택하거나 판매처 검색을 이용하세요.');return false;}
    try{
@@ -390,31 +417,34 @@
     const data=observed.value,catalog=registered.value;
     if(!data&&!catalog)throw Error('discovery_unavailable');
     const result=data?D.search(data,last,{profile:lastProfile}):{candidates:[],budgetUnconfirmed:[],snapshotCount:0};
-    const relevant=rows=>requireProportionEvidence&&lastProfile?rows.filter(row=>row.proportionReasons?.length):rows;
     const now=Date.now();
-    const approved=relevant(approvedRecommendations(catalog,last,lastProfile,now));
-    const excluded=new Set([...lastExcluded,...approved.map(row=>new URL(row.product.productUrl).href)]);
-    const unique=rows=>relevant(rows).filter(row=>!excluded.has(new URL(row.product.productUrl).href));
+    const approvedCandidates=approvedRecommendations(catalog,last,lastProfile,now);
+    const excluded=new Set([...lastExcluded,...approvedCandidates.map(row=>new URL(row.product.productUrl).href)]);
+    const unique=rows=>rows.filter(row=>!excluded.has(new URL(row.product.productUrl).href));
     const candidates=unique(result.candidates),budgetUnconfirmed=unique(result.budgetUnconfirmed);
     const live=row=>D.currentlyAvailable(row.product,{now});
-    const sale=candidates.filter(live),liveUnconfirmed=budgetUnconfirmed.filter(live);
-    const referenceRows=[...candidates,...budgetUnconfirmed].filter(row=>!live(row));
-    const saleRows=[...approved,...sale];
+    const observedSale=candidates.filter(live);
+    const saleRows=preferEvidence([...approvedCandidates,...observedSale]);
+    const chosenSale=new Set(saleRows);
+    const approved=approvedCandidates.filter(row=>chosenSale.has(row)),sale=observedSale.filter(row=>chosenSale.has(row));
+    const liveUnconfirmed=preferEvidence(budgetUnconfirmed.filter(live));
+    const referenceRows=preferEvidence([...candidates,...budgetUnconfirmed].filter(row=>!live(row)));
     reported=Object.freeze({
      state:'ready',count:saleRows.length,unconfirmed:liveUnconfirmed.length,referenceCount:referenceRows.length,
      products:Object.freeze((saleRows.length?saleRows:referenceRows).slice(0,3).map(row=>summarize(row,Boolean(saleRows.length))))
     });
-    target.dataset.state='ready';target.dataset.count=String(candidates.length);target.dataset.snapshotCount=String(result.snapshotCount);
-    fallback.hidden=Boolean(saleRows.length||liveUnconfirmed.length);
+    const referenceWithBudget=new Set(budgetUnconfirmed);
+    target.dataset.state='ready';target.dataset.count=String(sale.length+referenceRows.filter(row=>!referenceWithBudget.has(row)).length);target.dataset.snapshotCount=String(result.snapshotCount);
+    const partial=observed.status==='rejected'||registered.status==='rejected';
+    fallback.hidden=!partial&&Boolean(saleRows.length||liveUnconfirmed.length);
+    if(partial){I.setText(sourceStatus,'일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.');sourceStatus.hidden=false;retry.hidden=false;}
     if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
-    else if(!approved.length&&!candidates.length&&!budgetUnconfirmed.length)I.setText(status,requireProportionEvidence&&lastProfile?'현재 조건에서 신체 비율과 연결할 수 있는 상품 특성이 확인되지 않았습니다. 찾는 옷이나 용도를 바꿔 물어보세요.':'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
-    else I.setText(status,'실제 판매 확인 {count}개',{count:saleRows.length+liveUnconfirmed.length});
+    else if(!saleRows.length&&!referenceRows.length&&!liveUnconfirmed.length)I.setText(status,'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
+    else I.setText(status,referenceRows.length?'실제 판매 확인 {count}개 · 공식 상품 참고 {references}개':'실제 판매 확인 {count}개',{count:saleRows.length+liveUnconfirmed.length,references:referenceRows.length});
     if(approved.length){
      const list=node('div');list.className='product-discovery-grid';
      for(const row of approved)list.append(approvedCard(row,token,catalog));
-     approvedGroup.append(node('h4',I.t('판매 확인 상품 · 체형 맞춤 추천')),list);approvedGroup.hidden=false;
-    }else if(registered.status==='rejected'){
-     approvedGroup.append(node('p',I.t('판매자 승인 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.')));approvedGroup.hidden=false;retry.hidden=false;
+     approvedGroup.append(node('h4',I.t(approved.some(hasProportionEvidence)?'판매 확인 상품 · 체형 맞춤 추천':'판매 확인 상품')),list);approvedGroup.hidden=false;
     }
     for(const row of sale)grid.append(card(row,token,true));
     function renderGroup(section,title,rows,available){
@@ -425,9 +455,9 @@
     }
     renderGroup(unknown,'가격 미확인 · 예산 충족 여부 미확정',liveUnconfirmed,true);
     renderGroup(references,'판매 여부 미확인 · 공식 상품 페이지 참고',referenceRows,false);
-    if(showImages&&(candidates.length||budgetUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);
+    if(showImages&&(sale.length||referenceRows.length||liveUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);
     return true;
-   }catch{if(disposed||token!==revision)return false;target.dataset.state='error';grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();I.setText(status,'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;return false;}
+   }catch{if(disposed||token!==revision)return false;target.dataset.state='error';grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();I.setText(status,'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=false;return false;}
   }
   function clear(){revision++;last=lastProfile=reported=null;lastExcluded=[];target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;approvedGroup.replaceChildren();grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();status.textContent='';imageStatus.textContent='';delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}
