@@ -50,6 +50,26 @@ try{
   assert.equal(trial.calls.filter(u=>new URL(u).pathname==='/assets/observed-products.json').length,1,'one static metadata GET per page, no search payload requests');
   await page.goto(origin+'/stylist',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),profile.lang);let answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');assert.equal(await answer.locator('[data-discovery-id]').count(),2);assert.equal(await answer.locator('img').count(),0);assert.equal(await page.locator('.stylist-product').count(),0,'observed facts never masquerade as approved feed products');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await answer.screenshot({path:path.join(out,'stylist-'+profile.lang+'-'+profile.width+'.png')});await page.locator('#stylist-clear').click();assert.equal(await page.locator('[data-stylist-discovery]').count(),0);
+  // The same product snapshot and query must not ignore consented body proportions.
+  await page.locator('details.stylist-analysis > summary').click();
+  await page.locator('#stylist-analysis-consent').check();
+  await page.locator('[name=shoulderHipRatio]').fill('1.37');
+  await page.locator('[name=legTorsoRatio]').fill('1.42');
+  answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');
+  assert.equal(await answer.locator('[data-discovery-id]').count(),2);
+  assert.equal(await answer.locator('[data-proportion-reasons]').count(),2,'consented profile must reach the observed-product ranking');
+  await page.locator('#stylist-analysis-consent').uncheck();
+  assert.equal(await page.locator('[data-stylist-discovery]').count(),0,'revocation must remove personalized results');
+  await page.locator('#stylist-analysis-consent').check();
+  await page.locator('[name=shoulderHipRatio]').fill('0.8');
+  await page.locator('[name=legTorsoRatio]').fill('1.95');
+  answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');
+  assert.equal(await answer.locator('[data-discovery-id]').count(),0,'a different profile without matching evidence cannot receive the same generic candidates');
+  await page.locator('#stylist-analysis-consent').uncheck();
+  answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');
+  assert.equal(await answer.locator('[data-discovery-id]').count(),2,'generic results remain available after revocation');
+  assert.equal(await answer.locator('[data-proportion-reasons]').count(),0);
+  await page.locator('#stylist-clear').click();
   assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage)),[]);assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['a1-fashion:language']);assert.deepEqual(trial.errors,[]);assert.deepEqual(trial.violations,[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   for(const url of trial.calls)assert.doesNotMatch(url,/010-1234|shoulderHipRatio|legTorsoRatio|metrics|base64/);
   await page.goto(origin+'/',{waitUntil:'networkidle'});await searchMain(page,'남성 검정 슬랙스 5만원 이하');const genuine=page.locator('[data-discovery-buy="SYNTHETIC-OBSERVATION-1"]').first();trial.merchant(await genuine.getAttribute('href'));await genuine.click();assert.equal(page.url(),'https://www.musinsa.com/products/1168906');report.cases.push({profile,privateFixtures:true,mainAndStylist:true,noImages:true,noPaidAPI:true,guardedDirectNavigation:true});await trial.context.close();

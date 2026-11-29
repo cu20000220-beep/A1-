@@ -304,11 +304,20 @@
   }
   // This is a public, static-data supplement to a successful server response.
   // It never replaces the Production request, membership checks or live reply.
-  // Store only canonical clothing fields while policy bootstrap is pending.
+  // Keep consented, dimensionless styling ratios only in this page's memory.
+  // Never put them into the catalog URL, storage, or a retailer link.
+  function discoveryProfile(request){
+    if(request?.consents?.analysis!==true||!$('#stylist-analysis-consent').checked)return null;
+    try{
+      const {shoulderHipRatio,legTorsoRatio}=request.metrics||{};
+      const profile=window.A1ProportionProfile?.build({shoulderHipRatio,legTorsoRatio});
+      return profile&&Object.keys(profile).length?profile:null;
+    }catch{return null;}
+  }
   function queuePublicDiscovery(bubble,result,request){
     if(preview||result.mode!=='DEMO'||result.freeBetaMode!==true||!request||!Query||result.needsClarification)return;
     let conditions;try{conditions=resolvePreviewNeeds({message:request.message,preferences:request.preferences});}catch{return;}
-    publicDiscoveryPending.set(bubble,{conditions:Object.freeze({...conditions}),generation});
+    publicDiscoveryPending.set(bubble,{conditions:Object.freeze({...conditions}),profile:discoveryProfile(request),generation});
     attachPublicDiscoveries();
   }
   function attachPublicDiscoveries(){
@@ -319,8 +328,8 @@
       const supplement=node('section');supplement.dataset.stylistPublicBeta='';
       const note=node('p');I.setText(note,'서버 DEMO 상담 후 공개 상품 자료를 별도로 표시합니다. 실시간 상품 검증이나 AI 착용 결과가 아닙니다.');
       const section=node('section');section.dataset.stylistDiscovery='';supplement.append(note,section);bubble.append(supplement);
-      const view=window.A1ProductDiscoveryView.create(section);
-      if(view){discoveryViews.add(view);view.search(record.conditions);}else supplement.remove();
+      const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(record.profile)});
+      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile});}else supplement.remove();
       publicDiscoveryPending.delete(bubble);
     }
   }
@@ -336,7 +345,7 @@
     const products = (Array.isArray(result.products)?result.products:[]).slice(0,12);
     if (products.length) for (const product of products) { const card = productCard(product); if (card) bubble.append(card); }
     else if(!result.needsClarification)bubble.append(node('p',t(preview&&window.A1ProductDiscoveryView?'현재 조건에 맞는 승인 피드 상품은 없습니다. 공식페이지 확인 후보는 별도로 표시합니다.':'현재 조건에 맞는 검증 상품이 없습니다. 상품·가격·할인율을 생성하지 않습니다.')));
-    if(preview&&result.clothingConditions&&!result.needsClarification&&window.A1ProductDiscoveryView){const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);const view=window.A1ProductDiscoveryView.create(section);if(view){discoveryViews.add(view);view.search(result.clothingConditions);}}
+    if(preview&&result.clothingConditions&&!result.needsClarification&&window.A1ProductDiscoveryView){const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);const profile=discoveryProfile(request);const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(profile)});if(view){discoveryViews.add(view);view.search(result.clothingConditions,{profile});}}
     const bodySuggestions=renderBodySuggestions(result);if(bodySuggestions)bubble.append(bodySuggestions);
     if (Array.isArray(result.searchLinks) && result.searchLinks.length) {
       const links = node('div',undefined,'stylist-search-links'); links.append(node('p',t('판매처 검색 연결 · 개별 상품 연동이 아닙니다.')));
