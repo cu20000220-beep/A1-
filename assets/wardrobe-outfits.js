@@ -1,4 +1,4 @@
-/* Build outfits from reviewed offers already matched to the user's conditions. */
+/* Build outfits from approved listings already matched to the user's conditions. */
 'use strict';
 ((root, factory) => {
   const common = typeof module === 'object' && module.exports;
@@ -47,7 +47,7 @@
   function approvedItem(row, conditions, now) {
     const product = row?.product;
     if (!product || row.suitability?.excluded || product.sourceVerified !== true || product.demo || product.fixture
-      || product.commercial?.sponsored || product.stock !== 'in_stock' || !fold(product.approvalId)
+      || product.commercial?.sponsored || !fold(product.approvalId)
       || !/^[A-Za-z0-9_.:-]{1,160}$/.test(product.id || '') || !slots.includes(product.category)
       || !Number.isSafeInteger(product.checkedAt) || product.checkedAt <= 0 || product.checkedAt > now
       || !Number.isSafeInteger(product.expiresAt) || product.expiresAt <= now || !getCatalog()?.safeBuyerUrl(product.productUrl)) return false;

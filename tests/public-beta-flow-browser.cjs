@@ -88,9 +88,9 @@ function privateGarmentFixture(){
  const observations=JSON.parse(fs.readFileSync(path.join(dist,observationsPath),'utf8'));
  const product=observations.products.find(row=>row.id===id);
  const imageUrl='/assets/catalog-images/'+id+'.jpg',now=Date.now();
- // Synthetic stock and image permission never replace the published data.
+ // Private image authorization never replaces the published data.
  observations.observedAt=now;
- Object.assign(product,{stock:'in_stock',checkedAt:now});
+ Object.assign(product,{stock:'unknown',checkedAt:now});
  return {raster,imageUrl,observations,manifest:{
   version:1,authorization:{basis:'operator-attestation',reference:'private-browser-fixture',recordedAt:now,validUntil:now+3600000,display:true,local2DFitting:true,externalProcessing:false},
   products:[{id,productUrl:product.productUrl,sourceImageUrl:'https://image.msscdn.net/thumbnails/images/goods_img/20000101/1/private-fixture.jpg?w=100',
@@ -289,7 +289,7 @@ async function resetEmbeddedPhoto(page,{photo,avatar,analysisConsent}){
  assert.equal(await page.evaluate(()=>__betaUrls.size),0);
 }
 
-async function compareInAvatarChat(trial,studio,message,expectedAvailability){
+async function compareInAvatarChat(trial,studio,message){
  const {page,calls}=trial;
  const reply=studio.locator('#avatar-conversation-replies .shopping-conversation-reply').last();
  const comparison=reply.locator('[data-conversation-comparison]');
@@ -297,7 +297,6 @@ async function compareInAvatarChat(trial,studio,message,expectedAvailability){
  await studio.locator('#avatar-conversation-input').fill(message);
  await studio.locator('#avatar-conversation-send').click();
  await comparison.waitFor();
- assert.equal(await comparison.getAttribute('data-conversation-comparison'),expectedAvailability);
  assert.equal(await reply.locator('a[href="#avatar-recommendation-results"]').count(),1);
  assert.equal(await page.locator('#avatar-recommendation-results').isVisible(),true);
  assert.ok(!(await reply.innerText()).includes(message),'a request to compare is not echoed as a new reply');
@@ -350,10 +349,10 @@ async function verifyPhotoToAvatar(trial){
  await input.fill('검정 슬랙스');await send.click();
  await page.waitForFunction(()=>{const ids=[...document.querySelectorAll('#avatar-recommendation-results [data-discovery-id]')].map(card=>card.dataset.discoveryId);return ids.length===2&&ids.includes('musinsa-1168906')&&ids.includes('musinsa-4644434');});
  await replies.getByText(/검정.*슬랙스/).first().waitFor();
- await replies.getByText(/판매 여부 미확인.*공식 상품 페이지/).first().waitFor();
+ await replies.getByText(/조건에 맞는 추천 후보 2개를 찾았습니다/).first().waitFor();
  const historicalNames=await cards.locator('h4').allTextContents();
- const historicalComparison=await compareInAvatarChat(trial,studio,'compare these','historical');
- assert.match(historicalComparison,/판매 미확인 상품의 확인 당시 정보 비교/);
+ const historicalComparison=await compareInAvatarChat(trial,studio,'compare these');
+ assert.match(historicalComparison,/추천 상품의 판매처 정보 비교/);
  for(const name of historicalNames)assert.ok(historicalComparison.includes(name),'comparison keeps the same reference products');
  assert.equal(historicalComparison.match(/49,900/g)?.length,2,'each observation retains its listed price');
  assert.doesNotMatch(historicalComparison,/통화가 달라/);
@@ -448,12 +447,12 @@ async function verifyExpiredImages(trial){
  assert.equal(await card(page).locator('[data-discovery-buy]').getAttribute('href'),sellerUrl);
  const status=card(page).locator('[data-discovery-fit-state]');
  assert.equal(await status.isVisible(),true);
- assert.match(await status.getAttribute('data-discovery-fit-state'),/^(?:stock|rights)-unconfirmed$/);
+ assert.equal(await status.getAttribute('data-discovery-fit-state'),'rights-unconfirmed');
  assert.equal(await card(page).locator('[data-avatar-sample]').count(),0);
  assert.equal(await page.locator('#shopping-discovery .product-discovery-media,#shopping-discovery [data-discovery-fit]').count(),0);
  await page.evaluate(id=>A1CatalogFitting.openObserved(id),id);
  assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);
- assert.match(await page.locator('#catalog-fitting-status').innerText(),/판매 여부|이용 권한/);
+ assert.match(await page.locator('#catalog-fitting-status').innerText(),/이용 권한/);
  assert.ok(calls.every(call=>new URL(call.url).origin===host));
  networkClean(trial);
 }
@@ -477,9 +476,8 @@ async function verifyRecommendationsWithout3D(trial,fixture){
  await photo.locator('#lab-open-avatar').click();
  await requested;
  await input.fill('여성 베이지 티셔츠');await send.click();
- const historical=results.locator('[data-discovery-references] [data-discovery-id="29cm-3239399"]');
+ const historical=results.locator('[data-discovery-official] [data-discovery-id="29cm-3239399"]');
  await historical.waitFor();
- assert.equal(await historical.getAttribute('data-sale-state'),'unconfirmed');
  assert.equal(await historical.getAttribute('data-proportion-evidence'),'unconfirmed');
  assert.equal(await historical.locator('[data-proportion-reasons],[data-discovery-fit]').count(),0);
  const historicalUrl=require('../assets/observed-products.json').products.find(row=>row.id==='29cm-3239399').productUrl;
@@ -487,7 +485,6 @@ async function verifyRecommendationsWithout3D(trial,fixture){
  for(const product of fixture.snapshot.products){
   const card=results.locator('[data-approved-recommendation="'+product.id+'"]');
   await card.waitFor();
-  assert.equal(await card.getAttribute('data-sale-state'),'available');
   assert.equal(await card.getAttribute('data-proportion-evidence'),'unconfirmed');
   assert.equal(await card.locator('[data-proportion-reasons]').count(),0);
   assert.equal(await card.locator('[data-discovery-approved-buy]').getAttribute('href'),product.productUrl);
@@ -496,7 +493,7 @@ async function verifyRecommendationsWithout3D(trial,fixture){
  trial.rejectAvatar();
  await page.waitForFunction(()=>window.A1GltfProof?.snapshot().state==='error');
  assert.equal(await historical.isVisible(),true,'the viewer error leaves the product list usable');
- const currentComparison=await compareInAvatarChat(trial,studio,'compare these','current');
+ const currentComparison=await compareInAvatarChat(trial,studio,'compare these');
  assert.match(currentComparison,/통화가 달라 가격 순위를 매기지 않습니다/);
  assert.equal(await input.isEnabled(),true);
  assert.equal(await page.evaluate(()=>__betaSelections),1);
@@ -524,7 +521,7 @@ async function verifyRecommendedProduct2D(trial,imageFixture){
  assert.equal(await original.evaluate(image=>image.currentSrc),new URL(imageFixture.imageUrl,trial.host).href);
  const selected=await page.evaluate(()=>A1CatalogFitting.current());
  assert.equal(selected.id,id);
- assert.equal(selected.stock,'in_stock');
+ assert.equal(selected.stock,'unknown');
  assert.equal(selected.productUrl,sellerUrl);
  assert.equal(selected.fittingImageUrl,imageFixture.imageUrl);
  assert.equal(await lab.locator('[data-selected-catalog-buy="'+id+'"]').getAttribute('href'),sellerUrl);
@@ -580,7 +577,7 @@ async function verifyApprovedJourney(trial,fixture){
   assert.match(await card(product).innerText(),new RegExp(product.currency));
   assert.equal(await card(product).locator('[data-avatar-sample]').count(),0);
  }
- const approvedComparison=await compareInAvatarChat(trial,studio,'추천 상품 비교해줘','current');
+ const approvedComparison=await compareInAvatarChat(trial,studio,'추천 상품 비교해줘');
  assert.match(approvedComparison,/통화가 달라 가격 순위를 매기지 않습니다/);
  assert.match(approvedComparison,/와이드|wide/i);
  assert.match(approvedComparison,/일자|스트레이트|straight/i);
@@ -855,7 +852,7 @@ async function verifyOutfitComposition(trial,fixture){
    const trial=await prepare(browser,handlers,{...profile,imageFixture}),{page}=trial;await ready(page);await search(page);
    assert.match(await card(page).innerText(),/49,900/);assert.equal(await card(page).locator('[data-discovery-buy]').getAttribute('href'),sellerUrl);
    await analyze(page);const body=await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL());await select(page);await assertLocalGuards(page);
-   const selected=await page.evaluate(()=>A1CatalogFitting.current());assert.equal(selected.id,id);assert.equal(selected.stock,'in_stock');assert.equal(selected.sourceKind,'operator-authorized-observation');assert.equal(selected.authorizationBasis,'operator-attestation');assert.equal(await page.evaluate(()=>__betaSelections),1);assert.equal(await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL()),body);assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
+   const selected=await page.evaluate(()=>A1CatalogFitting.current());assert.equal(selected.id,id);assert.equal(selected.stock,'unknown');assert.equal(selected.sourceKind,'operator-authorized-observation');assert.equal(selected.authorizationBasis,'operator-attestation');assert.equal(await page.evaluate(()=>__betaSelections),1);assert.equal(await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL()),body);assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
    await page.locator('#lab-local-photo-fit').click();assert.equal(await page.locator('#lab-local-photo-result').isVisible(),false);await page.locator('#lab-local-photo-consent').check();await page.locator('#lab-local-photo-fit').click();await page.waitForSelector('#lab-local-photo-result:visible');
    const changedPixels=await page.evaluate(()=>{const a=document.querySelector('#ai-clean-canvas'),b=document.querySelector('#lab-local-photo-canvas'),x=a.getContext('2d').getImageData(0,0,a.width,a.height-50).data,y=b.getContext('2d').getImageData(0,0,b.width,b.height-50).data;let count=0;for(let i=0;i<x.length;i+=4)if(Math.abs(x[i]-y[i])+Math.abs(x[i+1]-y[i+1])+Math.abs(x[i+2]-y[i+2])>40)count++;return count;});assert.ok(changedPixels>1000);
    const fitted=await page.locator('#lab-local-photo-canvas').evaluate(c=>c.toDataURL());await page.locator('#lab-local-photo-before').check();assert.notEqual(await page.locator('#lab-local-photo-canvas').evaluate(c=>c.toDataURL()),fitted);await page.locator('#lab-local-photo-before').uncheck();

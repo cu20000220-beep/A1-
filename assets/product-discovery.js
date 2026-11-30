@@ -100,16 +100,17 @@
   const observedAt=time(snapshot.observedAt,now),ids=new Set(),urls=new Set();
   return Object.freeze(snapshot.products.map(value=>{
    record(value,rowFields);
+   const stock=value.stock===undefined?'unknown':value.stock;
    if(typeof value.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(value.id)||ids.has(value.id)||!types.includes(value.type)||!categories.includes(value.category)
     ||typeCategory[value.type]&&typeCategory[value.type]!==value.category||value.color!==null&&!colors.includes(value.color)||!['men','women','unisex','unknown'].includes(value.gender)
-    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!=='KRW'||!['unknown','out_of_stock','in_stock'].includes(value.stock))fail('discovery_product_invalid');
+    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!=='KRW'||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
    if(!safeProductUrl(value.productUrl)||value.sourceUrl!==value.productUrl||urls.has(value.productUrl))fail('discovery_product_url_invalid');
    if(value.imageUrl!==null||value.imageRights!=='unverified'||value.fittingRights!=='unverified')fail('discovery_permission_escalation');
    if(value.price===null?value.priceKind!=='unconfirmed':!Number.isSafeInteger(value.price)||value.price<=0||value.price>1e9||value.priceKind!=='page-observation')fail('discovery_price_invalid');
    if(!Array.isArray(value.sizes)||value.sizes.length>30||!Array.isArray(value.observedFeatures)||value.observedFeatures.length>30)fail('discovery_list_invalid');
    const checkedAt=time(value.checkedAt,now);if(checkedAt>observedAt)fail('discovery_time_invalid');
    const sizes=Object.freeze([...new Set(value.sizes.map(v=>text(v,30)))]),observedFeatures=Object.freeze([...new Set(value.observedFeatures.map(v=>text(v,100)))]);
-   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes)};
+   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,stock,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes)};
    ids.add(product.id);urls.add(product.productUrl);return Object.freeze(product);
   }));
  }
@@ -159,7 +160,6 @@
   const rank=(a,b)=>(wardrobe?.compare(a.row.suitability,b.row.suitability)||0)||b.confirmed-a.confirmed||b.purpose-a.purpose||b.style-a.style
    ||b.proportionCount-a.proportionCount
    ||b.seasonConfidence-a.seasonConfidence
-   ||Number(b.row.product.stock==='in_stock')-Number(a.row.product.stock==='in_stock')
    ||b.priceFreshness-a.priceFreshness
    ||Number(b.row.product.price!==null)-Number(a.row.product.price!==null)||b.row.product.checkedAt-a.row.product.checkedAt;
   for(const product of products){
@@ -168,8 +168,7 @@
    const suitability=purposeMatch(product,purpose,observedText);
    const seasonEvidence=seasonMatch(product,p.season);
    const stale=now-product.checkedAt>24*3600000;
-   if(product.stock==='out_of_stock')reason='out_of_stock';
-   else if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
+   if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
    else if(!typeMatches(product,p.type))reason='type_mismatch';
    else if(p.color!=='any'&&knownChoice(product.color)&&product.color!==p.color)reason='color_mismatch';
    else if(p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
@@ -179,7 +178,7 @@
    else if(suitability<0)reason='purpose_not_supported';
    else if(p.season!=='any'&&!seasonEvidence)reason=product.seasons?'season_mismatch':'season_unconfirmed';
    if(reason){excluded.push(Object.freeze({product,reason}));continue;}
-   const reasons=['official_page_observation'],warnings=['image_rights_unverified','fitting_unavailable','stock_must_be_rechecked'];
+   const reasons=['official_page_observation'],warnings=['image_rights_unverified','fitting_unavailable'];
    let confirmed=0;
    if(p.type!=='clothing')reasons.push('type_matches');
    else if(p.category!=='all')reasons.push('category_matches');
@@ -201,7 +200,6 @@
     if(suitability===1)reasons.push('purpose_coordination_hint');
     warnings.push('occasion_unconfirmed');
    }
-   if(product.stock==='unknown')warnings.push('stock_unconfirmed');
    if(product.price===null)warnings.push('price_unconfirmed');else{warnings.push('price_not_live');if(p.budget!==null)reasons.push('observed_price_within_budget');}
    if(stale)warnings.push('observation_stale');
    if(seasonEvidence)reasons.push(seasonEvidence.basis==='source-label'?'season_label_matches':'season_feature_hint');

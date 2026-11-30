@@ -14,10 +14,10 @@ function fixture(now=Date.now()){
  const approval={id:'SYNTHETIC-ONLY-SOURCE',seller:'Synthetic reviewed source',domains:['www.musinsa.com'],imageDomains:['images.retailer.example'],rightsConfirmed:true,displayApproved:true,fittingUseApproved:true,commercialApproved:true,validUntil:new Date(now+3600000).toISOString(),evidenceRef:'PRIVATE AUTOMATED TEST ONLY — NO REAL MERCHANT APPROVAL',sourceUrl:'https://www.musinsa.com/synthetic-permission',retentionHours:1};
  const base={approvalId:approval.id,brand:'SYNTHETIC TEST ONLY',category:'tops',type:'tshirt',color:'black',styles:['minimal'],occasions:['casual'],gender:'unisex',currency:'KRW',sizes:['M'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'M',chest:100,length:67}]},imageUrl:'https://images.retailer.example/catalog.png',retailer:approval.seller,sourceUrl:approval.sourceUrl,permissionChecked:true,lastChecked:new Date(now-1000).toISOString(),stock:'in_stock',tags:['straight'],designTagsComplete:true};
  const products=[
-  {...base,id:'SYNTHETIC-FIT',name:'SYNTHETIC FIT GARMENT — NOT REAL',price:39000,purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-FIT',fittingImageUrl:'https://images.retailer.example/fitting.png'},
+  {...base,id:'SYNTHETIC-FIT',name:'SYNTHETIC FIT GARMENT — NOT REAL',price:39000,stock:'unknown',tags:['straight','cropped'],purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-FIT',fittingImageUrl:'https://images.retailer.example/fitting.png'},
   {...base,id:'SYNTHETIC-DISPLAY',name:'SYNTHETIC DISPLAY ONLY — NOT REAL',price:42000,purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-DISPLAY',tags:['logos']},
   {...base,id:'SYNTHETIC-AD',name:'SYNTHETIC AD — NOT REAL',price:41000,purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-AD',commercial:{sponsored:true,affiliate:false,label:'SYNTHETIC TEST ADVERTISEMENT'}},
-  {...base,id:'SYNTHETIC-SOLD',name:'SYNTHETIC SOLD OUT — NOT REAL',price:38000,purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-SOLD',stock:'out_of_stock'}
+  {...base,id:'SYNTHETIC-SOLD',name:'SYNTHETIC SECOND GARMENT — NOT REAL',price:38000,purchaseUrl:'https://www.musinsa.com/products/SYNTHETIC-SOLD',fittingImageUrl:'https://images.retailer.example/fitting.png',stock:'out_of_stock'}
  ];
  return compileCatalog({version:1,products},{version:1,sources:[approval]},{now,inspect:true}).snapshot;
 }
@@ -25,7 +25,7 @@ function mockPose(){
  const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);window.__labCatalogUrls=new Set();window.__bodySelections=0;
  URL.createObjectURL=blob=>{const url=create(blob);__labCatalogUrls.add(url);return url;};URL.revokeObjectURL=url=>{__labCatalogUrls.delete(url);revoke(url);};
  document.addEventListener('change',event=>{if(event.target.id==='ai-photo')__bodySelections++;});
- window.Pose=class{setOptions(){}onResults(fn){this.result=fn;}async initialize(){}async reset(){}async close(){}async send(){const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:.99}));for(const[index,[x,y]]of Object.entries({11:[.3,.2],12:[.7,.2],23:[.36,.45],24:[.64,.45],25:[.36,.65],26:[.64,.65],27:[.36,.9],28:[.64,.9]}))points[index]={x,y,visibility:.99};this.result({poseLandmarks:points});}};
+ window.Pose=class{setOptions(){}onResults(fn){this.result=fn;}async initialize(){}async reset(){}async close(){}async send(){const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:.99}));for(const[index,[x,y]]of Object.entries({11:[.3,.2],12:[.7,.2],23:[.36,.49],24:[.64,.49],25:[.36,.65],26:[.64,.65],27:[.36,.87],28:[.64,.87]}))points[index]={x,y,visibility:.99};this.result({poseLandmarks:points});}};
 }
 function garmentPixels(){const png=new PNG({width:64,height:80});for(let y=0;y<80;y++)for(let x=0;x<64;x++){if(y>10&&y<65&&x>18&&x<46||y>10&&y<28&&x>6&&x<58){const i=(y*64+x)*4;png.data[i]=180;png.data[i+1]=32;png.data[i+2]=38;png.data[i+3]=255;}}return PNG.sync.write(png);}
 async function prepare(browser,{entry='/',width=820,lang='ko',mode='ready',delayProduct=false}={}){
@@ -57,7 +57,7 @@ async function prepare(browser,{entry='/',width=820,lang='ko',mode='ready',delay
  await page.evaluate(language=>window.A1I18n.setLanguage(language),lang);
  return{context,page,calls,errors,violations,snapshot,release,started,setMode(value){sourceMode=value;},reads(){return catalogReads;}};
 }
-async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-recommend').click();await page.waitForSelector('#lab-catalog');}
+async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-fitting').click();await page.waitForSelector('#lab-catalog');}
 const card=(page,id)=>page.locator('[data-lab-catalog-product="'+id+'"]');
 (async()=>{
  const publicBefore=fs.readFileSync(path.join(root,'assets/approved-products.json')),approvalBefore=fs.readFileSync(path.join(root,'catalog/source-approvals.json'));
@@ -65,12 +65,16 @@ const card=(page,id)=>page.locator('[data-lab-catalog-product="'+id+'"]');
  try{
   for(const profile of[{entry:'/',width:820,lang:'ko'},{entry:'/product-lab',width:1180,lang:'ko'},{entry:'/fitting-studio',width:390,lang:'en'}]){
    const trial=await prepare(browser,profile),{page}=trial;await analyze(page);await card(page,'SYNTHETIC-FIT').waitFor();
-   assert.equal(await page.locator('#lab-products .lab-approved-card').count(),2);assert.equal(await page.locator('#lab-sponsored .lab-approved-card').count(),1);assert.equal(await page.locator('#lab-unavailable-products .lab-approved-card').count(),1);assert.equal(await page.locator('.lab-card').count(),0);
+   assert.equal(await page.locator('#lab-products .lab-approved-card').count(),3);assert.equal(await page.locator('#lab-sponsored .lab-approved-card').count(),1);assert.equal(await page.locator('#lab-unavailable-products').count(),0);assert.equal(await page.locator('.lab-card').count(),0);
    assert.match(await card(page,'SYNTHETIC-FIT').innerText(),/39,000 KRW/);assert.match(await card(page,'SYNTHETIC-FIT').innerText(),/SYNTHETIC TEST ONLY/);assert.match(await card(page,'SYNTHETIC-FIT').innerText(),/사이즈|sizes/i);
-   assert.equal(await card(page,'SYNTHETIC-DISPLAY').locator('[data-lab-catalog-fit]').count(),0);assert.equal(await card(page,'SYNTHETIC-SOLD').locator('[data-lab-catalog-buy],[data-lab-catalog-fit]').count(),0);
+   assert.equal(await card(page,'SYNTHETIC-DISPLAY').locator('[data-lab-catalog-fit]').count(),0);
+   assert.equal(await card(page,'SYNTHETIC-SOLD').locator('[data-lab-catalog-buy]').getAttribute('href'),'https://www.musinsa.com/products/SYNTHETIC-SOLD');
+   assert.equal(await card(page,'SYNTHETIC-SOLD').locator('[data-lab-catalog-fit]').count(),1);
+   assert.doesNotMatch(await page.locator('#lab-products').innerText(),/재고|품절|stock/i);
    await page.locator('[data-lab-catalog-compare="SYNTHETIC-FIT"]').click();await page.locator('[data-lab-catalog-compare="SYNTHETIC-DISPLAY"]').click();assert.equal(await page.locator('#lab-comparison tr').count(),3);
    await page.locator('#lab-preferences [name=avoid][value=logos]').check();await page.locator('#lab-preferences button[type=submit]').click();assert.equal(await page.locator('#lab-products [data-lab-catalog-product="SYNTHETIC-DISPLAY"]').count(),0,'existing excluded-design rule survives catalog search');
-   assert.equal(await page.locator('#lab-body-consent').isChecked(),false);await page.locator('#lab-body-consent').check();assert.match(await card(page,'SYNTHETIC-FIT').innerText(),/동의한 사진|Consented photo/i);await page.locator('#lab-body-consent').uncheck();assert.doesNotMatch(await card(page,'SYNTHETIC-FIT').innerText(),/동의한 사진상 비율의 참고 규칙 일치|Consented photo-ratio reference rule matches/i);
+   const bodyReason=/사진상 비율|proportion estimated from the photo/i;
+   assert.equal(await page.locator('#lab-body-consent').isChecked(),false);await page.locator('#lab-body-consent').check();assert.match(await card(page,'SYNTHETIC-FIT').innerText(),bodyReason);await page.locator('#lab-body-consent').uncheck();assert.doesNotMatch(await card(page,'SYNTHETIC-FIT').innerText(),bodyReason);
    const clean=await page.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL());
    await page.locator('[data-lab-catalog-fit="SYNTHETIC-FIT"]').click();await page.waitForSelector('#lab-selected-catalog:not([hidden])');await page.waitForFunction(()=>!document.querySelector('#lab-garment-photo-figure').hidden);
    assert.equal(await page.evaluate(()=>__bodySelections),1);assert.equal(await page.locator('#ai-clean-canvas').evaluate(canvas=>canvas.toDataURL()),clean);assert.equal(await page.locator('#lab-garment-photo').inputValue(),'');assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
@@ -81,7 +85,7 @@ const card=(page,id)=>page.locator('[data-lab-catalog-product="'+id+'"]');
    const callsBeforeForbidden=trial.calls.filter(url=>url.includes('/fitting.png')).length;await page.evaluate(()=>window.A1CatalogFitting.open('SYNTHETIC-DISPLAY'));await page.waitForFunction(()=>document.querySelector('#catalog-fitting-status')?.textContent.includes('권한')||document.querySelector('#catalog-fitting-status')?.textContent.includes('permission'));assert.equal(trial.calls.filter(url=>url.includes('/fitting.png')).length,callsBeforeForbidden);
    await page.locator('#ai-clear').click();assert.equal(await page.locator('#ai-clean-canvas').evaluate(canvas=>canvas.width*canvas.height),1);assert.equal(await page.locator('#lab-local-photo-canvas').evaluate(canvas=>canvas.width*canvas.height),1);assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);assert.equal(await page.locator('#lab-products .lab-approved-card').count(),0);assert.equal(await page.evaluate(()=>__labCatalogUrls.size),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(trial.errors,[]);assert.deepEqual(trial.violations,[]);for(const url of trial.calls)assert.doesNotMatch(url,/shoulderHipRatio|legTorsoRatio|metrics|bodyPhoto|memberEmail/);
-   report.cases.push({profile,passed:true,organic:2,sponsored:1,unavailable:1,syntheticOnly:true,selectedImagePixelChanges:changed,bodyPhotoReselected:false});await trial.context.close();console.log(profile.entry+' '+profile.lang+' '+profile.width+': approved catalog → actual cards/reasons/compare → same-photo selected-image 2D → rights/delete passed (synthetic responses only).');
+   report.cases.push({profile,passed:true,organic:3,sponsored:1,inventoryAffectsRecommendations:false,syntheticOnly:true,selectedImagePixelChanges:changed,bodyPhotoReselected:false});await trial.context.close();console.log(profile.entry+' '+profile.lang+' '+profile.width+': approved catalog → cards regardless of stock → same-photo selected-image 2D → rights/delete passed (synthetic responses only).');
   }
   for(const mode of['empty','error']){
    const trial=await prepare(browser,{mode}),{page}=trial;await analyze(page);await page.waitForFunction(()=>!document.querySelector('#lab-catalog-state').textContent.includes('확인하고'));

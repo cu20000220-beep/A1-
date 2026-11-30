@@ -188,7 +188,7 @@ function approvedConversationFixture(domesticUrl) {
   const now = Date.now();
   const imageUrl = 'https://images.retailer.example/private-conversation-fixture.jpg';
   const base = { approvalId: 'PRIVATE-CONVERSATION', brand: 'Private test brand', retailerName: 'Private fixture seller',
-    category: 'bottoms', type: 'slacks', color: 'black', gender: 'men', stock: 'in_stock', checkedAt: now - 1000,
+    category: 'bottoms', type: 'slacks', color: 'black', gender: 'men', stock: 'unknown', checkedAt: now - 1000,
     expiresAt: now + 3600000, sizes: ['M'], sizeChart: null, styles: [], occasions: [], tags: [], sourceVerified: true,
     imageUrl, sourceUrl: 'https://retailer.example/private-catalog' };
   return { version: 1, generatedAt: now, products: [
@@ -209,18 +209,18 @@ async function verifyApprovedConversation(page, domesticUrl) {
     await reply.getByText(expected, { exact: true }).waitFor();
     return reply;
   }
-  let reply = await ask('여성 네이비 가디건', '판매 여부 미확인 · 공식 상품 페이지 1개를 참고할 수 있습니다.');
+  let reply = await ask('여성 네이비 가디건', '조건에 맞는 추천 후보 1개를 찾았습니다.');
   assert.equal(await reply.locator('a').getAttribute('href'), '#shopping-discovery');
 
   reply = await ask('남성 검정 슬랙스 5만원 이하', '승인 흐름 시험 국내 슬랙스');
-  assert.match(await reply.innerText(), /조건에 맞는 추천 후보 1개/);
+  assert.match(await reply.innerText(), /조건에 맞는 추천 후보 2개/);
   assert.equal(await reply.locator('a').getAttribute('href'), '#shopping-products');
   const approved = page.locator('#shopping-products [data-catalog-id="PRIVATE-DOMESTIC"]');
   assert.equal(await approved.locator('[data-catalog-buy]').getAttribute('href'), domesticUrl);
   assert.equal(await approved.locator('[data-suitability]').count(), 1);
   assert.doesNotMatch(await approved.innerText(), /조건 일치 점수/);
   assert.equal(await page.locator('#shopping-discovery [data-discovery-id="musinsa-1168906"]').count(), 0);
-  assert.equal(await page.locator('#shopping-discovery [data-discovery-references] [data-discovery-id="musinsa-4644434"]').count(), 1);
+  assert.equal(await page.locator('#shopping-discovery [data-discovery-official] [data-discovery-id="musinsa-4644434"]').count(), 1);
 
   await showFilters(page);
   await page.locator('#shopping-measure-waist').fill('85');
@@ -348,7 +348,7 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     await search(page, '남성 검정 슬랙스 5만원 이하 secretword');
     assert.deepEqual((await ids(discovery)).sort(), [chosenId, 'musinsa-4644434']);
     assert.match(await discovery.innerText(), /49,900/);
-    assert.match(await discovery.innerText(), lang === 'ko' ? /재고 미확인/ : /stock (?:unknown|unconfirmed)/i);
+    assert.doesNotMatch(await discovery.innerText(), /재고 미확인|stock (?:unknown|unconfirmed)/i);
     assert.equal(await discovery.locator('[data-discovery-buy="'+chosenId+'"]').getAttribute('href'), chosenUrl);
     assert.equal(await discovery.evaluate(section => Boolean(
       section.compareDocumentPosition(document.querySelector('#shopping-search-results')) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -388,11 +388,10 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     assert.deepEqual(await ids(discovery), [], 'an explicitly described pajama top is not workwear');
 
     await search(page, '여성 네이비 가디건 10만원 이하');
-    const references = discovery.locator('[data-discovery-references]');
-    assert.deepEqual(await ids(references), ['29cm-4145774']);
-    assert.equal(await references.locator('[data-discovery-id]').getAttribute('data-sale-state'), 'unconfirmed');
-    assert.match(await references.locator('[data-discovery-budget-unconfirmed]').innerText(), lang === 'ko' ? /예산 충족 여부 미확정/ : /budget match unconfirmed/);
-    assert.equal(await references.locator('[data-discovery-fit],[data-avatar-sample]').count(), 0);
+    const unconfirmedPrice = discovery.locator('[data-discovery-price-unconfirmed]');
+    assert.deepEqual(await ids(unconfirmedPrice), ['29cm-4145774']);
+    assert.match(await unconfirmedPrice.locator('[data-discovery-budget-unconfirmed]').innerText(), lang === 'ko' ? /예산 충족 여부 미확정/ : /budget match unconfirmed/);
+    assert.equal(await unconfirmedPrice.locator('[data-discovery-fit],[data-avatar-sample]').count(), 0);
     assert.equal(await discovery.getAttribute('data-count'), '0', 'an unknown price cannot be counted as within budget');
 
     await search(page, '남성 검정 코트 5만원 이하');

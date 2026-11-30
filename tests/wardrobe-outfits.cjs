@@ -22,16 +22,16 @@ function rows(products, options = {}) {
 
 const chosen = outfit => outfit.items.map(item => item.product.id);
 
-test('keeps reviewed in-stock options, retains real item prices, and re-evaluates a locked replacement', () => {
+test('keeps approved options regardless of stock and re-evaluates a locked replacement', () => {
   const products = [
     listing('expired', 'tops', { expiresAt: now }),
     listing('unknown-stock', 'tops', { stock: 'unknown' }),
     listing('no-approval', 'tops', { approvalId: null }),
     listing('homepage-only', 'tops', { productUrl: 'https://approved-test.example/' }),
     listing('ad', 'tops', { commercial: { sponsored: true } }),
-    listing('white-top', 'tops', { fit: 'regular', color: 'white', material: 'Cotton 100%' }),
+    listing('white-top', 'tops', { fit: 'regular', color: 'white', material: 'Cotton 100%', stock: 'unknown' }),
     listing('navy-top', 'tops', { fit: 'regular', color: 'navy', price: 12_000 }),
-    listing('khaki-bottom', 'bottoms', { fit: 'wide', color: 'green', material: 'Cotton 100%', price: 29_000,
+    listing('khaki-bottom', 'bottoms', { fit: 'wide', color: 'green', material: 'Cotton 100%', price: 29_000, stock: 'out_of_stock',
       productUrl: 'https://second-approved-test.example/items/khaki-wide' }),
     listing('extra', 'accessories')
   ];
@@ -45,7 +45,7 @@ test('keeps reviewed in-stock options, retains real item prices, and re-evaluate
   assert.ok(result.reasons.includes('balanced_volume'));
   assert.ok(result.reasons.includes('neutral_color_pair'));
   assert.ok(result.reasons.includes('same_listed_material'));
-  assert.deepEqual(result.alternatives.tops.map(item => item.product.id), ['navy-top']);
+  assert.deepEqual(result.alternatives.tops.map(item => item.product.id), ['unknown-stock', 'navy-top']);
 
   const updated = outfits.compose(rows(products), { now, locked: { tops: 'navy-top', bottoms: 'khaki-bottom' } });
   assert.deepEqual(chosen(updated), ['navy-top', 'khaki-bottom']);

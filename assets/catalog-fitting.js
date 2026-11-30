@@ -11,7 +11,6 @@
   '선택한 상품으로 사진 미리보기':'Preview this product on my photo',
   '선택한 상품의 이미지 미리보기 이용 권한이 확인되지 않았습니다.':'Image-preview permission for this product has not been verified.',
   '현재 확인 가능한 상품 자료에 이 상품이 없습니다.':'This product is missing from the currently verified product data.',
-  '선택한 상품의 현재 판매 여부를 확인할 수 없어 피팅할 수 없습니다.':'Fitting is unavailable because current stock for this product could not be confirmed.',
   '상품 또는 이미지의 확인 기간이 만료되었습니다.':'The product or image verification has expired.',
   '이 상품을 스튜디오에서 열기':'Open this product in the studio',
   '선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.':'The selected product could not be prepared. Select it again.',
@@ -21,7 +20,7 @@
   '코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.':'Outfit fitting supports one approved top, one approved bottom and an optional outer layer.',
   '선택한 코디는 유지했습니다. 사진 분석 후 피팅 대상과 동의를 선택해주세요.':'Your outfit is selected. After photo analysis, choose the fitting target and consent to use it.'
  });
- const reasons={rights:'선택한 상품의 이미지 미리보기 이용 권한이 확인되지 않았습니다.',missing:'현재 확인 가능한 상품 자료에 이 상품이 없습니다.',stock:'선택한 상품의 현재 판매 여부를 확인할 수 없어 피팅할 수 없습니다.',expired:'상품 또는 이미지의 확인 기간이 만료되었습니다.',outfit:'코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.'};
+ const reasons={rights:'선택한 상품의 이미지 미리보기 이용 권한이 확인되지 않았습니다.',missing:'현재 확인 가능한 상품 자료에 이 상품이 없습니다.',expired:'상품 또는 이미지의 확인 기간이 만료되었습니다.',outfit:'코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.'};
  function status(message){let target=document.querySelector('#catalog-fitting-status');if(!target){target=document.createElement('p');target.id='catalog-fitting-status';target.setAttribute('role','status');(document.querySelector('#studio-photo-status')||document.querySelector('#shopping-query-status')||document.querySelector('#stylist-status')||document.querySelector('#ai-status')||document.querySelector('main')).after(target);}I.setText(target,message);return target;}
  const fragmentFor=(kind,id)=>'#'+(kind==='observed'?'fit-observed-product':'fit-product')+'='+encodeURIComponent(id);
  function current(){
@@ -29,7 +28,7 @@
   if(selected.sourceKind==='operator-authorized-observation'){
    try{return window.A1ProductImages?.fittingProduct(selectedImages,selectedObservation,selected.id)||null;}catch{return null;}
   }
-  return selected.stock==='in_stock'?selected:null;
+  return selected;
  }
  function currentOutfit(){
   const now=Date.now();
@@ -88,7 +87,7 @@
   clear();const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
    const snapshot=await publicJson('/assets/approved-products.json',active),listing=C.validateSnapshot(snapshot).find(p=>p.id===id);
-   if(!listing)throw Error('missing');if(listing.stock!=='in_stock')throw Error('stock');
+   if(!listing)throw Error('missing');
    const product=C.fittingProduct(snapshot,id);if(!product)throw Error('rights');if(token!==revision||active.signal.aborted)return;
    await showProduct(product,id,token);
   }catch(error){if(token===revision)failure(error);}
@@ -104,7 +103,6 @@
    if(token!==revision||active.signal.aborted)return;
    const observation=D.validateSnapshot(observations).find(row=>row.id===id);
    if(!observation)throw Error('missing');
-   if(!D.currentlyAvailable(observation))throw Error('stock');
    try{P.validateManifest(images,observations);}catch(error){if(error.message==='product_image_authorization_expired')throw Error('expired');throw error;}
    const product=P.fittingProduct(images,observations,id);if(!product)throw Error('rights');
    selectedObservation=observations;selectedImages=images;
@@ -120,7 +118,6 @@
    const products=ids.map(id=>{
     const listing=listings.find(item=>item.id===id);
     if(!listing)throw Error('missing');
-    if(listing.stock!=='in_stock')throw Error('stock');
     const product=C.fittingProduct(snapshot,id);if(!product)throw Error('rights');
     return product;
    });

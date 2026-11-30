@@ -30,6 +30,21 @@ test('provider adaptation preserves mapped null facts without publishing source 
  assert.equal(candidate.storageApproved,undefined);
  assert.equal(candidate.permissionChecked,false);
 });
+test('omitted stock is accepted and optional provider stock mappings preserve disclosed values',()=>{
+ const seller=raw();delete seller.stock;
+ assert.equal(createSourceAdapter('seller-file',config()).prepare({products:[seller]}).candidates.products[0].stock,'unknown');
+ const {stock:unused,...defaults}=providerConfig().defaults;
+ const configuration={...providerConfig(),defaults};
+ const unmapped=createSourceAdapter('affiliate-feed',configuration);
+ assert.equal(unmapped.prepare(providerPayload()).candidates.products[0].stock,'unknown');
+ const mapped=createSourceAdapter('official-api',{...configuration,mapping:{...configuration.mapping,stock:'offer.inventory.status'}});
+ const payload=providerPayload();
+ assert.equal(mapped.prepare(payload).candidates.products[0].stock,'unknown');
+ payload.items[0].offer.inventory={status:'out_of_stock'};
+ assert.equal(mapped.prepare(payload).candidates.products[0].stock,'out_of_stock');
+ payload.items[0].offer.inventory.status='bogus';
+ assert.throws(()=>mapped.prepare(payload),/incomplete_product_availability/);
+});
 test('unsafe mapping, source substitution, duplicates and incomplete records fail before output',()=>{
  for(const field of ['__proto__.x','offer.constructor.name','offer.prototype.value','offer.access_token','offer[0].price'])assert.throws(()=>createSourceAdapter('official-api',{...providerConfig(),mapping:{...providerConfig().mapping,name:field}}),/unsafe_mapping_path/);
  for(const target of ['approvalId','sourceKind','sourceUrl','permissionChecked','sourceVerified'])assert.throws(()=>createSourceAdapter('official-api',{...providerConfig(),mapping:{...providerConfig().mapping,[target]:'offer.id'}}),/unapproved_mapping_target/);

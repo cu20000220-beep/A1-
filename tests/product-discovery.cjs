@@ -11,7 +11,7 @@ test('observed facts stay separate from feed approval, image permission, live pr
  assert.equal(validated.length,1);assert.equal(validated[0].stock,'unknown');assert.equal(validated[0].imageUrl,null);assert.equal(validated[0].fittingRights,'unverified');
  const result=D.search(source,'남성 검정 와이드 슬랙스 5만원 이하',{now});assert.equal(result.candidates.length,1);assert.equal(result.budgetUnconfirmed.length,0);
  const candidate=result.candidates[0];assert.equal(candidate.canFit,false);assert.ok(candidate.reasons.includes('observed_price_within_budget'));assert.ok(candidate.reasons.includes('fit_matches'));
- for(const code of ['price_not_live','stock_unconfirmed','image_rights_unverified','fitting_unavailable'])assert.ok(candidate.warnings.includes(code));
+ for(const code of ['price_not_live','image_rights_unverified','fitting_unavailable'])assert.ok(candidate.warnings.includes(code));
  assert.equal(Object.hasOwn(candidate,'score'),false);assert.equal(Object.hasOwn(candidate.product,'sourceVerified'),false);
  assert.deepEqual(source,before);assert.notEqual(validated[0],source.products[0]);assert.ok(Object.isFrozen(validated));assert.ok(Object.isFrozen(validated[0].sizes));assert.throws(()=>{validated[0].sizes.push('XL');});
 });
@@ -57,14 +57,26 @@ test('only recent, explicit stock evidence confirms current product availability
  assert.equal(D.currentlyAvailable(undefined,{now}),false);
 });
 
+test('product recommendation preserves fit ranking and exact URL without requiring inventory',()=>{
+ const stocks=['unknown','out_of_stock','in_stock',undefined];
+ const rows=stocks.map((stock,i)=>{
+  const productUrl=`https://www.musinsa.com/products/${100+i}`;
+  return row({id:`PRIVATE-STOCK-${i}`,productUrl,sourceUrl:productUrl,stock});
+ });
+ const result=D.search(snapshot(rows),'남성 검정 와이드 슬랙스',{now});
+ assert.deepEqual(result.candidates.map(candidate=>candidate.product.productUrl),rows.map(product=>product.productUrl));
+ assert.deepEqual(result.candidates.map(candidate=>candidate.product.stock),['unknown','out_of_stock','in_stock','unknown']);
+ assert.ok(result.candidates.every(candidate=>candidate.warnings.every(code=>!code.includes('stock'))));
+ assert.deepEqual(result.excluded,[]);
+});
+
 test('known category, collection, color and fit mismatches are not silently relaxed',()=>{
  const rows=[row(),row({id:'PRIVATE-WOMEN',productUrl:'https://www.29cm.co.kr/products/2',sourceUrl:'https://www.29cm.co.kr/products/2',gender:'women'}),row({id:'PRIVATE-NAVY',productUrl:'https://www.musinsa.com/products/3',sourceUrl:'https://www.musinsa.com/products/3',color:'navy'}),row({id:'PRIVATE-SLIM',productUrl:'https://www.musinsa.com/products/4',sourceUrl:'https://www.musinsa.com/products/4',fit:'slim'}),row({id:'PRIVATE-UNKNOWN',productUrl:'https://www.musinsa.com/products/5',sourceUrl:'https://www.musinsa.com/products/5',gender:'unknown',fit:'any'})];
  const result=D.search(snapshot(rows),'남성 검정 와이드 슬랙스 5만원 이하',{now});
  assert.equal(result.candidates.length,2);assert.equal(result.excluded.length,3);
  const conditional=result.candidates.find(r=>r.product.id==='PRIVATE-UNKNOWN');assert.ok(conditional.warnings.includes('collection_unconfirmed'));assert.ok(conditional.warnings.includes('fit_unconfirmed'));assert.ok(!conditional.reasons.includes('collection_matches'));assert.ok(!conditional.reasons.includes('fit_matches'));
  assert.equal(D.search(snapshot(rows),'남성 검정 코트',{now}).candidates.length,0);
- assert.equal(D.search(snapshot([row({stock:'out_of_stock'})]),'슬랙스',{now}).excluded[0].reason,'out_of_stock');
- for(const patch of [{stock:'available'},{category:'tops'},{gender:'female'},{color:'blue'},{fit:'custom'}, {id:123}])assert.throws(()=>D.validateSnapshot(snapshot([row(patch)]),{now}));
+ for(const patch of [{stock:'available'},{stock:null},{category:'tops'},{gender:'female'},{color:'blue'},{fit:'custom'}, {id:123}])assert.throws(()=>D.validateSnapshot(snapshot([row(patch)]),{now}));
 });
 
 test('matching observed attributes rank ahead of unconfirmed attributes without a public score', () => {

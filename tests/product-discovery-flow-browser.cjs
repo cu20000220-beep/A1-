@@ -46,17 +46,16 @@ async function sendStylist(page,text){await page.locator('#stylist-message').fil
 try{
  for(const profile of[{width:820,lang:'ko'},{width:390,lang:'en'}]){
   const trial=await prepare(browser,profile),{page}=trial;await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),profile.lang);
-  await searchMain(page,'남성 검정 슬랙스 5만원 이하');const section=page.locator('#shopping-discovery'),references=section.locator('[data-discovery-references]');
+  await searchMain(page,'남성 검정 슬랙스 5만원 이하');const section=page.locator('#shopping-discovery'),official=section.locator('[data-discovery-official]');
   assert.equal(await section.locator('[data-discovery-id]').count(),2);
-  assert.equal(await references.locator('[data-sale-state="unconfirmed"]').count(),2);
-  assert.equal(await section.locator('[data-sale-state="available"]').count(),0);
-  assert.match(await references.locator('[data-discovery-budget-unconfirmed]').innerText(),profile.lang==='ko'?/예산 충족 여부 미확정/:/budget match unconfirmed/);
-  assert.equal(await section.locator('img').count(),0);assert.equal(await section.locator('[data-discovery-fit],[data-catalog-fit],[data-avatar-garment],[data-avatar-sample]').count(),0);assert.match(await section.innerText(),/44,900/);assert.match(await section.innerText(),profile.lang==='ko'?/재고 미확인/:/Stock (?:unknown|unconfirmed)/);
+  assert.equal(await official.locator('[data-discovery-id="SYNTHETIC-OBSERVATION-1"]').count(),1,'unknown stock permits a recommendation');
+  assert.match(await section.locator('[data-discovery-price-unconfirmed] [data-discovery-budget-unconfirmed]').innerText(),profile.lang==='ko'?/예산 충족 여부 미확정/:/budget match unconfirmed/);
+  assert.equal(await section.locator('img').count(),0);assert.equal(await section.locator('[data-discovery-fit],[data-catalog-fit],[data-avatar-garment],[data-avatar-sample]').count(),0);assert.match(await section.innerText(),/44,900/);assert.doesNotMatch(await section.innerText(),/재고 미확인|stock (?:unknown|unconfirmed)/i);
   const link=section.locator('[data-discovery-buy="SYNTHETIC-OBSERVATION-1"]');assert.equal(await link.getAttribute('href'),'https://www.musinsa.com/products/1168906');assert.equal(await link.getAttribute('referrerpolicy'),'no-referrer');
   await link.evaluate(a=>{a.href='https://www.musinsa.com/products/9999999';});await link.click();assert.equal(new URL(page.url()).origin,origin,'tampering must not navigate');await link.evaluate(a=>{a.href='https://www.musinsa.com/products/1168906';});await link.evaluate(a=>a.click());assert.equal(new URL(page.url()).origin,origin,'synthetic clicks must not navigate');
   await page.locator('#shopping-query').fill('010-1234-5678 연락처');await page.locator('#shopping-search-form button').click();assert.equal(await section.isVisible(),false);assert.equal(await section.locator('[data-discovery-id]').count(),0,'invalid input must erase old candidates');
   await searchMain(page,'여성 흰색 셔츠 3만원 이하');assert.equal(await section.locator('[data-discovery-id]').count(),0,'collection mismatch does not broaden search');
-  await searchMain(page,'남성 흰색 셔츠 3만원 이하');assert.equal(await section.locator('[data-discovery-id][data-sale-state="available"]').count(),1);assert.equal(await references.isVisible(),false);assert.match(await section.innerText(),/WHITE SHIRT/);
+  await searchMain(page,'남성 흰색 셔츠 3만원 이하');assert.equal(await official.locator('[data-discovery-id]').count(),1);assert.match(await section.innerText(),/WHITE SHIRT/);
   await page.locator('#shopping-currency').evaluate(el=>{const details=el.closest('details');if(details)details.open=true;});await page.locator('#shopping-currency').selectOption('USD');await page.waitForFunction(()=>['unsupported','cleared'].includes(document.querySelector('#shopping-discovery').dataset.state));assert.equal(await section.locator('[data-discovery-id]').count(),0,'no invented currency conversion');
   await page.locator('#shopping-currency').selectOption('KRW');await searchMain(page,'남성 검정 슬랙스 5만원 이하');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await section.screenshot({path:path.join(out,'main-'+profile.lang+'-'+profile.width+'.png')});
   assert.equal(trial.calls.filter(u=>new URL(u).pathname==='/assets/observed-products.json').length,1,'one static metadata GET per page, no search payload requests');
@@ -76,7 +75,7 @@ try{
   await page.locator('[name=shoulderHipRatio]').fill('0.8');
   await page.locator('[name=legTorsoRatio]').fill('1.95');
   answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');
-  assert.equal(await answer.locator('[data-discovery-references] [data-proportion-evidence="unconfirmed"]').count(),2,'weakly documented candidates stay labelled as unconfirmed references');
+  assert.equal(await answer.locator('[data-proportion-evidence="unconfirmed"]').count(),2,'weakly documented candidates do not claim a body match');
   assert.equal(await answer.locator('[data-proportion-reasons]').count(),0,'a different profile cannot claim the same body evidence');
   await page.locator('#stylist-analysis-consent').uncheck();
   answer=await sendStylist(page,'남성 검정 슬랙스 5만원 이하');

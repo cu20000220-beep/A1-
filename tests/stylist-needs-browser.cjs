@@ -6,9 +6,9 @@ const {catalogPublicHeaders}=require('../scripts/lib/catalog-public-headers.cjs'
 const root=path.resolve(__dirname,'..'),origin='https://stylist-needs.a1fashion.pages.dev',out='/workspace/work/stylist-needs';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.json':'application/json'};
 function fixture(now=Date.now()){
- const approval={id:'STYLIST-LOCAL-ONLY',seller:'Synthetic stylist test seller',domains:['retailer.example'],imageDomains:['images.retailer.example'],rightsConfirmed:true,displayApproved:true,validUntil:new Date(now+3600000).toISOString(),evidenceRef:'LOCAL TEST ONLY — NOT REAL SELLER PERMISSION',sourceUrl:'https://retailer.example/catalog.csv',retentionHours:1};
- const base={approvalId:approval.id,brand:'Synthetic stylist brand',category:'bottoms',type:'trousers',color:'black',styles:['minimal'],occasions:['work'],gender:'men',price:150000,currency:'KRW',sizes:['M'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'M',waist:80,inseam:76}]},imageUrl:'https://images.retailer.example/stylist-test.jpg',retailer:approval.seller,sourceUrl:approval.sourceUrl,permissionChecked:true,lastChecked:new Date(now-1000).toISOString(),stock:'in_stock',tags:['relaxed'],designTagsComplete:true};
- const variants=[['TROUSERS',{}],['WHITE',{color:'white',price:30000}],['TOP',{category:'tops',type:'shirt',price:50000}],['SIZE-L',{sizes:['L'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'L',waist:84}]}}]];
+ const approval={id:'STYLIST-LOCAL-ONLY',seller:'Synthetic stylist test seller',domains:['retailer.example'],imageDomains:['images.retailer.example'],rightsConfirmed:true,displayApproved:true,storageApproved:true,storageEvidenceRef:'LOCAL TEST ONLY — NOT REAL SELLER PERMISSION',validUntil:new Date(now+3600000).toISOString(),evidenceRef:'LOCAL TEST ONLY — NOT REAL SELLER PERMISSION',sourceUrl:'https://retailer.example/catalog.csv',retentionHours:1};
+ const base={approvalId:approval.id,brand:'Synthetic stylist brand',category:'bottoms',type:'trousers',color:'black',styles:['minimal'],occasions:['work'],gender:'men',price:150000,currency:'KRW',sizes:['M'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'M',waist:80,inseam:76}]},imageUrl:'https://images.retailer.example/stylist-test.jpg',retailer:approval.seller,sourceUrl:approval.sourceUrl,permissionChecked:true,lastChecked:new Date(now-1000).toISOString(),stock:'unknown',fit:'relaxed',designTagsComplete:true};
+ const variants=[['TROUSERS',{}],['WHITE',{color:'white',price:30000}],['TOP',{category:'tops',type:'shirt',price:50000,stock:'out_of_stock'}],['SIZE-L',{sizes:['L'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'L',waist:84}]}}]];
  return compileCatalog({version:1,products:variants.map(([id,values])=>({...base,id:'SYNTHETIC-NEEDS-'+id,name:'Synthetic stylist garment '+id,purchaseUrl:'https://retailer.example/items/'+id,...values}))},{version:1,sources:[approval]},{now,inspect:true}).snapshot;
 }
 async function routeContext(context,snapshot,requests){
@@ -43,7 +43,10 @@ async function assertNoPrivateRequests(page,requests){
    let answer=await send(page,language==='ko'?'남성 검정 출근 바지 20만원 이하 사이즈 M':'men black trousers for work 200000원 이하 size M');
    assert.match(await answer.locator('[data-stylist-conditions]').innerText(),/200,000/);assert.match(await answer.locator('[data-stylist-conditions]').innerText(),language==='ko'?/검정.*바지.*출근용/:/black.*trousers.*office/);assert.match(await answer.locator('[data-stylist-conditions]').innerText(),/M/);
    assert.equal(await answer.locator('.stylist-product').count(),1);assert.match(await answer.innerText(),/Synthetic stylist garment TROUSERS/);assert.equal(await answer.locator('[data-stylist-catalog-fitting]').count(),0,'display permission is not fitting permission');
-   assert.match(await answer.locator('[data-stylist-catalog-buy]').first().innerText(),language==='ko'?/판매처에서 이 상품 구매하기/:/Buy this product at the seller/);
+   const trousersLink=answer.locator('[data-stylist-catalog-buy]').first();
+   assert.match(await trousersLink.innerText(),language==='ko'?/판매처에서 상품 확인/:/Check product at seller/);
+   assert.equal(await trousersLink.getAttribute('href'),'https://retailer.example/items/TROUSERS');
+   assert.equal(await trousersLink.evaluate(link=>link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))),false,'a synthetic click cannot navigate');
    answer=await send(page,language==='ko'?'좀 더 편한 핏으로':'a more comfortable fit');let conditions=await answer.locator('[data-stylist-conditions]').innerText();
    assert.match(conditions,language==='ko'?/남성 검정 루즈핏 바지 출근용/:/men black relaxed trousers office/);assert.match(conditions,/200,000/);assert.match(conditions,/M/);assert.equal(await answer.locator('.stylist-product').count(),1);
    assert.equal(await answer.locator('[data-stylist-body-suggestions]').count(),0,'no body suggestions without separate consent');
@@ -51,10 +54,11 @@ async function assertNoPrivateRequests(page,requests){
    await page.evaluate(lang=>A1I18n.setLanguage(lang),language==='ko'?'en':'ko');assert.match(await lastAnswer(page).locator('[data-stylist-conditions]').innerText(),/200,000/);await page.evaluate(lang=>A1I18n.setLanguage(lang),language);
    await page.locator('[name=budget]').fill('160000');answer=await send(page,language==='ko'?'그 조건으로 찾아주세요':'use those conditions');assert.match(await answer.locator('[data-stylist-conditions]').innerText(),/160,000/);assert.equal(await answer.locator('.stylist-product').count(),1,'a real budget edit applies');
    await page.locator('[name=category]').selectOption('tops');answer=await send(page,language==='ko'?'그 조건으로 찾아주세요':'use those conditions');assert.match(await answer.innerText(),/Synthetic stylist garment TOP/);assert.doesNotMatch(await answer.innerText(),/Synthetic stylist garment TROUSERS/);
+   assert.equal(await answer.locator('[data-stylist-catalog-buy]').first().getAttribute('href'),'https://retailer.example/items/TOP','a prior out-of-stock report cannot remove an approved seller detail');
    for(const query of [language==='ko'?'검정 말고 네이비 바지':'black trousers without navy','바지 5만원~10만원']){
     answer=await send(page,query);assert.equal(await answer.locator('.stylist-product,a,[data-stylist-body-suggestions],[data-stylist-conditions]').count(),0,'unsupported conditions cannot fall back to broad recommendations or search');assert.match(await answer.innerText(),language==='ko'?/아직 해석|상한 금액/:/not supported|upper budget/);
    }
-   await page.locator('#stylist-clear').click();assert.equal(await page.locator('[data-stylist-conditions]').count(),0);answer=await send(page,language==='ko'?'추천해주세요':'recommend clothes');conditions=await answer.locator('[data-stylist-conditions]').innerText();assert.doesNotMatch(conditions,language==='ko'?/검정|루즈핏|출근용/:/black|relaxed|office/);assert.doesNotMatch(conditions,/200,000/);
+   await page.locator('#stylist-clear').click();assert.equal(await page.locator('[data-stylist-conditions]').count(),0,errors.join('\n'));answer=await send(page,language==='ko'?'추천해주세요':'recommend clothes');conditions=await answer.locator('[data-stylist-conditions]').innerText();assert.doesNotMatch(conditions,language==='ko'?/검정|루즈핏|출근용/:/black|relaxed|office/);assert.doesNotMatch(conditions,/200,000/);
    // Imported/filled ratios alone are not permission to use body suggestions.
    await page.evaluate(()=>{document.querySelector('[name=shoulderHipRatio]').value='1.37';document.querySelector('[name=legTorsoRatio]').value='1.42';});answer=await send(page,language==='ko'?'남성 검정 출근 바지 20만원 이하 사이즈 M':'men black trousers for work 200000원 이하 size M');assert.equal(await answer.locator('[data-stylist-body-suggestions]').count(),0);
    await page.locator('details.stylist-analysis > summary').click();await page.locator('#stylist-analysis-consent').check();await page.locator('[name=shoulderHipRatio]').fill('1.37');await page.locator('[name=legTorsoRatio]').fill('1.42');answer=await send(page,language==='ko'?'좀 더 편한 핏으로':'a more comfortable fit');
@@ -68,7 +72,13 @@ async function assertNoPrivateRequests(page,requests){
    await page.evaluate(()=>document.dispatchEvent(new CustomEvent('a1:auth-changed')));assert.equal(await page.locator('#stylist-chat > article').count(),0);assert.equal(await page.locator('[name=budget]').inputValue(),'100000');assert.equal(await page.locator('[name=category]').inputValue(),'all');await assertNoPrivateRequests(page,requests);assert.deepEqual(errors,[]);await context.close();
    console.log(`Stylist needs ${language} ${width}: explicit category and 200000 budget, inherited fit/type/color/purpose/size, genuine edits, strict invalid conditions, language, body consent/manual send/clear/auth and zero API requests passed.`);
   }
-  // The real public zero-product state must stay honest after the same fix.
-  const context=await browser.newContext(),requests=[];await routeContext(context,{version:1,generatedAt:null,products:[]},requests);const page=await context.newPage();await page.goto(origin+'/stylist.html',{waitUntil:'networkidle'});await page.evaluate(()=>A1I18n.setLanguage('ko'));const answer=await send(page,'남성 검정 바지 20만원 이하');assert.equal(await answer.locator('.stylist-product,[data-stylist-catalog-fitting],[data-stylist-catalog-buy]').count(),0);assert.match(await answer.innerText(),/검증 상품이 없습니다/);assert.ok(await answer.locator('.stylist-search-links a').count()>0);await assertNoPrivateRequests(page,requests);await context.close();console.log('Public empty catalog: no invented products, prices or fitting button; explicit official searches only.');
+ // An empty approved feed can still show separately recorded retailer facts.
+ const context=await browser.newContext(),requests=[];await routeContext(context,{version:1,generatedAt:null,products:[]},requests);const page=await context.newPage();await page.goto(origin+'/stylist.html',{waitUntil:'networkidle'});await page.evaluate(()=>A1I18n.setLanguage('ko'));const answer=await send(page,'남성 검정 바지 20만원 이하');
+ assert.equal(await answer.locator('.stylist-product,[data-stylist-catalog-fitting],[data-stylist-catalog-buy]').count(),0);
+ assert.match(await answer.innerText(),/현재 조건에 맞는 승인 피드 상품은 없습니다/);
+ await answer.locator('[data-discovery-buy]').first().waitFor();
+ assert.ok(await answer.locator('.stylist-search-links a').count()>0);
+ assert.doesNotMatch(await answer.innerText(),/재고 미확인|판매 여부 미확인/);
+ await assertNoPrivateRequests(page,requests);await context.close();console.log('Public empty approved catalog: observed products and official searches remain visible without invented inventory.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

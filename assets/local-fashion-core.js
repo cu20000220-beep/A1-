@@ -6,7 +6,6 @@
   const pairs = {
     notice: ['미리보기 체험: 검색·DEMO 상담은 브라우저 안에서만 동작합니다. 회원·DB·서버 API·실제 GPT는 연결하지 않습니다.', 'Preview experience: searches and DEMO advice run only in your browser. Member services, databases, server APIs and live GPT are disconnected.'],
     privacy: ['검색 링크에는 해석한 의류 종류·색상·핏·용도·컬렉션의 고정 검색어만 사용합니다. 입력 원문·브랜드·사이즈·예산·사진·분석 비율은 판매처로 보내지 않습니다.', 'Search links use only fixed clothing type, color, fit, purpose and collection terms. Raw text, brand, size, budget, photos and analysis ratios are not sent to retailers.'],
-    pending: ['검증된 상품·가격·할인·재고 정보는 준비 중입니다. 실제 정보를 만들어 표시하지 않습니다.', 'Verified products, prices, discounts and stock are being prepared. No real commercial information is invented.'],
     account: ['이 미리보기에서는 회원·찜 저장·알림에 연결하지 않습니다. 검색과 DEMO 상담만 기기 안에서 체험할 수 있습니다.', 'This preview does not connect accounts, saved favorites or alerts. Explore searches and DEMO advice on your device.'],
     title: ['무료 베타 스타일 예시 · 브라우저 체험', 'Free beta style examples · Browser experience'],
     consent: ['분석된 두 비율을 이번 기기 내 스타일 제안에 사용하는 데 동의합니다.', 'I agree to use the two analysis ratios for this on-device style suggestion.'],
@@ -123,7 +122,7 @@
     return {previewLocal:true,mode:'DEMO',products:[],discounts:[],comparison:null,usage:null,dataStatus:'preparing',
       reply:input.language==='en'?'On-device, rule-based outfit examples. No GPT or server request.':'기기 내 규칙 기반 코디 예시입니다. GPT나 서버를 호출하지 않습니다.',
       advice:ids.map(id=>({id,text:advice[id][at]})),
-      notices:[pairs[use?'used':'noRatios'][at],pairs.pending[at],pairs.privacy[at]],
+      notices:[pairs[use?'used':'noRatios'][at],pairs.privacy[at]],
       clothingConditions,
       bodySearchSuggestions:use&&clothingConditions?window.A1ShoppingQuery.bodySuggestions(clothingConditions,{metrics:input.metrics,consent:true}):[],
       searchLinks:searchRows.map(row=>({label:row.name,url:row.searchUrl}))};

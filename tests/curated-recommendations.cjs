@@ -298,7 +298,6 @@ test('approved search preserves missing fields and separates unconfirmed prices 
   assert.deepEqual(broad.matches.map(row => row.product.id), [quoted.id]);
   assert.deepEqual(broad.priceUnconfirmed.map(row => row.id), [missing.id]);
   assert.equal(broad.priceUnconfirmed[0].price, null);
-  assert.equal(broad.unavailable.length, 0, 'price ambiguity is separate from availability');
 
   const selected = ApprovedCatalog.search(data, Query.parse('겨울 검정 레귤러 코트 6만원 이하'), { now });
   assert.deepEqual(selected.matches.map(row => row.product.id), [quoted.id]);

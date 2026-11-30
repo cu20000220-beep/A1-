@@ -40,7 +40,7 @@
  }
  function fittingProduct(snapshot,id,now=Date.now()){
   if(typeof id!=='string')return null;
-  try{const product=validateSnapshot(snapshot,now).find(p=>p.id===id);return product&&product.stock==='in_stock'&&product.fittingRightsVerified===true&&safeUrl(product.fittingImageUrl)?product:null;}catch{return null;}
+  try{const product=validateSnapshot(snapshot,now).find(p=>p.id===id);return product?.fittingRightsVerified===true&&safeUrl(product.fittingImageUrl)?product:null;}catch{return null;}
  }
  const colorMap={black:['black','검정','검은','블랙'],white:['white','흰색','화이트'],navy:['navy','남색','네이비'],beige:['beige','베이지'],grey:['grey','gray','회색','그레이','차콜']};
  function matchesGarment(product,type){
@@ -78,16 +78,15 @@
   }
   const currencyAndGender=p=>p.currency===conditions.currency&&(conditions.gender==='all'||p.gender==='unisex'||p.gender===conditions.gender);
   for(const product of candidates){
-   if(!matchesSize(product)&&product.stock==='in_stock'&&(product.price===null||product.price<=options.budget)
+   if(!matchesSize(product)&&(product.price===null||product.price<=options.budget)
     &&currencyAndGender(product)&&!product.commercial?.sponsored)result.excluded.push({id:product.id,reason:'size_unavailable'});
   }
-  result.unavailable=priced.filter(p=>p.stock!=='in_stock'&&p.price<=options.budget&&currencyAndGender(p));
   const wardrobe=getSuitability();
   result.priceUnconfirmed=filtered.filter(product=>{
    if(product.price!==null||product.commercial?.sponsored||!currencyAndGender(product))return false;
    const reviewed=wardrobe?.assess(product,{...suitability,profile});
    if(!reviewed?.excluded)return true;
-   if(product.stock==='in_stock')result.excluded.push({id:product.id,reason:reviewed.excluded});
+   result.excluded.push({id:product.id,reason:reviewed.excluded});
    return false;
   });
   return result;

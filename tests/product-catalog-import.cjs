@@ -225,12 +225,25 @@ test('legacy absent fitting fields and blank optional CSV retain the approved gr
  assert.equal(JSON.parse(fs.readFileSync(path.resolve(__dirname,'../assets/approved-products.json'),'utf8')).products.length,0);assert.equal(JSON.parse(fs.readFileSync(path.resolve(__dirname,'../catalog/source-approvals.json'),'utf8')).sources.length,0);
 });
 
-test('fitting selection requires an intact current in-stock catalog row and safe rights-verified image',()=>{
+test('fitting selection requires an intact current catalog row and a safe rights-verified image',()=>{
  const snapshot=compile(approved([{...product,fittingImageUrl:'https://images.example.test/authorized.png'}],{fittingUseApproved:true})),row=snapshot.products[0];
  assert.equal(BrowserCatalog.fittingProduct(snapshot,product.id,now),row);assert.equal(BrowserCatalog.fittingProduct(snapshot,'missing',now),null);assert.equal(BrowserCatalog.fittingProduct(snapshot,product.id,row.expiresAt),null);assert.equal(BrowserCatalog.fittingProduct(snapshot,product.id,NaN),null);
- for(const stock of ['unknown','out_of_stock'])assert.equal(BrowserCatalog.fittingProduct(compile(approved([{...product,stock,fittingImageUrl:row.fittingImageUrl}],{fittingUseApproved:true})),product.id,now),null);
+ for(const stock of ['unknown','out_of_stock',null,undefined]){
+  const listing=compile(approved([{...product,stock,fittingImageUrl:row.fittingImageUrl}],{fittingUseApproved:true}));
+  assert.equal(BrowserCatalog.fittingProduct(listing,product.id,now),listing.products[0]);
+  assert.equal(listing.products[0].stock,stock??'unknown');
+ }
  for(const patch of [{sourceVerified:false},{fittingRightsVerified:false},{fittingRightsVerified:'true'},{fittingImageUrl:null},{fittingImageUrl:'http://images.example.test/item.png'},{fittingImageUrl:'https://images.example.test/item.png?session=secret'},{productUrl:'https://seller.example.test/'},{checkedAt:now+1}]){const changed=structuredClone(snapshot);Object.assign(changed.products[0],patch);assert.equal(BrowserCatalog.fittingProduct(changed,product.id,now),null);}
  const absent=compile(approved());assert.equal(BrowserCatalog.fittingProduct(absent,product.id,now),null);assert.equal(BrowserCatalog.fittingProduct({version:1,generatedAt:null,products:[]},product.id,now),null);assert.equal(BrowserCatalog.fittingProduct(null,product.id,now),null);
+});
+
+test('missing or blank seller-file stock can be recorded without collecting inventory',()=>{
+ const listing={...product};delete listing.stock;
+ const reviewed=approved([listing]),snapshot=compile(reviewed);
+ assert.equal(snapshot.products[0].stock,'unknown');
+ assert.equal(C.validateSnapshot(snapshot,reviewed.manifest,now),snapshot);
+ assert.deepEqual(C.parseCsv('id,stock\nitem,   \n').products,[{id:'item'}]);
+ assert.throws(()=>approved([{...listing,stock:'invalid'}]),/invalid_product_attributes/);
 });
 
 test('merchant purchase URLs identify an item while source homepages and affiliate deep links stay valid',()=>{

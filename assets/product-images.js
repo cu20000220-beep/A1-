@@ -4,7 +4,6 @@
  if(typeof module==='object'&&module.exports)module.exports=factory(require('./product-discovery.js'),true);
  else root.A1ProductImages=factory(root.A1ProductDiscovery);
 })(globalThis,(D,server=false)=>{
- const stockWindowMs=24*60*60*1000;
  const fail=code=>{throw TypeError(code);};
  const fields=(v,allowed)=>{if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!allowed.includes(k)))fail('product_image_fields');};
  const time=(v,now)=>{if(!Number.isSafeInteger(v)||v<=0||v>now)fail('product_image_time');return v;};
@@ -52,10 +51,7 @@
  }
  function fittingProduct(manifest,observations,id,{now=Date.now()}={}){
   const product=displayProduct(manifest,observations,id,{now});
-  if(!product||D.currentlyAvailable?.(product,{now})!==true)return null;
-  const expiresAt=Math.min(product.expiresAt,product.checkedAt+stockWindowMs);
-  if(expiresAt<=now)return null;
-  return Object.freeze({...product,fittingImageUrl:product.imageUrl,expiresAt});
+  return product?Object.freeze({...product,fittingImageUrl:product.imageUrl}):null;
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.

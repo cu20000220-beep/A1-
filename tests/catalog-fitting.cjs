@@ -10,7 +10,7 @@ const catalog = require('../assets/product-catalog.js');
 const assets = path.join(__dirname, '../assets');
 const read = name => fs.readFileSync(path.join(assets, name), 'utf8');
 
-test('studio revalidates observed items by ID and clears stale selections on failure', async () => {
+test('studio fits authorized observed items regardless of stock and clears selections when verification fails', async () => {
  const observations = JSON.parse(read('observed-products.json'));
  const manifest = JSON.parse(read('product-images.json'));
  const now = manifest.authorization.validUntil - 1000;
@@ -44,10 +44,7 @@ test('studio revalidates observed items by ID and clears stale selections on fai
     return true;
    }
   },
-  A1ProductDiscovery: {
-   validateSnapshot: snapshot => discovery.validateSnapshot(snapshot, { now }),
-   currentlyAvailable: item => discovery.currentlyAvailable(item, { now })
-  },
+  A1ProductDiscovery: { validateSnapshot: snapshot => discovery.validateSnapshot(snapshot, { now }) },
   A1ProductImages: {
    validateManifest: (snapshot, facts) => images.validateManifest(snapshot, facts, { now }),
    fittingProduct: (snapshot, facts, id) => images.fittingProduct(snapshot, facts, id, { now })
@@ -77,16 +74,18 @@ test('studio revalidates observed items by ID and clears stale selections on fai
   assert.equal(fitting.current(), null);
   assert.match(status.textContent, /상품 자료/);
 
-  listing.stock = 'unknown';
-  await fitting.openObserved(image.id);
-  assert.equal(fitting.current(), null);
-  assert.match(status.textContent, /판매 여부/);
+  for (const stock of ['unknown', 'out_of_stock']) {
+   listing.stock = stock;
+   await fitting.openObserved(image.id);
+   assert.equal(fitting.current().id, image.id);
+   assert.equal(fitting.current().productUrl, image.productUrl);
+  }
 
   listing.stock = 'in_stock';
   listing.checkedAt = now - 24 * 60 * 60 * 1000;
   await fitting.openObserved(image.id);
-  assert.equal(fitting.current(), null);
-  assert.match(status.textContent, /판매 여부/);
+  assert.equal(fitting.current().id, image.id);
+  assert.equal(fitting.current().expiresAt, manifest.authorization.validUntil);
 
   listing.checkedAt = now - 1000;
   snapshots['/assets/product-images.json'] = { version: 1, authorization: null, products: [] };

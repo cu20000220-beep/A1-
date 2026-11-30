@@ -17,14 +17,21 @@ test('unknown size and design data remain warnings; photo ratios never infer a c
  assert.throws(()=>rank([p],{...prefs,bodyConsent:true}));
  const ignored=rank([p],{...prefs,metrics:{shoulderHipRatio:2,legTorsoRatio:2}});assert.equal(ignored.preferences.metrics,undefined);
 });
-test('budget, currency, known size, avoided design, stock, source and retention fail closed',()=>{
- for(const [change,reason]of [[{price:100001},'over_budget'],[{currency:'USD'},'currency_mismatch'],[{sizes:['S']},'size_unavailable'],[{tags:['logos']},'avoided_design'],[{stock:'unknown'},'stock_unconfirmed'],[{expiresAt:now},'expired_source'],[{checkedAt:now+1},'expired_source'],[{fixture:false},'unverified_source']]){
+test('budget, currency, known size, avoided design, source and retention still fail closed',()=>{
+ for(const [change,reason]of [[{price:100001},'over_budget'],[{currency:'USD'},'currency_mismatch'],[{sizes:['S']},'size_unavailable'],[{tags:['logos']},'avoided_design'],[{expiresAt:now},'expired_source'],[{checkedAt:now+1},'expired_source'],[{fixture:false},'unverified_source']]){
   const r=rank([{...product,...change}],{...prefs,avoid:['logos']});assert.equal(r.matches.length,0);assert.equal(r.excluded[0].reason,reason);
  }
  assert.equal(rank([null]).excluded[0].reason,'invalid_record');
  assert.equal(rank([{...product,checkedAt:0}]).excluded[0].reason,'expired_source');
  assert.equal(M.rank([product],prefs,{now,mode:'approved'}).matches.length,0);
  assert.throws(()=>rank([product],{...prefs,photo:'data:image/png;base64,PRIVATE'}));
+});
+test('stock metadata never changes condition matching or ranking',()=>{
+ const rows=['in_stock','unknown','out_of_stock',undefined].map((stock,index)=>({...product,id:`fixture-${index}`,stock}));
+ const result=rank(rows);
+ assert.deepEqual(result.matches.map(row=>row.product.id),rows.map(row=>row.id));
+ assert.equal(new Set(result.matches.map(row=>row.score)).size,1);
+ assert.deepEqual(result.excluded,[]);
 });
 test('server composition defaults off and never treats a client-style truthy string as approval',async()=>{
  const {rankApprovedCatalog}=await import('../server/product-matching.mjs');

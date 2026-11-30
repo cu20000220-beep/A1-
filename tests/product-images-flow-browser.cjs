@@ -20,7 +20,7 @@ function manifest(mode,imageKind='unverified'){
 function privateObservations(stockMode,isolatedImage){
  const facts=JSON.parse(fs.readFileSync(path.join(root,'assets/observed-products.json'),'utf8')),checkedAt=Date.now()-2000;
  const row=facts.products.find(product=>product.id===id);facts.observedAt=Math.max(facts.observedAt,checkedAt);
- Object.assign(row,{stock:stockMode==='unknown'?'unknown':'in_stock',checkedAt:stockMode==='stale'?checkedAt-86400000:checkedAt});
+ Object.assign(row,{stock:['unknown','out_of_stock'].includes(stockMode)?stockMode:'in_stock',checkedAt:stockMode==='stale'?checkedAt-86400000:checkedAt});
  if(isolatedImage)Object.assign(row,{name:'Private synthetic test top',type:'shirt',category:'tops',observedFeatures:[]});
  return facts;
 }
@@ -148,7 +148,7 @@ async function isolatedGarmentFitting(browser){
   report.cases.push(await isolatedGarmentFitting(browser));
   for(const profile of[{entry:'/',width:820,lang:'ko'},{entry:'/fitting-studio',width:390,lang:'en'}]){
    const trial=await prepare(browser,profile),{page}=trial;await analyze(page);await readyImage(page);assert.equal(await card(page).locator('img.product-discovery-photo').evaluate(img=>img.complete&&img.naturalWidth>0),true);
-   assert.equal(await card(page).getAttribute('data-sale-state'),'available');const body=await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL());await selectImage(page);
+   const body=await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL());await selectImage(page);
    const selected=await page.evaluate(()=>A1CatalogFitting.current());assert.equal(selected.id,id);assert.equal(selected.stock,'in_stock');assert.equal(selected.authorizationBasis,'operator-attestation');assert.equal(selected.sourceKind,'operator-authorized-observation');assert.equal(await page.evaluate(()=>__imageFlowSelections),1);assert.equal(await page.locator('#ai-clean-canvas').evaluate(c=>c.toDataURL()),body);assert.equal(await page.locator('#lab-garment-photo').inputValue(),'');assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
    assert.equal(await page.locator('#lab-retailer-original-image').evaluate(image=>image.currentSrc),sourceImage);
    await page.locator('#lab-local-photo-fit').click();assert.equal(await page.locator('#lab-local-photo-result').isVisible(),false);await page.locator('#lab-local-photo-consent').check();await page.locator('#lab-local-photo-fit').click();await page.waitForSelector('#lab-local-photo-result:visible');
@@ -184,12 +184,14 @@ async function isolatedGarmentFitting(browser){
   {const trial=await prepare(browser,{imageMode:'error'}),{page}=trial;await analyze(page);await card(page).scrollIntoViewIfNeeded();await card(page).locator('[data-discovery-fit-state="image-unavailable"]').waitFor();assert.equal(await card(page).locator('[data-discovery-fit]').isDisabled(),true);assert.ok(await card(page).locator('[data-discovery-buy]').count());cleanNetwork(trial);report.cases.push({name:'failed-image-disabled-fact-candidate-retained',passed:true});await trial.context.close();}
   {const trial=await prepare(browser,{manifestMode:'missing'}),{page}=trial;await analyze(page);await page.waitForFunction(()=>['error','unavailable'].includes(document.querySelector('#lab-observed-products')?.dataset.imageState));assert.ok(await card(page).isVisible());assert.equal(await card(page).locator('img,[data-discovery-fit]').count(),0);assert.equal(trial.calls.filter(request=>new URL(request.url).origin!==origin).length,0);cleanNetwork(trial);report.cases.push({name:'missing-image-manifest-keeps-real-facts-without-images',passed:true});await trial.context.close();}
   {const trial=await prepare(browser,{manifestMode:'expired'}),{page}=trial;await analyze(page);await card(page).locator('[data-discovery-fit-state="rights-unconfirmed"]').waitFor();assert.equal(await card(page).locator('img,[data-discovery-fit]').count(),0);assert.equal(trial.calls.filter(request=>new URL(request.url).origin!==origin).length,0);cleanNetwork(trial);report.cases.push({name:'expired-image-approval-keeps-the-fresh-product-without-fitting',passed:true});await trial.context.close();}
-  for(const stockMode of ['unknown','stale']){
-   const trial=await prepare(browser,{stockMode}),{page}=trial;await analyze(page);await card(page).scrollIntoViewIfNeeded();await card(page).locator('[data-discovery-fit-state="stock-unconfirmed"]').waitFor();
-   await card(page).locator('img.product-discovery-photo').waitFor();
-   assert.equal(await card(page).locator('[data-discovery-fit]').count(),0);assert.equal(await card(page).locator('[data-discovery-buy]').getAttribute('href'),merchant);
-   await page.evaluate(id=>A1CatalogFitting.openObserved(id),id);assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);
-   assert.match(await page.locator('#catalog-fitting-status').innerText(),/판매 여부/);cleanNetwork(trial);report.cases.push({name:'approved-photo-display-without-fresh-positive-stock',stockMode,passed:true});await trial.context.close();
+  for(const stockMode of ['unknown','out_of_stock','stale']){
+   const trial=await prepare(browser,{stockMode}),{page}=trial;await analyze(page);await readyImage(page);
+   assert.equal(await card(page).locator('[data-discovery-buy]').getAttribute('href'),merchant);
+   await selectImage(page);
+   const selected=await page.evaluate(()=>A1CatalogFitting.current());
+   assert.equal(selected.id,id);assert.equal(selected.productUrl,merchant);assert.equal(selected.fittingImageUrl,sourceImage);
+   assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
+   cleanNetwork(trial);report.cases.push({name:'approved-photo-fits-without-confirmed-stock',stockMode,passed:true});await trial.context.close();
   }
   {const trial=await prepare(browser),{page}=trial;await analyze(page);await readyImage(page);trial.armSelection();await card(page).locator('[data-discovery-fit="'+id+'"]').click();await trial.seen;await page.locator('#ai-clear').click();trial.release();await page.waitForLoadState('networkidle');assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);assert.equal(await page.locator('#lab-local-photo-result').isVisible(),false);assert.equal(await page.locator('#lab-local-photo-canvas').evaluate(c=>c.width*c.height),1);assert.equal(await page.locator('#lab-selected-catalog').isVisible(),false);cleanNetwork(trial);report.cases.push({name:'clear-during-observed-image-selection-never-resurrects',passed:true});await trial.context.close();}
   {const trial=await prepare(browser),{page}=trial;await analyze(page);await selectImage(page);const link=page.locator('#lab-selected-catalog [data-selected-catalog-buy]');assert.equal(await link.getAttribute('href'),merchant);await link.evaluate(a=>a.href='https://www.musinsa.com/products/9999999');await link.click();assert.equal(new URL(page.url()).origin,origin);await link.evaluate((a,url)=>a.href=url,merchant);await link.evaluate(a=>a.click());assert.equal(new URL(page.url()).origin,origin);trial.permitMerchant();await link.click();assert.equal(page.url(),merchant);cleanNetwork(trial);report.cases.push({name:'selected-item-link-rejects-tamper-and-synthetic-click',actualMerchantResponse:false,passed:true});await trial.context.close();}

@@ -27,23 +27,24 @@ test('published images bind operator authorization to actual product pages and a
  assert.equal(validateLocalCopies(path.resolve(__dirname,'..'),entries).length,entries.filter(entry=>entry.delivery==='local-copy').length);
  assert.equal(entries.some(e=>e.id.startsWith('uniqlo-')),false,'an ambiguous color must never receive another variant image');
 });
-test('authorized original display keeps unknown stock and prices but cannot grant fitting eligibility',()=>{
+test('current original-image approval works with unknown stock and prices',()=>{
  const data=raw(),facts=observations(),id='musinsa-1168906',p=displayProduct(data,facts,id);
  assert.ok(p);assert.equal(p.stock,'unknown');assert.equal(p.authorizationBasis,'operator-attestation');assert.equal(p.sourceKind,'operator-authorized-observation');assert.equal(p.price,49900);assert.equal(Object.hasOwn(p,'fittingImageUrl'),false);assert.equal(Object.hasOwn(p,'sourceVerified'),false);
  const unknown=displayProduct(data,facts,'29cm-3423465');assert.equal(unknown.price,null);assert.equal(unknown.stock,'unknown');
- assert.equal(fittingProduct(data,facts,id),null);assert.equal(fittingProduct(data,facts,'29cm-3423465'),null);
+ assert.equal(fittingProduct(data,facts,id).fittingImageUrl,p.imageUrl);
+ assert.equal(fittingProduct(data,facts,'29cm-3423465').fittingImageUrl,unknown.imageUrl);
  assert.equal(JSON.parse(fs.readFileSync(require.resolve('../assets/approved-products.json'))).products.length,0);
 });
-test('fitting resolves the original image of the exact fresh in-stock item only while both windows are valid',()=>{
+test('local fitting resolves the exact original image throughout its permission window',()=>{
  const data=raw(),id='musinsa-1168906',facts=stockFixture(id),photo=data.products.find(entry=>entry.id===id);
  const p=fittingProduct(data,facts,id);assert.ok(p);assert.equal(p.stock,'in_stock');assert.equal(p.id,id);
  assert.equal(p.productUrl,photo.productUrl);assert.equal(p.fittingImageUrl,photo.imageUrl);
- assert.equal(p.expiresAt,Math.min(auditedAt+24*3600000,data.authorization.validUntil));
- assert.equal(fittingProduct(data,facts,'29cm-3423465'),null);
- const now=auditedAt,expiredStock=stockFixture(id,'in_stock',now-24*3600000);
- assert.ok(displayProduct(data,expiredStock,id));assert.equal(fittingProduct(data,expiredStock,id),null);
- assert.ok(fittingProduct(data,stockFixture(id,'in_stock',now-24*3600000+1),id));
- const until=now+1000;
+ assert.equal(p.expiresAt,data.authorization.validUntil);
+ for(const stock of ['unknown','out_of_stock','in_stock']){
+  const oldFacts=stockFixture(id,stock,auditedAt-2*86400000);
+  assert.equal(fittingProduct(data,oldFacts,id).fittingImageUrl,photo.imageUrl);
+ }
+ const until=auditedAt+1000;
  const shortGrant={...data,authorization:{...data.authorization,validUntil:until}};
  assert.equal(fittingProduct(shortGrant,facts,id).expiresAt,until);
  assert.equal(displayProduct(shortGrant,facts,id,{now:until}),null);
@@ -70,11 +71,10 @@ test('local copies require a product-bound safe path and complete bounded byte e
  const d=raw(),e=d.products[0];Object.assign(e,{delivery:'local-copy',imageUrl:'/assets/catalog-images/'+e.id+'.jpg',sha256:'a'.repeat(64),bytes:1000,width:500,height:1000});assert.equal(validateManifest(d,observations())[0].delivery,'local-copy');
  for(const patch of [{imageUrl:'/assets/catalog-images/other-product.jpg'},{imageUrl:'/assets/catalog-images/../private.jpg'},{bytes:6000001},{width:30000001},{sha256:null}]){const changed=structuredClone(d);Object.assign(changed.products[0],patch);assert.throws(()=>validateManifest(changed,observations()));}
 });
-test('expired or future authorizations do not expose fitting and never override sold-out status',()=>{
+test('expired or future authorizations cannot grant original-image fitting',()=>{
  const d=raw(),id=d.products[0].id,facts=stockFixture(id,'in_stock',d.authorization.validUntil-1000);
  assert.equal(fittingProduct(d,facts,id,{now:d.authorization.validUntil}),null);
  const future=structuredClone(d);future.authorization.recordedAt=auditedAt+60000;assert.throws(()=>validateManifest(future,facts));
- const soldOut=stockFixture(id,'out_of_stock');assert.ok(displayProduct(d,soldOut,id));assert.equal(fittingProduct(d,soldOut,id),null);
 });
 test('an explicitly empty published manifest needs no current authorization and cannot grant image access',()=>{
  const empty={version:1,authorization:null,products:[]},facts=observations(),now=auditedManifest.authorization.validUntil;

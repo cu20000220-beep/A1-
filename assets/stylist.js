@@ -136,7 +136,17 @@
     base.products=ranked.matches.slice(0,12).map(row=>({...row.product,matchReasons:row.reasons,proportionReasons:row.proportionReasons,suitability:row.suitability}));base.catalogRows=ranked.matches.slice(0,4);base.catalogComparisonOptions={destination:prefs.destination||'KR',currency:conditions.currency};
     if(base.products.length){base.dataStatus='registered';base.notices=[t('판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.')];}return base;
   }
-  function catalogProductLink(product,label){const allowed=Catalog?.validateSnapshot(previewCatalog).find(p=>p.id===product.id&&p.productUrl===product.productUrl&&!p.commercial?.sponsored&&p.stock==='in_stock');if(!allowed)return null;const a=node('a',label);a.href=allowed.productUrl;a.rel=(allowed.commercial?.affiliate?'sponsored ':'')+'noopener noreferrer';a.referrerPolicy='no-referrer';a.dataset.stylistCatalogBuy=allowed.id;return a;}
+  function catalogProductLink(product,label,{purchase=false}={}){
+    const current=()=>{
+      try{return Catalog?.validateSnapshot(previewCatalog).find(p=>p.id===product.id&&p.productUrl===product.productUrl&&!p.commercial?.sponsored&&(!purchase||p.stock==='in_stock'));}
+      catch{return null;}
+    };
+    const allowed=current();if(!allowed)return null;
+    const a=node('a',label);a.href=allowed.productUrl;a.rel=(allowed.commercial?.affiliate?'sponsored ':'')+'noopener noreferrer';a.referrerPolicy='no-referrer';a.dataset.stylistCatalogBuy=allowed.id;
+    const expected=a.href;
+    a.addEventListener('click',event=>{if(!event.isTrusted||a.href!==expected||!current())event.preventDefault();});
+    return a;
+  }
   function affiliateDisclosure(product){
     if(product.commercial?.affiliate!==true)return null;
     const disclosure=node('p',t('제휴 링크')+' · '+product.commercial.label+' · '+t('외부 판매처에서 구매하면 A1이 수수료를 받을 수 있습니다. 추천 순위와는 별개입니다.'),'stylist-source');disclosure.dataset.stylistAffiliate=product.id;return disclosure;
@@ -176,7 +186,7 @@
       }
       wrap.append(table);group.append(wrap);
       for(const offer of comparison.rows){
-        const detail=node('p',offer.retailerName+' · ');const link=catalogProductLink(offer,t('판매처에서 이 상품 구매하기'));if(link){const disclosure=affiliateDisclosure(offer);if(disclosure)group.append(disclosure);detail.append(link);}else detail.append(document.createTextNode(t('현재 이용 가능한 상품 링크가 없습니다.')));
+        const detail=node('p',offer.retailerName+' · ');const link=catalogProductLink(offer,t('판매처에서 이 상품 구매하기'),{purchase:true});if(link){const disclosure=affiliateDisclosure(offer);if(disclosure)group.append(disclosure);detail.append(link);}else detail.append(document.createTextNode(t('현재 이용 가능한 상품 링크가 없습니다.')));
         if(offer.eligible!==true)detail.append(document.createTextNode(' · '+t('미확인 비용·배송·재고 또는 오래된 자료로 최저가 선정에서 제외됩니다.')));group.append(detail);
       }
       group.append(node('p',t('미확인 금액을 0으로 계산하거나 임의 환율을 적용하지 않습니다. 전 세계 최저가·최종 결제금액 보장이 아닙니다.')));section.append(group);
@@ -261,7 +271,7 @@
   }
   function productCard(product) {
     if (!product || typeof product.name !== 'string' || !finitePrice(product.price) || !currencies.has(product.currency)) return null;
-    const link = preview?catalogProductLink(product,t('판매처에서 이 상품 구매하기')):safeLink(product.productUrl, t('확인된 상품 보기 →')); if (!link) return null;
+    const link = preview?catalogProductLink(product,t('판매처에서 상품 확인')):safeLink(product.productUrl, t('확인된 상품 보기 →')); if (!link) return null;
     const card = node('article', undefined, 'stylist-product'); card.dataset.i18nIgnore = '';
     card.append(node('h4', product.name), node('p', [product.brand,product.color,product.size,product.condition].filter(Boolean).join(' / ')), node('p', money(product.price, product.currency), 'stylist-price'));
     card.append(node('p', t('판매처: {name}',{name:product.retailerName||t('미확인')})), node('p', t('가격 확인: {time}',{time:time(product.checkedAt)}),'stylist-source'));
@@ -414,7 +424,6 @@
     readiness();
     if (preview && previewAnswer) rerenderPreviewAnswer();
   });
-  if(preview)chat.addEventListener('click',e=>{const a=e.target.closest('[data-stylist-catalog-buy]');if(a&&!Catalog.validateSnapshot(previewCatalog).some(p=>p.id===a.dataset.stylistCatalogBuy&&p.productUrl===a.href&&!p.commercial?.sponsored&&p.stock==='in_stock'&&e.isTrusted))e.preventDefault();});
   if (preview) preview.hydrateStylist();
   // A user-opened analysis page may transfer just two numbers over an exact-
   // origin, exact-opener, one-use nonce handshake. Consent remains unchecked.

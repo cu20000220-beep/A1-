@@ -75,7 +75,6 @@
       '{amount}원 이하': 'up to ₩{amount}',
       '판매처에서 확인한 상품을 비교하고 있습니다.': 'Checking clothes against verified retailer listings.',
       '조건에 맞는 추천 후보 {count}개를 찾았습니다.': 'Found {count} clothing options for these conditions.',
-      '판매 여부 미확인 · 공식 상품 페이지 {count}개를 참고할 수 있습니다.': 'Availability unconfirmed · {count} official product pages are available for reference.',
       '가격 확인이 필요한 후보가 {count}개 있습니다.': '{count} options still need a price check.',
       '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.': 'The verified listings have no matches for these conditions. Try a different color, fit, or clothing type.',
       '상품 자료를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.': 'The retailer listings are unavailable. Please try again.',
@@ -84,8 +83,7 @@
       '상품에 공개된 정보만으로는 이 후보의 체형 적합성을 확인할 수 없습니다.': 'The published product details do not establish a match for these proportions.',
       '체형에 맞춰 정렬하려면 사진 분석 또는 직접 입력 후 체형 비율 사용을 선택해 주세요.': 'To rank by body proportions, analyze a photo or enter your measurements and allow their use.',
       '추천 후보 보기': 'See the matches',
-      '판매 확인 상품의 판매처 정보 비교': 'Compare verified retailer listings',
-      '판매 미확인 상품의 확인 당시 정보 비교': 'Compare historical listings with unconfirmed availability',
+      '추천 상품의 판매처 정보 비교': 'Compare retailer details for recommended products',
       '비교할 후보가 두 개 미만입니다. 조건을 바꿔 다시 찾아보세요.': 'Fewer than two options are available to compare. Try different filters.',
       '통화가 달라 가격 순위를 매기지 않습니다.': 'The listings use different currencies, so prices are not ranked.',
       '판매처': 'Retailer',
@@ -153,15 +151,15 @@
       replies.replaceChildren();
       erase.hidden = true;
     }
-    function appendComparison(panel, products, available) {
-      const choices = products.filter(product => product.available === available).slice(0, 2);
+    function appendComparison(panel, products) {
+      const choices = products.slice(0, 2);
       if (choices.length < 2) {
         panel.append(element('p', '비교할 후보가 두 개 미만입니다. 조건을 바꿔 다시 찾아보세요.'));
         return;
       }
       const comparisonList = element('section');
-      comparisonList.dataset.conversationComparison = available ? 'current' : 'historical';
-      const heading = element('h4', available ? '판매 확인 상품의 판매처 정보 비교' : '판매 미확인 상품의 확인 당시 정보 비교');
+      comparisonList.dataset.conversationComparison = '';
+      const heading = element('h4', '추천 상품의 판매처 정보 비교');
       const grid = element('div');
       grid.className = 'product-discovery-grid';
       for (const product of choices) {
@@ -234,10 +232,9 @@
         i18n.setText(pending, '상품 자료를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.');
         return false;
       }
-      const count = result.count || 0, unconfirmed = result.unconfirmed || 0, references = result.referenceCount || 0;
+      const count = result.count || 0, unconfirmed = result.unconfirmed || 0;
       const products = Array.isArray(result.products) ? result.products : [];
       if (count) i18n.setText(pending, '조건에 맞는 추천 후보 {count}개를 찾았습니다.', { count });
-      else if (references) i18n.setText(pending, '판매 여부 미확인 · 공식 상품 페이지 {count}개를 참고할 수 있습니다.', { count: references });
       else if (unconfirmed) pending.remove();
       else i18n.setText(pending, '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
       if (unconfirmed) panel.append(element('p', '가격 확인이 필요한 후보가 {count}개 있습니다.', { count: unconfirmed }));
@@ -247,8 +244,8 @@
       }
       else if (!hasProfile && wantsBody) panel.append(element('p', '체형에 맞춰 정렬하려면 사진 분석 또는 직접 입력 후 체형 비율 사용을 선택해 주세요.'));
       const topChoice = products[0];
-      if ((count || references) && comparison.test(message.trim().normalize('NFKC'))) appendComparison(panel, products, count > 0);
-      else if ((count || references) && typeof topChoice?.name === 'string') {
+      if (count && comparison.test(message.trim().normalize('NFKC'))) appendComparison(panel, products);
+      else if (count && typeof topChoice?.name === 'string') {
         const name = element('strong');
         name.textContent = topChoice.name;
         const reasons = Array.isArray(topChoice.proportionReasons) ? topChoice.proportionReasons : [];
@@ -260,7 +257,7 @@
           panel.append(detail);
         }
       }
-      if (count || unconfirmed || references) {
+      if (count || unconfirmed) {
         const targetId = typeof resultId === 'function' ? resultId(result) : resultId;
         const link = element('a', '추천 후보 보기');
         link.href = '#' + targetId;

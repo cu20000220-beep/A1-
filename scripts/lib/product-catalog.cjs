@@ -111,7 +111,8 @@ function approvalsMap(manifest,{inspect=false}={}){keys(manifest,['version','sou
 function listDomains(v){if(!Array.isArray(v)||!v.length||v.length>20)fail('invalid_domains');return [...new Set(v.map(domain))];}
 function normalizeProduct(raw,approval,now){keys(raw,INPUT_FIELDS);if(raw.permissionChecked!==true||!approval||approval.validUntilMs<=now)fail('permission_missing_or_expired');
  const productId=id(raw.id),approvalId=id(raw.approvalId);if(approvalId!==approval.id)fail('approval_mismatch');const checkedAt=timestamp(raw.lastChecked);const expiresAt=Math.min(checkedAt+approval.retentionHours*3600000,approval.validUntilMs);if(checkedAt>now||expiresAt<=now)fail('stale_product');
- if(!CATEGORIES.includes(raw.category)||!TYPES.includes(raw.type||'clothing')||!CURRENCIES.includes(raw.currency)||!['women','men','unisex'].includes(raw.gender)||!['in_stock','out_of_stock','unknown'].includes(raw.stock))fail('invalid_product_attributes');
+ const stock=raw.stock??'unknown';
+ if(!CATEGORIES.includes(raw.category)||!TYPES.includes(raw.type||'clothing')||!CURRENCIES.includes(raw.currency)||!['women','men','unisex'].includes(raw.gender)||!['in_stock','out_of_stock','unknown'].includes(stock))fail('invalid_product_attributes');
  const scopedStorage=approval.storageApproved===true;
  const priceUnknown=scopedStorage&&raw.price==null;
  if(!priceUnknown&&(!Number.isFinite(raw.price)||raw.price<=0))fail('invalid_price');
@@ -121,7 +122,7 @@ function normalizeProduct(raw,approval,now){keys(raw,INPUT_FIELDS);if(raw.permis
  if([...new URL(buyerUrl).searchParams.keys()].some(k=>/^(?:aff(?:iliate)?[_-]?id|affid|affiliate|campid|customid|mkcid|mkevt|tag|ascsubtag|trackingid)$/i.test(k))&&offer.commercial?.affiliate!==true)fail('affiliate_disclosure_required');
  const color=scopedStorage&&raw.color==null?null:text(raw.color,40);
  const measurements=scopedStorage&&raw.sizeChart==null?null:sizeChart(raw.sizeChart,labels,scopedStorage);
- return {id:productId,approvalId,name:text(raw.name),brand:text(raw.brand,80),category:raw.category,type:raw.type||'clothing',color,styles:list(raw.styles||[],STYLES,4),occasions:list(raw.occasions||[],OCCASIONS,3),gender:raw.gender,price,currency:raw.currency,sizes:labels,sizeChart:measurements,imageUrl:url(raw.imageUrl,approval.imageDomains),retailerName:retailer,productUrl:buyerUrl,source:retailer+' · '+(offer.sourceKind&&offer.sourceKind!=='seller-file'?'approved '+offer.sourceKind+' material':'approved seller file'),sourceUrl,sourceVerified:true,checkedAt,expiresAt,stock:raw.stock,tags:list(raw.tags||[],TAGS,12),designTagsComplete:raw.designTagsComplete===true,...offer,...fittingFields(raw,approval),...apparelFields(raw,approval)};
+ return {id:productId,approvalId,name:text(raw.name),brand:text(raw.brand,80),category:raw.category,type:raw.type||'clothing',color,styles:list(raw.styles||[],STYLES,4),occasions:list(raw.occasions||[],OCCASIONS,3),gender:raw.gender,price,currency:raw.currency,sizes:labels,sizeChart:measurements,imageUrl:url(raw.imageUrl,approval.imageDomains),retailerName:retailer,productUrl:buyerUrl,source:retailer+' · '+(offer.sourceKind&&offer.sourceKind!=='seller-file'?'approved '+offer.sourceKind+' material':'approved seller file'),sourceUrl,sourceVerified:true,checkedAt,expiresAt,stock,tags:list(raw.tags||[],TAGS,12),designTagsComplete:raw.designTagsComplete===true,...offer,...fittingFields(raw,approval),...apparelFields(raw,approval)};
 }
 function groupsDigest(products){const groups=new Map();for(const p of products){if(!groups.has(p.approvalId))groups.set(p.approvalId,[]);groups.get(p.approvalId).push(p);}return Object.fromEntries([...groups].map(([key,value])=>[key,sha(JSON.stringify(value.sort((a,b)=>a.id.localeCompare(b.id))))]));}
 function compileCatalog(input,manifest,{now=Date.now(),inputSha256,inspect=false}={}){if(!Number.isSafeInteger(now)||now<=0)fail('invalid_now');keys(input,['version','products']);if(input.version!==1||!Array.isArray(input.products)||input.products.length>100)fail('invalid_product_file');const approvals=approvalsMap(manifest,{inspect}),seen=new Set();const products=input.products.map(raw=>{const p=normalizeProduct(raw,approvals.get(raw.approvalId),now);if(seen.has(p.id))fail('duplicate_product');seen.add(p.id);return p;});const digests=groupsDigest(products);
@@ -137,7 +138,7 @@ function parseCsv(source){if(typeof source!=='string'||source.length>4*1024*1024
   const p={};
   header.forEach((k,i)=>{
    const v=values[i];
-   if((OFFER_FIELDS.includes(k)||APPAREL_FIELDS.includes(k)||k==='fittingImageUrl')&&!v.trim())return;
+   if((OFFER_FIELDS.includes(k)||APPAREL_FIELDS.includes(k)||k==='fittingImageUrl'||k==='stock')&&!v.trim())return;
    if((APPAREL_FIELDS.includes(k)||k==='color'||k==='price')&&v.trim()==='null'||(k==='color'||k==='price')&&!v.trim())p[k]=null;
    else if(['styles','occasions','sizes','tags','shippingCountries','seasons'].includes(k))p[k]=v?v.split('|').map(x=>x.trim()):[];
    else if(k==='sizeChart'||k==='commercial')try{p[k]=v?JSON.parse(v):null;}catch{fail(k==='sizeChart'?'invalid_csv_size_chart':'invalid_csv_commercial');}

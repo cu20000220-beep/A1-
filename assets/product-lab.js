@@ -96,7 +96,7 @@ function initializeProductLab(){
   if(intro){tx(intro.querySelector('h1'),'상품 후보와 기기 내 사진 2D 미리보기');if(notes[1])tx(notes[1],'무료 베타 · 공식 상품 후보와 기기 내 사진 2D 미리보기입니다. 실제 AI 착용 합성·3D 상품 피팅은 제공하지 않습니다.');if(notes[2])tx(notes[2],'조건 입력 → 공식 상품 후보 → 기기 내 사진 2D 미리보기 → 판매처 확인');}
  }
  let catalog={version:1,generatedAt:null,products:[]},catalogState='loading',catalogRevision=0,catalogController=null,catalogDisposed=false,catalogExpiryTimer;
- let sponsored=[],unavailableProducts=[],registeredCount=0;
+ let sponsored=[],registeredCount=0;
  I.register({
   '등록 상품 자료를 확인하고 있습니다.':'Checking registered product data.',
   '현재 검증된 실제 상품 0개 · 공식 검색을 대안으로 이용하세요.':'Currently 0 verified real products · use official searches as a fallback.',
@@ -108,12 +108,12 @@ function initializeProductLab(){
   '삭제된 추천 자료는 다시 확인 버튼으로 불러올 수 있습니다.':'Use Retry product data to load recommendations again after clearing.',
   '등록 상품의 확인 시각이 만료됐습니다. 다시 확인하거나 공식 검색을 이용하세요.':'The registered product verification has expired. Retry or use official searches.',
   '조건에 맞는 실제 상품이 없습니다. 예산·통화·색상·사이즈와 피할 디자인을 확인하세요.':'No real products match these preferences. Check budget, currency, color, size and excluded designs.',
-  '등록 상품 {total}개 · 일반 추천 {count}개 · 광고 {sponsored}개 · 품절·재고 미확인 {unavailable}개':'{total} registered products · {count} organic recommendations · {sponsored} ads · {unavailable} out-of-stock or unconfirmed',
+  '등록 상품 {total}개 · 일반 추천 {count}개 · 광고 {sponsored}개':'{total} registered products · {count} organic recommendations · {sponsored} ads',
   '광고 · 일반 추천과 별도':'Ads · separate from organic recommendations',
-  '품절·재고 미확인 · 구매 추천 제외':'Out-of-stock or unconfirmed · excluded from purchase recommendations',
   '등록 실제 상품 · 승인 자료 기준':'Registered real product · based on approved data',
   '상품 가격':'Item price','판매처':'Retailer','마지막 확인':'Last checked','공개 표시 허가 확인':'Display permission reviewed',
-  '판매처에서 이 상품 구매하기':'Buy this product at the seller',
+  '판매처에서 상품 보기':'View product at the retailer',
+  '가격 미확인':'Price unknown',
   '선택한 상품으로 사진 미리보기':'Preview this product on my photo',
   '이 상품 이미지는 피팅 사용 허가가 확인되지 않았습니다.':'Fitting permission for this product image has not been verified.',
   '상품 이미지가 열리지 않습니다. 판매처에서 확인하세요.':'The product image did not load. Check it at the seller.',
@@ -128,15 +128,12 @@ function initializeProductLab(){
   '동일 상품·옵션의 판매처별 비교':'Seller comparison for the same item and variant',
   '동일 상품으로 확인된 다른 판매처 자료가 없습니다.':'No other seller is confirmed for the same item.',
   '배송비':'Shipping','세금':'Tax','관세':'Duties','예상 합계':'Estimated total','미확인':'Unknown',
-  '미확인 비용을 0으로 계산하지 않습니다. 최종 금액·배송·반품 조건은 판매처에서 확인하세요.':'Unknown costs are not treated as zero. Check final totals, shipping and returns at the seller.',
-  '재고 있음':'In stock','품절':'Out of stock','재고 미확인':'Stock unknown'
+  '미확인 비용을 0으로 계산하지 않습니다. 최종 금액·배송·반품 조건은 판매처에서 확인하세요.':'Unknown costs are not treated as zero. Check final totals, shipping and returns at the seller.'
  });
  const catalogRetry=node('button');catalogRetry.type='button';catalogRetry.id='lab-catalog-retry';I.setText(catalogRetry,'상품 자료 다시 확인');catalogRetry.hidden=true;$('#lab-products').before(catalogRetry);
  const sponsoredSection=node('section');sponsoredSection.id='lab-sponsored';sponsoredSection.hidden=true;
  const sponsoredHeading=node('h3');I.setText(sponsoredHeading,'광고 · 일반 추천과 별도');const sponsoredGrid=node('div');sponsoredGrid.className='lab-products';sponsoredSection.append(sponsoredHeading,sponsoredGrid);
- const unavailableSection=node('section');unavailableSection.id='lab-unavailable-products';unavailableSection.hidden=true;
- const unavailableHeading=node('h3');I.setText(unavailableHeading,'품절·재고 미확인 · 구매 추천 제외');const unavailableGrid=node('div');unavailableGrid.className='lab-products';unavailableSection.append(unavailableHeading,unavailableGrid);
- const offerComparison=node('section');offerComparison.id='lab-offer-comparison';offerComparison.hidden=!preview;$('#lab-comparison').after(offerComparison);$('#lab-products').after(sponsoredSection,unavailableSection);
+ const offerComparison=node('section');offerComparison.id='lab-offer-comparison';offerComparison.hidden=!preview;$('#lab-comparison').after(offerComparison);$('#lab-products').after(sponsoredSection);
  const observedTarget=node('section');observedTarget.id='lab-observed-products';$('#lab-catalog').append(observedTarget);
  const observedIdeas=node('section');observedIdeas.id='lab-body-reference-ideas';observedIdeas.hidden=true;observedTarget.before(observedIdeas);
  const observedView=window.A1ProductDiscoveryView?.create(observedTarget);let observedChoice=null;
@@ -177,8 +174,7 @@ function initializeProductLab(){
  ].map(p=>({...p,fixture:true,designTagsComplete:true,currency:'KRW',color:'navy',gender:'unisex',stock:'in_stock',checkedAt:now,expiresAt:now+1800000,productUrl:null,imageUrl:'assets/lab-garment.svg',source:'original-local-fixture'}));}
  function input(){const v=Object.fromEntries(new FormData(form));return {style:v.style,gender:v.gender,budget:Number(v.budget),currency:v.currency,color:v.color,occasion:v.occasion,size:v.size,avoid:new FormData(form).getAll('avoid'),bodyConsent:$('#lab-body-consent').checked,...($('#lab-body-consent').checked?{metrics}:{})};}
  const catalogApi=()=>window.A1ProductCatalog;
- const money=product=>product.price.toLocaleString(I.locale)+' '+product.currency;
- const stockText=product=>t(product.stock==='in_stock'?'재고 있음':product.stock==='out_of_stock'?'품절':'재고 미확인');
+ const money=product=>Number.isFinite(product.price)?product.price.toLocaleString(I.locale)+' '+product.currency:t('가격 미확인');
  function currentProduct(id){try{return catalogApi().validateSnapshot(catalog).find(product=>product.id===id)||null;}catch{return null;}}
  function approvedChart(target,product){
   if(!product.sizeChart?.rows?.length||product.sizeChart.kind==='unknown'){target.append(node('p',t('사이즈표 미제공')));return;}
@@ -198,50 +194,45 @@ function initializeProductLab(){
   offerComparison.append(table,node('p',t('미확인 비용을 0으로 계산하지 않습니다. 최종 금액·배송·반품 조건은 판매처에서 확인하세요.')));reveal(offerComparison);
  }
  function approvedCard(row,kind='organic'){
-  const product=row.product||row,card=node('article');card.className='lab-approved-card';card.dataset.labCatalogProduct=product.id;card.dataset.labCatalogKind=kind;
-  card.append(node('p',t(kind==='sponsored'?'광고 · 일반 추천과 별도':kind==='unavailable'?'품절·재고 미확인 · 구매 추천 제외':'등록 실제 상품 · 승인 자료 기준')));
+  const {product}=row,card=node('article');card.className='lab-approved-card';card.dataset.labCatalogProduct=product.id;card.dataset.labCatalogKind=kind;
+  card.append(node('p',t(kind==='sponsored'?'광고 · 일반 추천과 별도':'등록 실제 상품 · 승인 자료 기준')));
   const image=node('img');image.src=product.imageUrl;image.alt=product.name;image.referrerPolicy='no-referrer';image.loading='lazy';
   image.addEventListener('error',()=>{image.hidden=true;card.append(node('p',t('상품 이미지가 열리지 않습니다. 판매처에서 확인하세요.')));});
-  card.append(image,node('h3',product.name),node('p',product.brand+' · '+product.retailerName),node('p',t('상품 가격')+': '+money(product)),node('p',t('목록 사이즈')+': '+(product.sizes.join(', ')||t('정보 없음'))),node('p',stockText(product)));
-  if(kind!=='unavailable'){
-   card.append(node('p',t('조건 일치 점수')+': '+row.score+' / 100'));const reasons=node('ul');for(const code of row.reasons||[])reasons.append(node('li',t(reasonLabels[code]||'정보 없음')));
-   for(const reason of row.proportionReasons||[]){const copy=window.A1ProductDiscoveryView?.proportionText(reason,{evidence:true});if(copy)reasons.append(node('li',copy));}
-   card.append(reasons);
-   const warnings=node('ul');for(const code of row.warnings||[])warnings.append(node('li',t(warningLabels[code]||'정보 없음')));card.append(warnings);approvedChart(card,product);
-  }
+  card.append(image,node('h3',product.name),node('p',product.brand+' · '+product.retailerName),node('p',t('상품 가격')+': '+money(product)),node('p',t('목록 사이즈')+': '+(product.sizes.join(', ')||t('정보 없음'))));
+  card.append(node('p',t('조건 일치 점수')+': '+row.score+' / 100'));const reasons=node('ul');for(const code of row.reasons||[])reasons.append(node('li',t(reasonLabels[code]||'정보 없음')));
+  for(const reason of row.proportionReasons||[]){const copy=window.A1ProductDiscoveryView?.proportionText(reason,{evidence:true});if(copy)reasons.append(node('li',copy));}
+  card.append(reasons);
+  const warnings=node('ul');for(const code of row.warnings||[])warnings.append(node('li',t(warningLabels[code]||'정보 없음')));card.append(warnings);approvedChart(card,product);
   card.append(node('p',t('마지막 확인')+': '+new Date(product.checkedAt).toLocaleString(I.locale)),node('p',t('공개 표시 허가 확인')));
   if(product.commercial?.affiliate)card.append(node('p',t('제휴 링크 · 구매 시 수수료가 발생할 수 있습니다.')+' '+product.commercial.label));
   if(product.commercial?.sponsored&&product.commercial.label)card.append(node('p',product.commercial.label));
-  for(const [url,label,purchase]of [[product.productUrl,'판매처에서 이 상품 구매하기',true],[product.sourceUrl,'자료 출처',false]]){
-   if(purchase&&kind==='unavailable')continue;const link=node('a',t(label));link.href=url;link.rel=(purchase&&(product.commercial?.sponsored||product.commercial?.affiliate)?'sponsored ':'')+'noopener noreferrer';link.referrerPolicy='no-referrer';
-   if(purchase)link.dataset.labCatalogBuy=product.id;else link.dataset.labCatalogSource=product.id;
-   link.addEventListener('click',event=>{const latest=currentProduct(product.id),expected=purchase?latest?.productUrl:latest?.sourceUrl;if(!event.isTrusted||!latest||purchase&&latest.stock!=='in_stock'||link.href!==new URL(expected).href){event.preventDefault();update();}});card.append(link);
+  for(const [field,label]of [['productUrl','판매처에서 상품 보기'],['sourceUrl','자료 출처']]){
+   const detail=field==='productUrl',link=node('a',t(label));link.href=product[field];link.rel=(detail&&(product.commercial?.sponsored||product.commercial?.affiliate)?'sponsored ':'')+'noopener noreferrer';link.referrerPolicy='no-referrer';
+   if(detail)link.dataset.labCatalogBuy=product.id;else link.dataset.labCatalogSource=product.id;
+   link.addEventListener('click',event=>{const latest=currentProduct(product.id);if(!event.isTrusted||!latest||link.href!==new URL(latest[field]).href){event.preventDefault();update();}});card.append(link);
   }
-  if(kind!=='unavailable'){
-   if(catalogApi().fittingProduct(catalog,product.id)){
-    const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.labCatalogFit=product.id;
-    fit.addEventListener('click',event=>{if(!event.isTrusted)return;if(!catalogApi().fittingProduct(catalog,product.id)||!window.A1CatalogFitting){notify('상품 자료를 다시 확인한 뒤 선택해주세요.');update();return;}window.A1CatalogFitting.open(product.id);});card.append(fit);
-   }else card.append(node('p',t('이 상품 이미지는 피팅 사용 허가가 확인되지 않았습니다.')));
-   if(preview&&kind==='organic'){
-    const button=node('button',t(compare.has(product.id)?'비교에서 제외':'비교에 추가'));button.type='button';button.dataset.labCatalogCompare=product.id;button.setAttribute('aria-pressed',String(compare.has(product.id)));
-    button.addEventListener('click',()=>{if(!currentProduct(product.id)){update();return;}if(compare.has(product.id))compare.delete(product.id);else if(compare.size<3)compare.add(product.id);render();});card.append(button);
-    if(window.A1OfferComparison?.identity(product)){const exact=node('button',t('판매처별 같은 상품 비교'));exact.type='button';exact.dataset.labOfferCompare=product.id;exact.addEventListener('click',()=>compareOffers(product));card.append(exact);}
-   }
+  if(catalogApi().fittingProduct(catalog,product.id)){
+   const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.labCatalogFit=product.id;
+   fit.addEventListener('click',event=>{if(!event.isTrusted)return;if(!catalogApi().fittingProduct(catalog,product.id)||!window.A1CatalogFitting){notify('상품 자료를 다시 확인한 뒤 선택해주세요.');update();return;}window.A1CatalogFitting.open(product.id);});card.append(fit);
+  }else card.append(node('p',t('이 상품 이미지는 피팅 사용 허가가 확인되지 않았습니다.')));
+  if(preview&&kind==='organic'){
+   const button=node('button',t(compare.has(product.id)?'비교에서 제외':'비교에 추가'));button.type='button';button.dataset.labCatalogCompare=product.id;button.setAttribute('aria-pressed',String(compare.has(product.id)));
+   button.addEventListener('click',()=>{if(!currentProduct(product.id)){update();return;}if(compare.has(product.id))compare.delete(product.id);else if(compare.size<3)compare.add(product.id);render();});card.append(button);
+   if(window.A1OfferComparison?.identity(product)){const exact=node('button',t('판매처별 같은 상품 비교'));exact.type='button';exact.dataset.labOfferCompare=product.id;exact.addEventListener('click',()=>compareOffers(product));card.append(exact);}
   }
   return card;
  }
  function renderApproved(){
-  const target=$('#lab-products');target.replaceChildren();sponsoredGrid.replaceChildren();unavailableGrid.replaceChildren();
-  catalogRetry.hidden=!['error','idle'].includes(catalogState);sponsoredSection.hidden=true;unavailableSection.hidden=true;
+  const target=$('#lab-products');target.replaceChildren();sponsoredGrid.replaceChildren();
+  catalogRetry.hidden=!['error','idle'].includes(catalogState);sponsoredSection.hidden=true;
   if(catalogState!=='ready'){
    tx('#lab-catalog-state',catalogState==='error'?'상품 자료를 확인하지 못했습니다. 다시 확인하거나 공식 검색을 이용하세요.':catalogState==='idle'?'삭제된 추천 자료는 다시 확인 버튼으로 불러올 수 있습니다.':'등록 상품 자료를 확인하고 있습니다.');renderComparison();return;
   }
   if(!registeredCount){tx('#lab-catalog-state',catalog.products.length?'등록 상품의 확인 시각이 만료됐습니다. 다시 확인하거나 공식 검색을 이용하세요.':'승인된 상품 피드 0개 · 아래 공식페이지 확인 후보를 이용하세요.');catalogRetry.hidden=false;renderComparison();return;}
-  I.setText($('#lab-catalog-state'),'등록 상품 {total}개 · 일반 추천 {count}개 · 광고 {sponsored}개 · 품절·재고 미확인 {unavailable}개',{total:registeredCount,count:ranked.length,sponsored:sponsored.length,unavailable:unavailableProducts.length});
+  I.setText($('#lab-catalog-state'),'등록 상품 {total}개 · 일반 추천 {count}개 · 광고 {sponsored}개',{total:registeredCount,count:ranked.length,sponsored:sponsored.length});
   if(!ranked.length)target.append(node('p',t('조건에 맞는 실제 상품이 없습니다. 예산·통화·색상·사이즈와 피할 디자인을 확인하세요.')));
   for(const row of ranked)target.append(approvedCard(row));
   sponsoredSection.hidden=!sponsored.length;for(const row of sponsored)sponsoredGrid.append(approvedCard(row,'sponsored'));
-  unavailableSection.hidden=!unavailableProducts.length;for(const product of unavailableProducts)unavailableGrid.append(approvedCard(product,'unavailable'));
   renderComparison();
  }
  function renderComparison(){const target=$('#lab-comparison');target.replaceChildren();if(!preview)return;const items=ranked.filter(r=>compare.has(r.product.id));if(!items.length){target.append(node('p',t('상품 카드에서 비교에 추가를 눌러주세요.')));return;}
@@ -254,7 +245,7 @@ function initializeProductLab(){
  }
  function render(){
   if(!fixtures){$('#lab-show-all').hidden=true;tx('#lab-fixtures','격리된 가상 상품 3개로 흐름 시험');renderApproved();return;}
-  catalogRetry.hidden=true;sponsoredSection.hidden=true;unavailableSection.hidden=true;offerComparison.replaceChildren();
+  catalogRetry.hidden=true;sponsoredSection.hidden=true;offerComparison.replaceChildren();
   const target=$('#lab-products');target.replaceChildren();
   tx('#lab-catalog-state',fixtures?'실제 상품 자료 준비 중 · 가상 시험 모드가 켜져 있습니다.':'승인된 실제 상품 자료가 없습니다. 공식 검색을 대안으로 이용하세요.');
   tx('#lab-fixtures',fixtures?'실제 상품 준비 상태로 돌아가기':'격리된 가상 상품 3개로 흐름 시험');
@@ -273,7 +264,7 @@ function initializeProductLab(){
   }
   renderComparison();
  }
- function update(){try{const p=M.preferences(input());sponsored=[];unavailableProducts=[];registeredCount=0;offerComparison.replaceChildren();
+ function update(){try{const p=M.preferences(input());sponsored=[];registeredCount=0;offerComparison.replaceChildren();
    if(fixtures)ranked=M.rank(rows,p,{mode:'fixture'}).matches;
    else if(catalogState==='ready'){
     const C=catalogApi(),now=Date.now(),profile=photoProfile(p);registeredCount=C.validateSnapshot(catalog,now).length;
@@ -282,7 +273,7 @@ function initializeProductLab(){
     // The shared catalog engine keeps advertisements separate. Preserve the
     // lab's existing excluded-design rules when scoring the approved rows.
     ranked=M.rank(result.matches.map(row=>row.product),p,{now,mode:'approved',profile}).matches;
-    sponsored=M.rank(result.sponsored.map(row=>row.product),p,{now,mode:'approved',profile}).matches;unavailableProducts=result.unavailable;
+    sponsored=M.rank(result.sponsored.map(row=>row.product),p,{now,mode:'approved',profile}).matches;
    }else ranked=[];
    if(selected&&!ranked.some(r=>r.product.id===selected.id)){selected=null;eraseFit();$('#lab-selected').textContent='';}
    compare=new Set([...compare].filter(id=>ranked.some(r=>r.product.id===id)));render();updateObserved(p);$('#lab-searches').replaceChildren();
@@ -308,7 +299,7 @@ function initializeProductLab(){
   }catch{if(token!==catalogRevision||catalogDisposed)return;catalog={version:1,generatedAt:null,products:[]};catalogState='error';}
   finally{clearTimeout(timeout);if(catalogController===active)catalogController=null;if(token===catalogRevision&&!catalogDisposed)update();}
  }
- function clearCatalog(){catalogRevision++;catalogController?.abort();catalogController=null;clearTimeout(catalogExpiryTimer);catalog={version:1,generatedAt:null,products:[]};catalogState='idle';registeredCount=0;sponsored=[];unavailableProducts=[];offerComparison.replaceChildren();}
+ function clearCatalog(){catalogRevision++;catalogController?.abort();catalogController=null;clearTimeout(catalogExpiryTimer);catalog={version:1,generatedAt:null,products:[]};catalogState='idle';registeredCount=0;sponsored=[];offerComparison.replaceChildren();}
  catalogRetry.addEventListener('click',loadCatalog);
  let garment=null,garmentReady=null;
  function loadGarment(){
@@ -503,7 +494,6 @@ function initializeProductLab(){
  I.register({
   '선택한 상품':'Selected product',
   '상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.':'Product-image permission reviewed · using your photo requires separate consent.',
-  '판매처에서 이 상품 구매하기':'Buy this product at the seller',
   '판매처 상품 이미지를 확인하는 중입니다.':'Checking the seller product image.',
   '상품 이미지 준비 완료 · 내 사진 사용 동의 후 비교할 수 있습니다.':'Product image ready · consent to use your photo before comparing.',
   '판매처 이미지를 열지 못했습니다. 판매처 응답 또는 브라우저의 교차 출처 제한으로 이 상품은 피팅할 수 없습니다.':'The product image could not load. Seller delivery or the browser’s cross-origin restrictions prevented fitting.',
@@ -516,8 +506,7 @@ function initializeProductLab(){
   '상품 원본 이미지':'Original product image',
   '운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'The operator authorized product-image display and local 2D placement. Personal-photo consent is separate; this is not a separately verified retailer contract.',
   '판매처 원격 상품사진 · 브라우저에서 이미지 처리가 허용되는 경우에만 배치할 수 있습니다.':'Remote seller product photo · placement requires the image to permit processing in this browser.',
-  '판매처에서 상품 확인':'Check the product at the seller',
-  '재고·사이즈·최종 가격은 판매처에서 다시 확인해주세요.':'Recheck stock, size and the final price at the seller.',
+  '사이즈와 최종 가격은 판매처에서 확인하세요.':'Check available sizes and the final price at the retailer.',
   '의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.':'Starting placement uses the garment type and body pose. You can adjust position and scale. It does not determine measurements or fit.'
  });
  const localMessage=source=>tx('#lab-local-photo-status',source);
@@ -737,8 +726,8 @@ function initializeProductLab(){
   clipped.getContext('2d').drawImage(raster,-minX,-minY);raster.width=raster.height=1;
   return {raster:clipped,left:minX,top:minY,silhouette};
  }
- function catalogLink(product,allowed,label='판매처에서 이 상품 구매하기'){
-  const link=node('a');I.setText(link,label);link.href=product.productUrl;
+ function catalogLink(product,allowed){
+  const link=node('a');I.setText(link,'판매처에서 상품 보기');link.href=product.productUrl;
   link.rel=(product.commercial?.affiliate?'sponsored ':'')+'noopener noreferrer';link.referrerPolicy='no-referrer';
   link.addEventListener('click',event=>{if(!event.isTrusted||!allowed()||link.href!==product.productUrl)event.preventDefault();});
   return link;
@@ -799,8 +788,8 @@ function initializeProductLab(){
   const observed=product.sourceKind==='operator-authorized-observation';
   catalogPanel.hidden=false;catalogPanel.append(node('h4',t('선택한 상품')+': '+product.name),node('p',product.brand+' · '+product.retailerName),node('p',t(observed?'운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.')));
   if(observed&&product.delivery==='remote-reference')catalogPanel.append(node('p',t('판매처 원격 상품사진 · 브라우저에서 이미지 처리가 허용되는 경우에만 배치할 수 있습니다.')));
-  if(observed)catalogPanel.append(node('p',t('재고·사이즈·최종 가격은 판매처에서 다시 확인해주세요.')),node('p',t('의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.')));
-  const productLink=()=>catalogLink(product,()=>isCurrentCatalogProduct(product),observed?'판매처에서 상품 확인':'판매처에서 이 상품 구매하기');
+  if(observed)catalogPanel.append(node('p',t('사이즈와 최종 가격은 판매처에서 확인하세요.')),node('p',t('의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.')));
+  const productLink=()=>catalogLink(product,()=>isCurrentCatalogProduct(product));
   const buy=productLink();buy.dataset.selectedCatalogBuy=product.id;catalogPanel.append(buy);
   const imageStatus=node('p');imageStatus.id='lab-retailer-image-state';imageStatus.setAttribute('role','status');catalogPanel.append(imageStatus);
   const updateImageState=state=>{catalogPanel.dataset.imageState=state;I.setText(imageStatus,catalogImageMessages[state]);};
