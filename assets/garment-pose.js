@@ -130,12 +130,14 @@
   }
 
   function foregroundHands(source, points) {
+    const reliableDepth = point => visible(point) && Number.isFinite(point.z);
+    if (![points?.[11], points?.[12]].every(reliableDepth)) return [];
     const ctx = source.getContext('2d'), patches = [];
     const shoulderDepth = (points[11].z + points[12].z) / 2;
     const shoulderWidth = length(difference(points[11], points[12]));
     for (const id of [15, 16]) {
       const wrist = points[id], tips = [points[id + 2], points[id + 4], points[id + 6]];
-      if (!(wrist.z < shoulderDepth - .05) || !tips.every(visible)) continue;
+      if (!reliableDepth(wrist) || !(wrist.z < shoulderDepth - .05) || !tips.every(visible)) continue;
       const hand = mix(midpoint(tips[0], tips[1]), tips[2], 1 / 3);
       const forward = difference(hand, wrist), size = length(forward);
       if (size < 6 || size > shoulderWidth * .33) continue;
@@ -152,6 +154,24 @@
       if (patch) patches.push({canvas: patch, left, top});
     }
     return patches;
+  }
+
+  function outfitPlacement(garment, source, category) {
+    const aspect = garment.width / garment.height;
+    if (!['tops', 'bottoms', 'outerwear'].includes(category) || !Number.isFinite(aspect) || aspect <= 0) return null;
+    const [leftShoulder, rightShoulder, leftHip, rightHip, , , leftAnkle, rightAnkle] = source.fittingLandmarks || [];
+    if (![leftShoulder, rightShoulder, leftHip, rightHip].every(visible)) return null;
+    const shoulders = midpoint(leftShoulder, rightShoulder), hips = midpoint(leftHip, rightHip);
+    const lower = category === 'bottoms', outer = category === 'outerwear';
+    if (lower && ![leftAnkle, rightAnkle].every(visible)) return null;
+    const start = lower ? mix(hips, shoulders, .16) : shoulders;
+    const end = lower ? midpoint(leftAnkle, rightAnkle) : outer ? mix(shoulders, hips, 1.15) : hips;
+    const axis = difference(end, start), maxHeight = length(axis);
+    const span = lower ? length(difference(leftHip, rightHip)) : length(difference(leftShoulder, rightShoulder));
+    if (axis.y < 8 || span < 8) return null;
+    const width = Math.min(span * (lower ? 1.28 : outer ? 1.55 : 1.36), maxHeight * aspect);
+    const height = width / aspect, center = mix(start, end, height / maxHeight / 2);
+    return {x: center.x, y: center.y, angle: Math.atan2(-axis.x, axis.y), width, height};
   }
 
   function maskHand(pixels, left, top, shape) {
@@ -190,7 +210,7 @@
     return canvas;
   }
 
-  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands};
+  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitPlacement};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A1GarmentMesh = Object.freeze(api);
 })(globalThis);

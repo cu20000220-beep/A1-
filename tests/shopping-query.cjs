@@ -73,6 +73,16 @@ test('category-only searches preserve that category in official search and body-
 
 const Chat = require('../assets/shopping-conversation.js');
 
+test('outfit requests recognize date, campus and streetwear conditions without putting the message in a search URL', () => {
+ const date = Chat.refine('가을 데이트 코디');
+ assert.equal(date.purpose, 'event');
+ assert.equal(date.season, 'autumn');
+ const campus = Chat.refine('campus streetwear outfit');
+ assert.equal(campus.purpose, 'daily');
+ assert.equal(campus.style, 'streetwear');
+ assert.doesNotMatch(Q.term(campus, 'en'), /campus streetwear outfit/);
+});
+
 test('local style chat follows explicit changes while retaining earlier filters', () => {
  const first = { ...Chat.refine('여성 출근용 셔츠 8만원 이하'), size: 'M' };
  const second = Chat.refine('흰색으로', first);
@@ -103,6 +113,14 @@ test('local style chat asks for supported explicit conditions before recommendin
  const fulfilled = Chat.refine('검정 슬랙스 PRIVATE_09 키170');
  assert.equal(Q.term(fulfilled), '검정 슬랙스');
  assert.doesNotMatch(JSON.stringify(fulfilled), /PRIVATE|170/);
+});
+
+test('comparison uses existing clothing filters without changing currency or transmitting input', () => {
+ const previous = { ...Chat.refine('검정 슬랙스'), currency: 'USD', size: 'M' };
+ assert.deepEqual(Chat.refine('추천 상품 비교해줘', previous), previous);
+ assert.deepEqual(Chat.refine('compare these', previous), previous);
+ assert.throws(() => Chat.refine('비교해줘 https://example.test/sample', previous), /private_query/);
+ assert.throws(() => Chat.refine('5만원 이하', previous), /budget_currency/);
 });
 
 test('a chat follow-up narrows real snapshot results and preserves retailer evidence', () => {

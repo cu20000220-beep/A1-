@@ -9,7 +9,9 @@ const OCCASIONS=['work','casual','event'];
 const TAGS=['straight','relaxed','layered','balanced','tight','cropped','low-rise','logos'];
 const FITS=['semiwide','oversized','relaxed','wide','straight','slim','regular'];
 const SEASONS=['spring','summer','autumn','winter'];
-const APPAREL_FIELDS=['material','fit','seasons'];
+const COMFORT_VALUES={stretch:['none','low','moderate','high'],breathability:['low','moderate','high'],mobility:['restricted','regular','free']};
+const CIRCUMFERENCES=['chest','waist','hips'];
+const APPAREL_FIELDS=['material','fit','seasons',...Object.keys(COMFORT_VALUES)];
 const OFFER_FIELDS=['gtin','mpn','offerSize','sizeSystem','condition','shipping','tax','duties','costDestination','shippingCountries','sourceKind','externalId','commercial','purchaseConditions','purchaseConditionsVerified'];
 const SOURCE_KINDS=['seller-file','official-api','affiliate-feed','brand-file'];
 const INPUT_FIELDS=['id','approvalId','name','brand','category','type','color','styles','occasions','gender','price','currency','sizes','sizeChart','imageUrl','retailer','purchaseUrl','sourceUrl','permissionChecked','lastChecked','stock','tags','designTagsComplete',...OFFER_FIELDS,'fittingImageUrl',...APPAREL_FIELDS];
@@ -36,9 +38,17 @@ function purchaseUrl(value,domains){const valueUrl=url(value,domains),u=new URL(
 function fittingFields(raw,approval){if(!Object.hasOwn(raw,'fittingImageUrl'))return {};if(raw.fittingImageUrl===null)return {fittingImageUrl:null,fittingRightsVerified:false};if(approval.fittingUseApproved!==true)fail('fitting_permission_required');return {fittingImageUrl:url(raw.fittingImageUrl,approval.imageDomains),fittingRightsVerified:true};}
 function list(value,allowed,max=20){if(!Array.isArray(value)||value.length>max||value.some(v=>typeof v!=='string'||!allowed.includes(v)))fail('invalid_list');return [...new Set(value)];}
 function sizes(value){if(!Array.isArray(value)||value.length>30)fail('invalid_sizes');return [...new Set(value.map(v=>text(v,30)))];}
-function sizeChart(value,labels){if(value==null)return {unit:'cm',kind:'unknown',rows:[]};keys(value,['unit','kind','rows']);if(value.unit!=='cm'||!['garment','body','unknown'].includes(value.kind)||!Array.isArray(value.rows)||value.rows.length>30||value.kind==='unknown'&&value.rows.length)fail('invalid_size_chart');
+function sizeChart(value,labels,scopedStorage){if(value==null)return {unit:'cm',kind:'unknown',rows:[]};keys(value,['unit','kind','rows','circumferenceFields']);if(value.unit!=='cm'||!['garment','body','unknown'].includes(value.kind)||!Array.isArray(value.rows)||value.rows.length>30||value.kind==='unknown'&&value.rows.length)fail('invalid_size_chart');
  const used=new Set();const rows=value.rows.map(row=>{keys(row,['size','chest','waist','hips','inseam','shoulders','length']);const label=text(row.size,30);if(!labels.includes(label)||used.has(label))fail('invalid_size_chart_size');used.add(label);const out={size:label};for(const key of ['chest','waist','hips','inseam','shoulders','length'])if(Object.hasOwn(row,key)){if(!Number.isFinite(row[key])||row[key]<=0||row[key]>300)fail('invalid_size_chart_measurement');out[key]=row[key];}if(Object.keys(out).length===1)fail('empty_size_chart_row');return out;});
- return {unit:'cm',kind:value.kind,rows};
+ const chart={unit:'cm',kind:value.kind,rows};
+ if(Object.hasOwn(value,'circumferenceFields')){
+  if(!scopedStorage)fail('storage_permission_required');
+  const fields=value.circumferenceFields;
+  if(!Array.isArray(fields)||!fields.length||fields.length>CIRCUMFERENCES.length||new Set(fields).size!==fields.length
+   ||fields.some(field=>!CIRCUMFERENCES.includes(field)||!rows.some(row=>Object.hasOwn(row,field))))fail('invalid_size_chart_basis');
+  chart.circumferenceFields=CIRCUMFERENCES.filter(field=>fields.includes(field));
+ }
+ return chart;
 }
 function nullableText(value,max){return value==null||value===''?null:text(value,max);}
 function apparelFields(raw,approval){
@@ -59,7 +69,14 @@ function apparelFields(raw,approval){
   if(values.some(season=>!SEASONS.includes(season)))fail('invalid_apparel_seasons');
   if(values.length)seasons=SEASONS.filter(season=>values.includes(season));
  }
- return {material,fit,seasons};
+ const fields={material,fit,seasons};
+ for(const [key,values] of Object.entries(COMFORT_VALUES)){
+  if(!Object.hasOwn(raw,key))continue;
+  const value=raw[key]==null?null:typeof raw[key]==='string'?raw[key].trim().toLowerCase():raw[key];
+  if(value!==null&&!values.includes(value))fail('invalid_apparel_'+key);
+  fields[key]=value;
+ }
+ return fields;
 }
 function sourceScopes(approval){
  for(const [scope,decision,evidence] of [
@@ -103,7 +120,7 @@ function normalizeProduct(raw,approval,now){keys(raw,INPUT_FIELDS);if(raw.permis
  const retailer=text(raw.retailer,100);if(approval.retailers?!approval.retailers.includes(retailer):retailer!==approval.seller)fail('seller_mismatch');const sourceUrl=url(raw.sourceUrl,approval.domains);if(sourceUrl!==approval.sourceUrl)fail('source_mismatch');const labels=sizes(raw.sizes),offer=offerFields(raw,approval,labels),buyerUrl=purchaseUrl(raw.purchaseUrl,approval.domains);
  if([...new URL(buyerUrl).searchParams.keys()].some(k=>/^(?:aff(?:iliate)?[_-]?id|affid|affiliate|campid|customid|mkcid|mkevt|tag|ascsubtag|trackingid)$/i.test(k))&&offer.commercial?.affiliate!==true)fail('affiliate_disclosure_required');
  const color=scopedStorage&&raw.color==null?null:text(raw.color,40);
- const measurements=scopedStorage&&raw.sizeChart==null?null:sizeChart(raw.sizeChart,labels);
+ const measurements=scopedStorage&&raw.sizeChart==null?null:sizeChart(raw.sizeChart,labels,scopedStorage);
  return {id:productId,approvalId,name:text(raw.name),brand:text(raw.brand,80),category:raw.category,type:raw.type||'clothing',color,styles:list(raw.styles||[],STYLES,4),occasions:list(raw.occasions||[],OCCASIONS,3),gender:raw.gender,price,currency:raw.currency,sizes:labels,sizeChart:measurements,imageUrl:url(raw.imageUrl,approval.imageDomains),retailerName:retailer,productUrl:buyerUrl,source:retailer+' · '+(offer.sourceKind&&offer.sourceKind!=='seller-file'?'approved '+offer.sourceKind+' material':'approved seller file'),sourceUrl,sourceVerified:true,checkedAt,expiresAt,stock:raw.stock,tags:list(raw.tags||[],TAGS,12),designTagsComplete:raw.designTagsComplete===true,...offer,...fittingFields(raw,approval),...apparelFields(raw,approval)};
 }
 function groupsDigest(products){const groups=new Map();for(const p of products){if(!groups.has(p.approvalId))groups.set(p.approvalId,[]);groups.get(p.approvalId).push(p);}return Object.fromEntries([...groups].map(([key,value])=>[key,sha(JSON.stringify(value.sort((a,b)=>a.id.localeCompare(b.id))))]));}

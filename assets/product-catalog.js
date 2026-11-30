@@ -1,9 +1,11 @@
 /* Trusted build snapshot consumer. Never imports seller permissions from a browser file. */
 'use strict';
-((root,factory)=>{const api=factory(typeof module==='object'&&module.exports?require('./product-matching.js'):root.A1ProductMatching,typeof module==='object'&&module.exports?require('./offer-comparison.js'):root.A1OfferComparison);if(typeof module==='object'&&module.exports)module.exports=api;else root.A1ProductCatalog=api;})(globalThis,(M,O)=>{
+((root,factory)=>{const common=typeof module==='object'&&module.exports;const api=factory(common?require('./product-matching.js'):root.A1ProductMatching,common?require('./offer-comparison.js'):root.A1OfferComparison,()=>common?require('./wardrobe-suitability.js'):root.A1WardrobeSuitability);if(common)module.exports=api;else root.A1ProductCatalog=api;})(globalThis,(M,O,getSuitability)=>{
  const categories=['tops','bottoms','outerwear','dresses','accessories'],types=['clothing','slacks','jeans','trousers','shirt','tshirt','knit','jacket','coat','dress'];
  const fits=['semiwide','oversized','relaxed','wide','straight','slim','regular'];
  const seasons=['spring','summer','autumn','winter'];
+ const comfortValues={stretch:['none','low','moderate','high'],breathability:['low','moderate','high'],mobility:['restricted','regular','free']};
+ const circumferenceFields=['chest','waist','hips'];
  const text=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
  const safeUrl=s=>{try{if(typeof s!=='string'||s.length>2048||/[\u0000-\u0020\u007f]/u.test(s)||/%(?:0a|0d)/i.test(s))return false;const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.hash&&!['localhost','127.0.0.1','[::1]'].includes(u.hostname)&&!/(?:^|\/)(?:apikey|api_key|access_token|token|secret)(?:\/|$)/i.test(decodeURIComponent(u.pathname))&&![...u.searchParams.keys()].some(k=>/redirect|return|url|callback|token|secret|key|email|session|auth|signature/i.test(k));}catch{return false;}};
  const safeBuyerUrl=s=>{if(!safeUrl(s))return false;try{const u=new URL(s),pathname=decodeURIComponent(u.pathname);return !/^\/*$/.test(pathname)&&!/(?:^|\/)(?:search|sch)(?:\/|$)/i.test(pathname)&&![...u.searchParams.keys()].some(k=>/^(?:q|query|keyword|_nkw)$/i.test(k));}catch{return false;}};
@@ -15,6 +17,13 @@
     ||!safeBuyerUrl(p.productUrl)||!safeUrl(p.imageUrl)||!safeUrl(p.sourceUrl)||!Number.isSafeInteger(p.checkedAt)||p.checkedAt<=0||p.checkedAt>now||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=p.checkedAt
     ||!Array.isArray(p.sizes)||p.sizes.some(s=>!text(s,30))||!Array.isArray(p.tags)||!Array.isArray(p.styles)||!Array.isArray(p.occasions))throw TypeError('catalog_invalid');
    if(p.sizeChart!==null&&(!p.sizeChart||p.sizeChart.unit!=='cm'||!['garment','body','unknown'].includes(p.sizeChart.kind)||!Array.isArray(p.sizeChart.rows)||p.sizeChart.rows.some(r=>!text(r.size,30)||Object.entries(r).some(([k,v])=>k!=='size'&&(!['chest','waist','hips','inseam','shoulders','length'].includes(k)||!Number.isFinite(v)||v<=0||v>300)))))throw TypeError('catalog_invalid');
+   if(p.sizeChart&&Object.hasOwn(p.sizeChart,'circumferenceFields')){
+    const fields=p.sizeChart.circumferenceFields;
+    if(!Array.isArray(fields)||!fields.length||fields.length>circumferenceFields.length||p.sizeChart.kind==='unknown'
+     ||fields.some((field,index)=>!circumferenceFields.includes(field)||index>0&&circumferenceFields.indexOf(fields[index-1])>=circumferenceFields.indexOf(field)
+      ||!p.sizeChart.rows.some(row=>Object.hasOwn(row,field))))throw TypeError('catalog_size_chart_basis_invalid');
+   }
+   if(Object.entries(comfortValues).some(([key,values])=>p[key]!=null&&!values.includes(p[key])))throw TypeError('catalog_comfort_invalid');
    if(p.material!=null&&(!text(p.material,120)||/[\u0000-\u001f<>]/u.test(p.material))||p.fit!=null&&!fits.includes(p.fit)
     ||p.seasons!=null&&(!Array.isArray(p.seasons)||!p.seasons.length||p.seasons.length>seasons.length||p.seasons.some((season,index)=>!seasons.includes(season)||index>0&&seasons.indexOf(p.seasons[index-1])>=seasons.indexOf(season))))throw TypeError('catalog_apparel_invalid');
    if(p.gtin!=null&&!O.validGtin(p.gtin)||p.offerSize!=null&&(!text(p.offerSize,30)||!p.sizes.includes(p.offerSize))||p.mpn!=null&&!text(p.mpn,120)||p.sizeSystem!=null&&!text(p.sizeSystem,30)||p.condition!=null&&!['new','used'].includes(p.condition))throw TypeError('catalog_identity_invalid');
@@ -37,7 +46,7 @@
  function matchesGarment(product,type){
   return type==='clothing'||product.type===type||type==='cardigan'&&product.type==='knit'&&/가디건|카디건|\bcardigans?\b/i.test(product.name);
  }
- function search(snapshot,conditions,{now=Date.now(),size='',query='',bodyConsent=false,metrics,profile,destination}={}){
+ function search(snapshot,conditions,{now=Date.now(),size='',query='',bodyConsent=false,metrics,profile,destination,preferences}={}){
   const products=validateSnapshot(snapshot,now),fold=s=>typeof s==='string'?s.normalize('NFC').trim().toLowerCase():'';
   const {fit='any',season='any'}=conditions||{};
   if(!conditions||typeof size!=='string'||size.length>30||!['all',...categories].includes(conditions.category)||!['any',...Object.keys(colorMap)].includes(conditions.color)
@@ -45,17 +54,22 @@
   const brands=[...new Set(products.map(p=>fold(p.brand)))].filter(brand=>brand.length>1&&fold(query).includes(brand));
   const broad=conditions.type==='clothing'&&conditions.category==='all'&&conditions.color==='any'&&conditions.gender==='all'&&conditions.style==='all'&&conditions.occasion==='all'&&conditions.budget===null&&fit==='any'&&season==='any';
   const textFilter=fold(query)&&broad&&!/^(의류|옷|clothing|clothes)$/i.test(query.trim());
-  const filtered=products.filter(p=>
+  const candidates=products.filter(p=>
    (conditions.category==='all'||p.category===conditions.category)&&matchesGarment(p,conditions.type)
    &&(conditions.color==='any'||colorMap[conditions.color].includes(fold(p.color)))
    &&(fit==='any'||p.fit===fit)&&(season==='any'||p.seasons?.includes(season))&&(!destination||p.shippingCountries?.includes(destination))
-   &&(!size||!p.sizes.length||p.sizes.some(v=>fold(v)===fold(size)))&&(!size||!p.offerSize||fold(p.offerSize)===fold(size))
    &&(!brands.length||brands.includes(fold(p.brand)))&&(!textFilter||fold(p.name+' '+p.brand).includes(fold(query))));
+  const selectedSize=size.trim()||(typeof preferences?.size==='string'?preferences.size.trim():'')||(typeof conditions.size==='string'?conditions.size.trim():'');
+  if(selectedSize.length>30)throw TypeError('conditions_invalid');
+  const requestedSize=fold(selectedSize);
+  const matchesSize=p=>!requestedSize||((!p.sizes.length||p.sizes.some(value=>fold(value)===requestedSize))&&(!p.offerSize||fold(p.offerSize)===requestedSize));
+  const filtered=candidates.filter(matchesSize);
   // Separate unknown prices before the legacy numeric scoring/comparison flow.
   const priced=filtered.filter(p=>p.price!==null);
   const organic=priced.filter(p=>!p.commercial?.sponsored),sponsored=priced.filter(p=>p.commercial?.sponsored);
-  const options={style:conditions.style,gender:conditions.gender,currency:conditions.currency,budget:conditions.budget===null?1e9:conditions.budget,size:size.length>20?'':size,color:conditions.color==='grey'?'any':conditions.color,occasion:conditions.occasion,avoid:[],bodyConsent,...(bodyConsent?{metrics}:{})};
-  const ranking={now,mode:'approved',profile};
+  const options={style:conditions.style,gender:conditions.gender,currency:conditions.currency,budget:conditions.budget===null?1e9:conditions.budget,size:selectedSize.length>20?'':selectedSize,color:conditions.color==='grey'?'any':conditions.color,occasion:conditions.occasion,avoid:[],bodyConsent,...(bodyConsent?{metrics}:{})};
+  const suitability={conditions,preferences:{...preferences,size:selectedSize}};
+  const ranking={now,mode:'approved',profile,suitability};
   const result=M.rank(organic,options,ranking);
   result.sponsored=M.rank(sponsored,options,ranking).matches;
   for(const match of [...result.matches,...result.sponsored]){
@@ -63,14 +77,26 @@
    if(season!=='any')match.reasons.push('season_match');
   }
   const currencyAndGender=p=>p.currency===conditions.currency&&(conditions.gender==='all'||p.gender==='unisex'||p.gender===conditions.gender);
+  for(const product of candidates){
+   if(!matchesSize(product)&&product.stock==='in_stock'&&(product.price===null||product.price<=options.budget)
+    &&currencyAndGender(product)&&!product.commercial?.sponsored)result.excluded.push({id:product.id,reason:'size_unavailable'});
+  }
   result.unavailable=priced.filter(p=>p.stock!=='in_stock'&&p.price<=options.budget&&currencyAndGender(p));
-  result.priceUnconfirmed=filtered.filter(p=>p.price===null&&!p.commercial?.sponsored&&currencyAndGender(p));
+  const wardrobe=getSuitability();
+  result.priceUnconfirmed=filtered.filter(product=>{
+   if(product.price!==null||product.commercial?.sponsored||!currencyAndGender(product))return false;
+   const reviewed=wardrobe?.assess(product,{...suitability,profile});
+   if(!reviewed?.excluded)return true;
+   if(product.stock==='in_stock')result.excluded.push({id:product.id,reason:reviewed.excluded});
+   return false;
+  });
   return result;
  }
  function chartComparison(product,measurements,size=''){
   if(!product.sizeChart||!product.sizeChart.rows.length||product.sizeChart.kind==='unknown')return {status:'unknown',rows:[]};
   const input={};for(const k of ['chest','waist','hips','inseam'])if(measurements?.[k]!==undefined&&measurements[k]!==null&&measurements[k]!==''){const n=Number(measurements[k]);if(!Number.isFinite(n)||n<=0||n>300)throw TypeError('measurements_invalid');input[k]=n;}
-  return {status:product.sizeChart.kind,rows:product.sizeChart.rows.filter(r=>!size||r.size.toLowerCase()===size.trim().toLowerCase()).map(r=>({size:r.size,comparisons:Object.keys(input).filter(k=>Number.isFinite(r[k])).map(k=>({field:k,user:input[k],seller:r[k],difference:r[k]-input[k]}))}))};
+  const fields=Object.keys(input).filter(key=>key==='inseam'||product.sizeChart.circumferenceFields?.includes(key));
+  return {status:product.sizeChart.kind,rows:product.sizeChart.rows.filter(r=>!size||r.size.toLowerCase()===size.trim().toLowerCase()).map(r=>({size:r.size,comparisons:fields.filter(k=>Number.isFinite(r[k])).map(k=>({field:k,user:input[k],seller:r[k],difference:r[k]-input[k]}))}))};
  }
  return Object.freeze({validateSnapshot,search,chartComparison,safeUrl,safeBuyerUrl,fittingProduct});
 });

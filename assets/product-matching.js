@@ -2,10 +2,11 @@
 'use strict';
 ((root, factory) => {
  const commonJS = typeof module === 'object' && module.exports;
- const api = factory(() => commonJS ? require('./proportion-recommendations.js') : root.A1ProportionRecommendations);
+ const api = factory(() => commonJS ? require('./proportion-recommendations.js') : root.A1ProportionRecommendations,
+  () => commonJS ? require('./wardrobe-suitability.js') : root.A1WardrobeSuitability);
  if (commonJS) module.exports = api;
  else root.A1ProductMatching = api;
-})(globalThis, getProportionRecommendations => {
+})(globalThis, (getProportionRecommendations,getSuitability) => {
  const currencies=['KRW','USD','EUR','GBP','JPY'],styles=['all','minimal','casual','classic','streetwear'];
  const validMetrics=m=>m&&Object.keys(m).sort().join(',')==='legTorsoRatio,shoulderHipRatio'&&Number.isFinite(m.shoulderHipRatio)&&m.shoulderHipRatio>=.45&&m.shoulderHipRatio<=2.5&&Number.isFinite(m.legTorsoRatio)&&m.legTorsoRatio>=.6&&m.legTorsoRatio<=3.5;
  function preferences(value){
@@ -18,10 +19,11 @@
  }
  const fold=v=>typeof v==='string'?v.normalize('NFC').trim().toLowerCase():'';
  const colorTokens={navy:['navy','네이비'],black:['black','블랙','검정'],white:['white','화이트','흰색'],beige:['beige','베이지']};
- function rank(products,input,{now=Date.now(),mode='approved',profile}={}){
+ function rank(products,input,{now=Date.now(),mode='approved',profile,suitability}={}){
   const p=preferences(input);
   const hasProfile=profile && typeof profile==='object' && !Array.isArray(profile) && Object.keys(profile).length>0;
   const recommendations=hasProfile ? getProportionRecommendations() : null;
+  const wardrobe=suitability&&mode==='approved'?getSuitability():null;
   if(!Array.isArray(products)||products.length>100||!['approved','fixture'].includes(mode)||!Number.isSafeInteger(now)||now<=0)throw new TypeError('invalid_catalog');
   const matches=[],excluded=[];
   for(const product of products){
@@ -51,14 +53,17 @@
     add(10,match,'photo_ratio_reference');warnings.push('photo_ratios_not_measurements');
    }
    const proportionReasons=recommendations?.evidence(product,profile) ?? [];
+   const assessment=wardrobe?.assess(product,{...suitability,profile,proportionReasons,reasons});
+   if(assessment?.excluded){excluded.push({id:product.id,reason:assessment.excluded});continue;}
    matches.push({
     product, score:Math.round(100*earned/total), reasons, warnings,
     bodyReference:hasProfile ? proportionReasons.length>0 : p.bodyConsent,
+    ...(assessment?{suitability:assessment}:{}),
     ...(hasProfile ? {proportionReasons} : {})
    });
   }
-  matches.sort((a,b)=>b.score-a.score||
-   (b.proportionReasons?.length ?? 0)-(a.proportionReasons?.length ?? 0)||
+  matches.sort((a,b)=>(wardrobe?.compare(a.suitability,b.suitability)||0)||b.score-a.score||
+   (recommendations?.weight(b.proportionReasons) ?? 0)-(recommendations?.weight(a.proportionReasons) ?? 0)||
    a.product.price-b.product.price||a.product.id.localeCompare(b.product.id));
   return {mode,preferences:p,matches,excluded,scoreMeaning:'condition-match-not-fit-probability'};
  }

@@ -49,6 +49,11 @@ CSV의 배열 필드는 `|`로 구분하며 JSON은 배열을 사용합니다. U
 | `stock` | `in_stock`, `out_of_stock`, `unknown`. 품절·미확인은 표시할 수 있으나 구매 가능/최저가로 추천하지 않음 |
 | `tags` | 실제 확인된 `straight/relaxed/layered/balanced/tight/cropped/low-rise/logos`, 없으면 빈 배열/셀 |
 | `designTagsComplete` | 디자인 항목을 충분히 확인했을 때만 `true`, 그 외 `false`. 디자인 미확인을 숨기지 않음 |
+| `stretch` | 판매자가 명시한 신축성 `none`, `low`, `moderate`, `high`. 선택 항목으로 출처 보관 승인이 필요합니다 |
+| `breathability` | 판매자가 명시한 통기성 `low`, `moderate`, `high`. 선택 항목으로 출처 보관 승인이 필요합니다 |
+| `mobility` | 판매자가 명시한 움직임 여유 `restricted`, `regular`, `free`. 선택 항목으로 출처 보관 승인이 필요합니다 |
+
+신축성, 통기성, 움직임 여유는 판매자가 직접 확인한 자료가 있을 때만 입력합니다. 소재명이나 상품 이미지로 추정하지 않으며, 자료가 없으면 필드를 생략하거나 JSON `null`로 표시합니다.
 
 `fixture`, `demo`, 클라이언트 `sourceVerified`, `fittingRightsVerified` 등 임의의 승인/시험 플래그는 입력 필드가 아니며 거부합니다. 상품이 실제 판매 상품인지는 운영자의 출처·파일 검토가 필요하며 문자열 검증이 실제성을 증명하지 않습니다.
 
@@ -57,6 +62,8 @@ CSV의 배열 필드는 `|`로 구분하며 JSON은 배열을 사용합니다. U
 `{"unit":"cm","kind":"garment 또는 body","rows":[{"size":"판매자가 확인한 사이즈","chest":양수,"waist":양수,"hips":양수,"inseam":양수,"shoulders":양수,"length":양수}]}`
 
 위 구조는 **필드 안내이며 실제 상품 행이 아닙니다**. 측정값은 확보한 항목만 넣고 0을 대신 쓰지 않습니다. `size`는 `sizes`의 실제 표기와 일치해야 하며 측정값 없는 행은 허용하지 않습니다. 미확인 차트는 `null` 또는 `{"unit":"cm","kind":"unknown","rows":[]}`입니다. 의류 실측과 인체 치수의 같은 숫자를 같은 의미로 비교하거나 정확한 착용을 보장하면 안 됩니다.
+
+판매자 표에 `chest`, `waist`, `hips` 중 둘레로 잰 값이 명시되어 있으면 `sizeChart.circumferenceFields`에 해당 필드를 배열로 추가할 수 있습니다. 단면 너비와 측정 방식이 미확인인 항목은 이 배열에 넣지 않습니다. 이 항목에는 출처 보관 승인이 필요합니다.
 
 CSV에서 `sizeChart`는 JSON 문자열 한 셀입니다. CSV 규칙에 따라 전체 셀을 큰따옴표로 감싸고 내부 `"`는 `""`로 이스케이프합니다. 텍스트 에디터 대신 CSV를 지원하는 도구를 써도 되지만 식별자/시간/사이즈 표기가 자동 변환되지 않았는지 확인해야 합니다.
 

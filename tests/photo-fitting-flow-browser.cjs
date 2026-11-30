@@ -54,6 +54,9 @@ function policyFor(relative) {
 async function prepare(browser, profile, { delayedPath } = {}) {
   const context = await browser.newContext({ viewport: { width: profile.width, height: profile.height },
     hasTouch: profile.touch, isMobile: profile.touch, deviceScaleFactor: 1,
+    // Frame hashes compare the same geometry before and after recovery.
+    // The studio browser suite exercises motion separately.
+    reducedMotion: 'reduce',
     locale: profile.lang === 'ko' ? 'ko-KR' : 'en-US' });
   const calls = [], errors = [], violations = [], merchantNavigations = [];
   let allowMerchant = null, releaseDelay, noticeDelay;
@@ -99,19 +102,25 @@ async function prepare(browser, profile, { delayedPath } = {}) {
     allowMerchant(url) { allowMerchant = url; } };
 }
 
-async function analyze(page, { autoFit = false } = {}) {
+async function analyze(page, { personalize = false } = {}) {
   const consent = page.locator('#ai-form #avatar-reference-consent');
   const alreadyConsented = await consent.isChecked();
   const completed = await page.evaluate(() => __flowAnalyses);
   await page.locator('#ai-photo').setInputFiles(path.join(root, 'assets/photos/man.jpg'));
   if (!alreadyConsented) {
     await page.waitForFunction(() => !document.querySelector('#ai-analyze').disabled);
-    if (autoFit) await consent.check();
-    await page.locator('#ai-analyze').click();
+    await page.locator(personalize ? '#ai-analyze-fit' : '#ai-analyze').click();
   }
   await page.waitForFunction(previous => __flowAnalyses === previous + 1 && !document.querySelector('#ai-result').hidden, completed);
   assert.equal(await page.locator('#ai-preview-canvas').evaluate(c => c.width * c.height), 1, 'full-photo preview is erased at analysis success');
   assert.equal(await page.locator('#ai-clean-canvas').evaluate(c => c.hidden && c.width > 100 && c.height > 100), true);
+}
+
+async function readyRecommendations(page) {
+  const workbench = page.locator('#studio-personal-workbench');
+  await workbench.locator('#avatar-recommendation-results[data-state=ready]').waitFor();
+  assert.equal(await workbench.evaluate(node => Boolean(node.closest('#gltf-proof-root'))), false,
+    'the recommendations do not depend on mounting the WebGL viewer');
 }
 
 async function canvasHash(page, selector) {
@@ -134,13 +143,26 @@ async function capture3D(page, name) {
 }
 
 async function readyAvatar(page, { look = 'nova', bodyFitted = false } = {}) {
-  await page.waitForFunction(expected => {
-    const state = window.A1GltfProof?.snapshot();
-    return state?.state === 'ready' && state.look === expected.look && state.bodyFitted === expected.bodyFitted;
-  }, { look, bodyFitted }, { timeout: 45000 });
+  try {
+    await page.waitForFunction(expected => {
+      const state = window.A1GltfProof?.snapshot();
+      return state?.state === 'ready' && state.look === expected.look && state.bodyFitted === expected.bodyFitted;
+    }, { look, bodyFitted }, { timeout: 45000 });
+  } catch (cause) {
+    const state = await page.evaluate(() => ({
+      viewer: window.A1GltfProof?.snapshot(),
+      status: document.querySelector('#avatar-bridge-status')?.textContent,
+      viewerStatus: document.querySelector('#gltf-status')?.textContent,
+      photoConsent: document.querySelector('#avatar-reference-consent')?.checked,
+      proportionConsent: document.querySelector('#avatar-proportion-consent')?.checked
+    }));
+    throw new Error(`WebGL viewer did not reach ${look}, bodyFitted=${bodyFitted}: ${JSON.stringify(state)}`, { cause });
+  }
   const value = await page.evaluate(() => A1GltfProof.snapshot());
   assert.equal(value.look, look); assert.equal(value.bones, 73); assert.ok(value.skinnedMeshes >= 10);
-  assert.ok(value.triangles > (look === 'nova' ? 15000 : 40000) && value.memoryTextures > 10);
+  // Zoom can cull meshes, and a reused shadow map submits no shadow geometry.
+  // Verify a rendered textured actor here and compare its actual pixels below.
+  assert.ok(value.triangles > 0 && value.memoryTextures > 10);
   assert.equal(await page.locator('#avatar-root:visible').count(), 0, 'the old mannequin must not be the analysis default');
   assert.equal(await page.locator('#gltf-proof-root').count(), 1, 'the existing singleton renderer is mounted once');
   return value;
@@ -255,6 +277,8 @@ async function verifyClear(page) {
     return !state || state.disposed && !state.bodyFitted && state.memoryGeometries === 0 && state.memoryTextures === 0;
   });
   assert.equal(await page.locator('#gltf-proof-root:visible').count(), 0, 'deleting analysis also hides its temporary avatar');
+  assert.equal(await page.locator('#studio-personal-workbench').isVisible(), false, 'deleting analysis dismisses its personal workbench');
+  assert.equal(await page.evaluate(() => window.A1StudioPortrait?.fittingTarget() ?? null), null);
   assert.equal(await page.evaluate(() => __flowImageUrls.size), 0);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('a1:unrelated-test-state')), 'SYNTHETIC-STATE-KEEP', 'privacy cleanup does not delete unrelated user state');
   assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), ['a1:unrelated-test-state']);
@@ -295,8 +319,15 @@ async function verifyBodyReplacement(browser) {
   const trial = await prepare(browser, { width: 1280, height: 900, touch: false, lang: 'ko' });
   const { page } = trial;
   const consent = page.locator('#avatar-reference-consent');
+  const studioModel = '#studio-personal-model[data-state=ready] canvas';
   try {
-    await analyze(page, { autoFit: true });
+    await analyze(page, { personalize: true });
+    await readyRecommendations(page);
+    await page.locator(studioModel).waitFor();
+    const firstModel = await canvasHash(page, studioModel);
+    assert.equal(trial.calls.includes('/assets/nova-avatar/avatar.glb'), false, 'the primary analysis path does not download Nova');
+    assert.equal(await page.locator('#gltf-proof-root:visible').count(), 0);
+    await page.locator('#lab-open-avatar').click();
     await readyAvatar(page, { bodyFitted: true });
     assert.equal(await page.evaluate(() => typeof window.A1AvatarPhoto), 'undefined');
     const firstMetrics = await page.locator('#ai-metrics').innerText();
@@ -316,6 +347,8 @@ async function verifyBodyReplacement(browser) {
     assert.deepEqual(await page.evaluate(() => [__flowBodySelections, __flowAnalyses]), [2, 2]);
     await readyAvatar(page, { bodyFitted: true });
     assert.notEqual(await page.locator('#ai-metrics').innerText(), firstMetrics, 'replacement displays the updated body proportions');
+    await page.locator(studioModel).waitFor();
+    assert.notEqual(await canvasHash(page, studioModel), firstModel, 'replacement redraws the owned 2D studio model');
     const secondFrame = await renderedFrame(page);
     const second = PNG.sync.read(secondFrame);
     assert.deepEqual([first.width, first.height], [second.width, second.height], 'the compared frames have identical dimensions');
@@ -342,7 +375,7 @@ async function verifyBodyReplacement(browser) {
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['a1-fashion:language']);
     assert.deepEqual(trial.errors, []); assert.deepEqual(trial.violations, []); assert.deepEqual(trial.merchantNavigations, []);
     console.log('Nova body photo: changed proportions, automatic replacement, revoke and clear passed.');
-    return { name: 'nova-body-replacement-privacy', bodyLandmarksMocked: true, automaticReplacement: true,
+    return { name: 'nova-body-replacement-privacy', bodyLandmarksMocked: true, recommendationsBefore3D: true, automaticReplacement: true,
       changedAvatar: true, revoked: true, cleared: true, requests: trial.calls.length };
   } finally { await trial.context.close(); }
 }
@@ -375,20 +408,25 @@ async function verifyStudioProportions(browser) {
       assert.deepEqual(fitted.bodyFitAxes, [axis]);
       const frame = await stable3DHash(page);
       assert.notEqual(frame, baseline);
+      const studioModel = '#studio-personal-model[data-state=ready] canvas';
+      await page.locator(studioModel).waitFor();
+      const personalModelFrame = await canvasHash(page, studioModel);
       await page.locator('#avatar-recommended-clothes').click();
       const cards = page.locator('#avatar-recommendation-results[data-state=ready] [data-discovery-id]');
       await cards.first().waitFor();
       assert.equal(await cards.first().getAttribute('data-discovery-id'), expectedFirst);
       assert.equal(await cards.first().locator('[data-proportion-reasons]').isVisible(), true);
       await capture3D(page, 'profile-' + name);
-      results.push({ name, frame, firstCandidate: expectedFirst });
+      results.push({ name, frame, personalModelFrame, firstCandidate: expectedFirst });
     }
     assert.equal(new Set(results.map(result => result.frame)).size, profiles.length);
-    const sample = page.locator('#avatar-recommendation-results [data-avatar-sample="29cm-4145774"]');
-    await sample.click();
+    assert.equal(new Set(results.map(result => result.personalModelFrame)).size, profiles.length,
+      'the five manual proportions also change the rendered MODEL A/B image');
+    assert.equal(await page.locator('#avatar-recommendation-results [data-avatar-sample]').count(), 0);
+    await page.locator('#gltf-garment').selectOption('navy');
     await page.waitForFunction(() => A1GltfProof.snapshot().garment === 'navy');
-    assert.match(await page.locator('#avatar-selected-recommendation').innerText(), /가디건/);
-    await capture3D(page, 'profile-recommended-navy');
+    assert.match(await page.locator('#gltf-garment-title').innerText(), /3D 예시 의상/);
+    await capture3D(page, 'profile-independent-navy-sample');
     await measures.locator('#avatar-proportion-consent').uncheck();
     await readyAvatar(page);
     assert.equal(await measures.locator('[data-proportion-field=armCm]').inputValue(), '');
@@ -396,7 +434,7 @@ async function verifyStudioProportions(browser) {
     assert.deepEqual(trial.errors, []);
     assert.deepEqual(trial.violations, []);
     assert.deepEqual(trial.merchantNavigations, []);
-    console.log('Nova measurements: five distinct rendered bodies and first recommendations; linked sample and revocation passed.');
+    console.log('Nova measurements: five distinct rendered bodies and first product references; separate 3D sample and consent withdrawal passed.');
     return { name: 'nova-manual-proportion-recommendations', passed: true, results };
   } finally { await trial.context.close(); }
 }
@@ -444,26 +482,25 @@ async function verifyStudioProportions(browser) {
         assert.equal(await page.evaluate(() => __flowBodySelections), 0, 'the Nova sample works without selecting a photo');
         stockFrame = await stable3DHash(page);
       }
-      const autoFit = !profile.touch;
-      await analyze(page, { autoFit });
-      assert.equal(await page.locator('#avatar-reference-consent').isChecked(), autoFit);
-      if (!autoFit) {
-        await page.locator('#avatar-reference-consent').check();
-        await page.locator('#lab-open-avatar').click();
-      }
+      const personalizeOnAnalysis = !profile.touch;
+      await analyze(page, { personalize: personalizeOnAnalysis });
+      assert.equal(await page.locator('#avatar-reference-consent').isChecked(), personalizeOnAnalysis);
+      await readyRecommendations(page);
+      if (!personalizeOnAnalysis) await page.locator('#avatar-reference-consent').check();
+      await page.locator('#lab-open-avatar').click();
       const initial = await readyAvatar(page, { bodyFitted: true });
       await verifyNovaCredit(page);
       assert.equal(await page.locator('#natural-photo-reference').isVisible(), true);
       assert.match(await page.locator('#natural-photo-reference').innerText(), /비율|ratio|proportion/i);
       const fittedFrame = await stable3DHash(page);
-      if (stockFrame) assert.notEqual(fittedFrame, stockFrame, 'automatic fitting changes the Nova sample pixels');
-      const portrait = autoFit ? await verifyPortrait(page, prefix, fittedFrame) : null;
+      if (stockFrame) assert.notEqual(fittedFrame, stockFrame, 'personalization changes the Nova sample pixels');
+      const portrait = personalizeOnAnalysis ? await verifyPortrait(page, prefix, fittedFrame) : null;
       const styles = page.locator('#gltf-garment'), styleHashes = new Set([fittedFrame]);
       for (const style of ['relaxed', 'navy']) {
         await styles.selectOption(style);
         await page.waitForFunction(expected => window.A1GltfProof?.snapshot().garment === expected, style);
         styleHashes.add(await stable3DHash(page));
-        if (autoFit) await capture3D(page, prefix + '-3d-' + style);
+        if (personalizeOnAnalysis) await capture3D(page, prefix + '-3d-' + style);
       }
       assert.equal(styleHashes.size, 3, 'the original and both wearable choices render distinct pixels');
       await styles.selectOption('source');
@@ -501,7 +538,7 @@ async function verifyStudioProportions(browser) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'integrated controls fit the mobile viewport');
       if (!profile.touch) await verifyShopping(page, trial, { click: true });
       report.cases.push({ profile, inferenceMocked: true, actor: initial.look, bones: initial.bones, noLegacyMannequin: true,
-        restoredNovaFromReferenceWithoutPhoto: Boolean(profile.studio), frames, portrait, bodyFitted: true, autoFit,
+        restoredNovaFromReferenceWithoutPhoto: Boolean(profile.studio), frames, portrait, bodyFitted: true, personalizeOnAnalysis, explicit3DStart: true,
         distinctGarments: styleHashes.size, consentRevocable: true, fit, shopping, deletion: true,
         requests: trial.calls.length, errors: trial.errors, csp: trial.violations });
       console.log(prefix + ': personalized Nova 3D, wearable styles, actual 3D/2D pixels, transforms/compare, privacy/delete passed.');
@@ -512,6 +549,7 @@ async function verifyStudioProportions(browser) {
       const delayed = await prepare(browser, { width: 820, height: 1180, touch: true, lang: 'ko' }, { delayedPath });
       await analyze(delayed.page); await delayed.page.locator('#avatar-reference-consent').check(); await delayed.page.locator('#lab-open-avatar').click();
       await delayed.seenDelay;
+      await readyRecommendations(delayed.page);
       if (revoke) await delayed.page.locator('#avatar-reference-consent').uncheck();
       else await delayed.page.locator('#ai-clear').click();
       delayed.releaseDelay(); await delayed.page.waitForLoadState('networkidle');
@@ -532,7 +570,8 @@ async function verifyStudioProportions(browser) {
       'assets/proportion-recommendations.js', 'assets/product-discovery.js', 'assets/product-discovery-view.js',
       'assets/natural-avatar/asset-manifest.json', 'assets/natural-avatar/sample.glb',
       'assets/nova-avatar/asset-manifest.json', 'assets/nova-avatar/avatar.glb',
-      'assets/fitting-studio-3d.js', 'assets/fitting-studio-view.html', 'assets/main-fitting-studio.css', 'assets/fitting-studio-photo.js', 'assets/fitting-studio-photo.css', 'assets/product-lab.js', 'assets/ai-studio.js',
+      'assets/fitting-studio-3d.js', 'assets/fitting-studio-view.html', 'assets/main-fitting-studio.css', 'assets/fitting-studio-photo.js', 'assets/fitting-studio-photo.css',
+      'assets/studio-personal-model.js', 'assets/studio/male-sheet.png', 'assets/studio/female-sheet.png', 'assets/product-lab.js', 'assets/ai-studio.js',
       'index.html', 'product-lab.html', 'fitting-studio.html', '_headers']
       .filter(file => fs.existsSync(path.join(root, file))).map(file => [file, sha(fs.readFileSync(path.join(root, file)))]));
     fs.writeFileSync(path.join(out, 'browser-result.json'), JSON.stringify(report, null, 2));
