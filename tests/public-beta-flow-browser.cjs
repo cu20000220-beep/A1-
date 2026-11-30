@@ -22,6 +22,7 @@ const sources=['assets/local-fashion-core.js','assets/public-beta-bootstrap.js',
 sources.push('fitting-studio.html','gltf-proof.html','assets/fitting-studio-view.html','assets/main-fitting-studio.css','assets/avatar-photo-bridge.js','assets/fitting-studio-3d.js','assets/gltf-proof.js','assets/natural-avatar-fit.js','assets/nova-avatar/avatar.glb','assets/proportion-controls.js','assets/proportion-recommendations.js','assets/shopping-conversation.js','assets/site-navigation.js');
 sources.push('assets/product-discovery.js','assets/product-images.js');
 sources.push('assets/studio-personal-model.js','assets/studio/male-sheet.png','assets/studio/female-sheet.png');
+sources.push('assets/product-catalog.js','assets/product-matching.js','assets/wardrobe-suitability.js','assets/wardrobe-preferences.js','assets/wardrobe-outfits.js');
 function instrumentPage({realPose}){
  const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);window.__betaUrls=new Set();window.__betaSelections=0;window.__betaReady=0;window.__localReady=0;window.__betaFetches=[];window.__betaPolicyResponses=[];
  URL.createObjectURL=blob=>{const url=create(blob);__betaUrls.add(url);return url;};URL.revokeObjectURL=url=>{__betaUrls.delete(url);revoke(url);};
@@ -39,17 +40,29 @@ function staticHeaders(pathname,text=fs.readFileSync(path.join(dist,'_headers'),
  }
  return headers;
 }
-function privateApprovedFixture({fallback=false}={}){
+function privateApprovedFixture({fallback=false,weighted=false,outfit=false}={}){
  const {compileCatalog}=require('../scripts/lib/product-catalog.cjs');
  const {PNG}=require('pngjs');
  const now=Date.now(),products=[],sources=[],rasters=new Map();
- for(const [market,currency,price,fit] of [['kr','KRW',49000,'wide'],['us','USD',49,'straight']]){
-  const id='PRIVATE-APPROVED-'+market.toUpperCase(),seller='Private retailer fixture '+market.toUpperCase(),domain=market+'.retailer.invalid';
-  const item=fallback?'tee':'slacks';
+ const chart=(waist,hips)=>({unit:'cm',kind:'garment',circumferenceFields:['waist','hips'],rows:[{size:'M',waist,hips,inseam:76}]});
+ const listings=outfit?[
+  ['kr','KRW',31000,'regular','white-top',{category:'tops',type:'shirt',color:'white'}],
+  ['us','KRW',38000,'slim','beige-top',{category:'tops',type:'shirt',color:'beige'}],
+  ['kr','KRW',47000,'wide','black-bottom',{color:'black'}],
+  ['us','KRW',59000,'straight','navy-bottom',{color:'navy'}]
+ ]:weighted?[
+  ['kr','KRW',49000,'wide','wide',{stretch:'low',breathability:'low',mobility:'regular',styles:['casual'],sizeChart:chart(92,110)}],
+  ['us','USD',49,'straight','straight',{stretch:'high',breathability:'high',mobility:'free',styles:['classic'],sizeChart:chart(94,112)}],
+  ['kr','KRW',41000,'wide','rigid',{stretch:'none',breathability:'moderate',mobility:'regular',styles:['streetwear'],sizeChart:chart(64,83)}],
+  ['us','USD',90,'regular','sparse',{}]
+ ]:[['kr','KRW',49000,'wide'],['us','USD',49,'straight',undefined,fallback?{}:{stretch:'moderate'}]];
+ for(const [market,currency,price,fit,variant,apparel={}] of listings){
+  const id='PRIVATE-APPROVED-'+(variant||market).toUpperCase(),seller='Private retailer fixture '+market.toUpperCase(),domain=market+'.retailer.invalid';
+  const item=fallback?'tee':variant?'slacks-'+variant:'slacks';
   const sourceUrl='https://'+domain+'/reviewed-feed',purchaseUrl='https://'+domain+'/products/test-'+item;
   const imageUrl='https://images.retailer.invalid/'+market+'-'+item+'.png';
-  sources.push({id:'source-'+market,seller,domains:[domain],imageDomains:['images.retailer.invalid'],rightsConfirmed:true,displayApproved:true,fittingUseApproved:true,storageApproved:true,storageEvidenceRef:'Isolated synthetic storage fixture only',validUntil:new Date(now+3600000).toISOString(),evidenceRef:'Isolated synthetic browser fixture only',sourceUrl,retentionHours:1});
-  products.push({id,approvalId:'source-'+market,name:'PRIVATE TEST '+market.toUpperCase()+' '+item.toUpperCase(),brand:'Private test',retailer:seller,category:fallback?'tops':'bottoms',type:fallback?'tshirt':'slacks',fit:fallback?'regular':fit,gender:fallback?'women':'unisex',color:fallback?'beige':'black',styles:[],occasions:[],price,currency,sizes:['M'],sizeChart:null,imageUrl,fittingImageUrl:imageUrl,sourceUrl,purchaseUrl,permissionChecked:true,stock:'in_stock',lastChecked:new Date(now-1000).toISOString(),tags:[],material:'Cotton test label',shippingCountries:['KR','US']});
+  if(!sources.some(source=>source.id==='source-'+market))sources.push({id:'source-'+market,seller,domains:[domain],imageDomains:['images.retailer.invalid'],rightsConfirmed:true,displayApproved:true,fittingUseApproved:true,storageApproved:true,storageEvidenceRef:'Isolated synthetic storage fixture only',validUntil:new Date(now+3600000).toISOString(),evidenceRef:'Isolated synthetic browser fixture only',sourceUrl,retentionHours:1});
+  products.push({id,approvalId:'source-'+market,name:'PRIVATE TEST '+market.toUpperCase()+' '+item.toUpperCase(),brand:'Private test',retailer:seller,category:fallback?'tops':'bottoms',type:fallback?'tshirt':'slacks',fit:fallback?'regular':fit,gender:fallback?'women':'unisex',color:fallback?'beige':'black',styles:[],occasions:[],price,currency,sizes:['M'],sizeChart:null,imageUrl,fittingImageUrl:imageUrl,sourceUrl,purchaseUrl,permissionChecked:true,stock:'in_stock',lastChecked:new Date(now-1000).toISOString(),tags:[],material:'Cotton test label',shippingCountries:['KR','US'],...apparel});
   // A transparent striped trousers raster checks trim, alpha and aspects. It
   // exists only in a route interception, never in a build or seller feed.
   const png=new PNG({width:120,height:160});
@@ -271,7 +284,7 @@ async function resetEmbeddedPhoto(page,{photo,avatar,analysisConsent}){
  assert.equal(await page.locator('#avatar-conversation-replies [data-conversation-comparison]').count(),0);
  assert.equal(await analysisConsent.isChecked(),false);
  assert.equal(await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.width*canvas.height),1);
- assert.equal(await page.evaluate(()=>window.A1GltfProof.snapshot().bodyFitted),false);
+ assert.equal(await page.evaluate(()=>window.A1GltfProof?.snapshot().bodyFitted??false),false);
  assert.equal(await page.evaluate(()=>window.A1StudioPortrait.fittingTarget()),null);
  assert.equal(await page.evaluate(()=>__betaUrls.size),0);
 }
@@ -602,6 +615,8 @@ async function verifyApprovedJourney(trial,fixture){
  assert.equal(adjustedModel.headMatches,true,'shape adjustments keep the existing MODEL A face unchanged');
 
  await measurements.locator('#avatar-proportion-reset').click();
+ await measurements.locator('[data-proportion-field=shoulderWidthCm]').fill('39');
+ await measurements.locator('[data-proportion-field=hipWidthCm]').fill('48');
  await measurements.locator('[data-proportion-field=torsoCm]').fill('44');
  await measurements.locator('[data-proportion-field=legCm]').fill('89');
  await measurements.locator('#avatar-proportion-apply').click();
@@ -670,6 +685,131 @@ async function verifyApprovedJourney(trial,fixture){
  await buy.click();await page.waitForURL(us.productUrl);
  networkClean(trial);
 }
+async function verifyWeightedRecommendations(trial,fixture){
+ const {page}=trial,embedded=await startEmbeddedPhoto(trial,{open3D:false}),{studio,photo,initialUrl,analysisConsent}=embedded;
+ const workbench=studio.locator('#studio-personal-workbench');
+ const results=studio.locator('#avatar-recommendation-results');
+ const recommendations=results.locator('[data-approved-recommendation]');
+ const product=variant=>fixture.snapshot.products.find(row=>row.id==='PRIVATE-APPROVED-'+variant.toUpperCase());
+ const selected=row=>results.locator('[data-approved-recommendation="'+row.id+'"]');
+ const [wide,straight,rigid,sparse]=['wide','straight','rigid','sparse'].map(product);
+ const measurements=studio.locator('#avatar-proportion-input');
+ const wardrobe=workbench.locator('.wardrobe-preferences');
+ const input=studio.locator('#avatar-conversation-input');
+ const apiCalls=trial.calls.filter(call=>new URL(call.url).pathname.startsWith('/api/')).length;
+ await input.fill('슬랙스');await studio.locator('#avatar-conversation-send').click();
+ await selected(wide).waitFor();await selected(straight).waitFor();await selected(sparse).waitFor();
+ await measurements.locator('summary').click();
+ await wardrobe.locator('summary').click();
+ const preference=name=>wardrobe.locator('#avatar-wardrobe-'+name);
+ const field=name=>measurements.locator('[data-proportion-field="'+name+'"]');
+ const rank=async row=>page.waitForFunction(id=>document.querySelector('#avatar-recommendation-results [data-approved-recommendation]')?.dataset.approvedRecommendation===id,row.id);
+ const factor=(row,key)=>selected(row).locator('[data-suitability] [data-suitability-factor="'+key+'"]');
+ const fill=async (name,value)=>{await preference(name).fill(String(value));await preference(name).blur();};
+ for(const [name,value] of [['size','M'],['waist',80],['hips',99]])await fill(name,value);
+ await results.locator('[data-suitability-exclusions]').waitFor();
+ assert.equal(await selected(rigid).count(),0,'explicitly non-stretch garment smaller than entered circumference is excluded');
+ assert.equal(await factor(wide,'size').getAttribute('data-evidence-state'),'supported');
+ assert.equal(await factor(sparse,'size').getAttribute('data-evidence-state'),'unknown');
+ assert.equal(await factor(sparse,'comfort').getAttribute('data-evidence-state'),'unknown');
+
+ async function profile({shoulder,hips,torso,legs}){
+  for(const [name,value] of [['shoulderWidthCm',shoulder],['hipWidthCm',hips],['torsoCm',torso],['legCm',legs]])await field(name).fill(String(value));
+  await measurements.locator('#avatar-proportion-apply').click();
+ }
+ await profile({shoulder:53,hips:39,torso:49,legs:64});
+ await rank(wide);
+ assert.equal(await factor(wide,'harmony').getAttribute('data-evidence-state'),'supported');
+ assert.match(await selected(wide).locator('[data-proportion-reasons]').innerText(),/어깨.*골반|와이드/);
+ const wideFirst=await recommendations.first().getAttribute('data-approved-recommendation');
+ await selected(wide).screenshot({path:path.join(out,'PRIVATE-recommendation-profile-wide.png')});
+
+ await profile({shoulder:38,hips:43,torso:43,legs:86});
+ await rank(straight);
+ assert.equal(await factor(straight,'harmony').getAttribute('data-evidence-state'),'supported');
+ assert.match(await selected(straight).locator('[data-proportion-reasons]').innerText(),/다리.*몸통|일자/);
+ assert.notEqual(await recommendations.first().getAttribute('data-approved-recommendation'),wideFirst);
+ await selected(straight).screenshot({path:path.join(out,'PRIVATE-recommendation-profile-straight.png')});
+
+ await profile({shoulder:41,hips:43,torso:49,legs:64});
+ await preference('style').selectOption('casual');
+ await rank(wide);
+ await preference('style').selectOption('classic');
+ await rank(straight);
+ assert.equal(await field('shoulderWidthCm').inputValue(),'41');
+ assert.equal(await selected(wide).count(),1,'style alone reorders the choices without excluding the other verified item');
+ await preference('style').selectOption('any');
+
+ await profile({shoulder:53,hips:39,torso:49,legs:64});await rank(wide);
+ await preference('comfort').selectOption('breathable');
+ await preference('style').selectOption('classic');
+ await rank(straight);
+ assert.equal(await field('shoulderWidthCm').inputValue(),'53','changing priorities leaves the body inputs unchanged');
+ assert.equal(await selected(wide).count(),0,'documented low breathability conflicts with the user priority');
+ assert.equal(await factor(straight,'comfort').getAttribute('data-evidence-state'),'supported');
+ assert.match(await factor(straight,'comfort').innerText(),/통기성/);
+ assert.equal(await factor(straight,'preference').getAttribute('data-evidence-state'),'supported');
+ assert.equal(await selected(straight).locator('[data-discovery-approved-buy]').getAttribute('href'),straight.productUrl);
+ assert.equal(await selected(straight).locator('[data-discovery-approved-source]').getAttribute('href'),straight.sourceUrl);
+ await preference('comfort').selectOption('any');
+ await preference('style').selectOption('any');
+ await rank(wide);
+ for(const row of [wide,straight]){
+  assert.match(await selected(row).innerText(),new RegExp(row.currency));
+  assert.equal(await selected(row).locator('[data-discovery-approved-buy]').getAttribute('href'),row.productUrl);
+  assert.equal(await selected(row).locator('[data-discovery-approved-source]').getAttribute('href'),row.sourceUrl);
+ }
+ await recommendations.first().screenshot({path:path.join(out,'PRIVATE-recommendation-domestic.png')});
+ await selected(straight).screenshot({path:path.join(out,'PRIVATE-recommendation-international.png')});
+ assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(key=>/wardrobe|measurement|photo/i.test(key))||Object.keys(sessionStorage).some(key=>/wardrobe|measurement|photo/i.test(key))),false);
+ assert.equal(trial.calls.filter(call=>new URL(call.url).pathname.startsWith('/api/')).length,apiCalls,'styling inputs do not trigger a provider call');
+ assert.ok(trial.calls.every(call=>call.postData===null));
+ await analysisConsent.uncheck();
+ assert.equal(await results.isVisible(),false);
+ for(const name of ['size','waist','hips'])assert.equal(await preference(name).inputValue(),'');
+ await resetEmbeddedPhoto(page,embedded);
+ assert.equal(await photo.locator('#ai-clean-canvas').evaluate(canvas=>canvas.width*canvas.height),1);
+ assertEmbeddedTransport(trial,initialUrl);
+ networkClean(trial);
+}
+async function verifyOutfitComposition(trial,fixture){
+ const {page}=trial,embedded=await startEmbeddedPhoto(trial,{open3D:false}),{studio,initialUrl}=embedded;
+ const outfit=studio.locator('[data-wardrobe-outfit="ready"]');
+ await outfit.waitFor();
+ const items=outfit.locator('[data-outfit-item]');
+ const rows=()=>items.evaluateAll(nodes=>nodes.map(node=>node.dataset.outfitItem))
+  .then(ids=>ids.map(id=>fixture.snapshot.products.find(product=>product.id===id)));
+ async function verifySelected(){
+  const selected=await rows();
+  assert.ok(selected.every(Boolean));
+  assert.deepEqual(selected.map(row=>row.category).sort(),['bottoms','tops']);
+  const total=selected.reduce((sum,row)=>sum+row.price,0);
+  assert.ok((await outfit.innerText()).includes(total.toLocaleString('ko-KR')),'outfit total is the sum of the selected seller-listed KRW prices');
+  for(const row of selected)assert.equal(await outfit.locator('[data-outfit-buy="'+row.id+'"]').getAttribute('href'),row.productUrl);
+  return selected;
+ }
+ const first=await verifySelected();
+ await outfit.screenshot({path:path.join(out,'PRIVATE-approved-outfit-before.png')});
+ const replace=outfit.locator('[data-outfit-replace="tops"]');
+ await replace.waitFor();
+ if(await replace.evaluate(node=>node.tagName)==='SELECT'){
+  const choice=await replace.locator('option').evaluateAll(options=>options.find(option=>option.value&&!option.disabled&&!option.selected)?.value);
+  assert.ok(choice,'the approved alternative is available for selection');
+  await replace.press('ArrowDown');
+ }else await replace.click();
+ const previousTop=first.find(row=>row.category==='tops');
+ await page.waitForFunction(previousId=>![...document.querySelectorAll('[data-wardrobe-outfit="ready"] [data-outfit-item]')].some(node=>node.dataset.outfitItem===previousId),previousTop.id);
+ const updated=await verifySelected();
+ assert.notEqual(updated.find(row=>row.category==='tops').id,previousTop.id);
+ assert.equal(updated.find(row=>row.category==='bottoms').id,first.find(row=>row.category==='bottoms').id,'unselected slots stay on their exact listing');
+ assert.equal(new Set([...first,...updated].map(row=>row.retailerName)).size,2,'alternatives draw from the approved listing of another market');
+ await outfit.screenshot({path:path.join(out,'PRIVATE-approved-outfit-after.png')});
+ await resetEmbeddedPhoto(page,embedded);
+ assert.equal(await outfit.isVisible(),false);
+ assert.equal(await outfit.locator('[data-outfit-item]').count(),0);
+ assertEmbeddedTransport(trial,initialUrl);
+ networkClean(trial);
+}
 (async()=>{
  for(const file of sources)assert.ok(fs.existsSync(path.join(root,file)),'final source exists: '+file);
  for(const file of sources.filter(file=>file!==imageManifestPath&&!file.startsWith('functions/')&&!file.startsWith('server/')&&!file.startsWith('scripts/')&&!file.startsWith('catalog/')))assert.equal(sha(fs.readFileSync(path.join(dist,file))),sha(fs.readFileSync(path.join(root,file))),'run build-site before testing: '+file);
@@ -687,6 +827,16 @@ async function verifyApprovedJourney(trial,fixture){
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const report={actualProductionContact:false,allBrowserRequestsIntercepted:true,realRetailerPixels:false,realRetailerDownloadVerified:false,realCdnCorsVerified:false,merchantAcceptanceVerified:false,nativeIpadSafari:false,analysisModes:['deterministic fixture','bundled local MediaPipe'],merchantImageAuthorizationExpired:expired,privateRasterFixture:'dist/assets/photos/coat.jpg served only to isolated 2D browser contexts from a synthetic same-origin image manifest and synthetic fresh stock for one product ID',actualPolicyHandler:true,actualStylistHandler:true,cases:[]};
  try{
+  {const profile={width:744,height:1133,touch:true,dpr:2},fixture=privateApprovedFixture({weighted:true});
+   const trial=await prepare(browser,handlers,{...profile,policyMode:'false',approvedFixture:fixture});
+   await verifyWeightedRecommendations(trial,fixture);
+   report.cases.push({name:'weighted-evidence-reranks-approved-domestic-and-international-listings-with-local-fit-and-preferences',profile,privateFixtureOnly:true,currencies:['KRW','USD'],bodyProfilesReranked:true,sameBodyPreferenceChanged:true,knownIncompatibilitiesExcluded:true,unknownEvidenceLabeled:true,exactSourceAndBuyerLinks:true,privateInputStayedOnDevice:true,passed:true});
+   await trial.context.close();}
+  {const profile={width:744,height:1133,touch:true,dpr:2},fixture=privateApprovedFixture({outfit:true});
+   const trial=await prepare(browser,handlers,{...profile,policyMode:'false',approvedFixture:fixture});
+   await verifyOutfitComposition(trial,fixture);
+   report.cases.push({name:'approved-outfit-composes-seller-listings-and-recalculates-total-after-replacement',profile,privateFixtureOnly:true,priceBasedOnListedAmounts:true,keepsUnselectedSlots:true,exactBuyerLinks:true,passed:true});
+   await trial.context.close();}
   {const profile={width:744,height:1133,touch:true,dpr:2},trial=await prepare(browser,handlers,{...profile,policyMode:'false',approvedFixture});
    await verifyApprovedJourney(trial,approvedFixture);
    report.cases.push({name:'approved-feed-photo-dialogue-cross-market-rerank-both-original-fitting-targets-exact-purchase',profile,privateFixtureOnly:true,currencies:['KRW','USD'],comparisonWithoutCurrencyRanking:true,separateConsent:true,profileReranking:true,samePhoto:true,modelABFrontPortraits:true,stockFacePixelsPreserved:true,no3DDownload:true,merchantNavigationIntercepted:true,passed:true});

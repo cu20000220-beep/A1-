@@ -71,7 +71,7 @@
  const defaultStatus = document.createElement('p'); defaultStatus.id = 'avatar-default-status'; defaultStatus.setAttribute('role', 'status'); fallback.after(defaultStatus);
  let metrics = null, photoProportions = null, pending = null, revision = 0, navigation = 0, activeRequest = null, viewerObserver = null;
  let resumePersonalizedViewer = false;
- let studioMeasurements, studioConsent, recommendations, recommendedButton, conversation, chatTarget, personal, profileGuidance;
+ let studioMeasurements, studioConsent, recommendations, recommendedButton, conversation, chatTarget, personal, profileGuidance, wardrobePreferences;
  let portrait, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
  let avatarConditions = clothingConditions;
@@ -139,7 +139,7 @@
   const profile=studioMeasurements?.current();
   if(!recommendations||personal.hidden||!filters)return {state:'empty',count:0,unconfirmed:0};
   avatarConditions=filters;
-  await recommendations.search(filters,{profile});
+  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current()});
   return recommendations.summary();
  }
  function setViewerFit(sample) {
@@ -172,6 +172,7 @@
   resetPortrait();
   if(portrait){portrait.hidden=true;portrait.dataset.state='idle';}
   if(personal)personal.hidden=true;
+  wardrobePreferences?.clear();
   recommendations?.clear();
   conversation?.clear();
   if(chatTarget)chatTarget.hidden=true;
@@ -250,6 +251,8 @@
    });
   }
   const target = document.createElement('section'); target.id = 'avatar-recommendation-results';
+  const wardrobeControls=element('section');
+  wardrobePreferences=window.A1WardrobePreferences?.create(wardrobeControls,()=>void recommend(),{prefix:'avatar',includeMeasurements:true});
   recommendations = window.A1ProductDiscoveryView?.create(target, {requireProportionEvidence:true,includeApproved:true});
   if (recommendations) {
    chatTarget=document.createElement('section');chatTarget.id='avatar-conversation';chatTarget.hidden=true;
@@ -264,6 +267,7 @@
   if(studioMeasurements)gallery.append(manual);
   personal.append(heading,profileGuidance);
   if(recommendedButton)personal.append(recommendedButton);
+  if(wardrobePreferences)personal.append(wardrobeControls);
   personal.append(gallery);
   if(chatTarget)personal.append(chatTarget,target);
   const lab=workbench?.querySelector('#main-fitting-lab');

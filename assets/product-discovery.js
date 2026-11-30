@@ -3,9 +3,10 @@
 ((root,factory)=>{
  const common=typeof module==='object'&&module.exports;
  const api=factory(common?require('./shopping-query.js'):root.A1ShoppingQuery,
-  ()=>common?require('./proportion-recommendations.js'):root.A1ProportionRecommendations);
+  ()=>common?require('./proportion-recommendations.js'):root.A1ProportionRecommendations,
+  ()=>common?require('./wardrobe-suitability.js'):root.A1WardrobeSuitability);
  if(common)module.exports=api;else root.A1ProductDiscovery=api;
-})(globalThis,(Q,getProportionRecommendations)=>{
+})(globalThis,(Q,getProportionRecommendations,getSuitability)=>{
  const rowFields=['id','name','brand','retailerName','type','category','color','gender','fit','price','currency','priceKind','priceNote','sizes','productUrl','sourceUrl','checkedAt','stock','imageUrl','imageRights','fittingRights','sourceNote','observedFeatures','material','seasons','sizeChart'];
  const categories=['tops','bottoms','outerwear','dresses','accessories'];
  const types=['clothing','tshirt','slacks','jeans','trousers','shirt','knit','cardigan','jacket','coat','dress'];
@@ -149,11 +150,13 @@
   else if(season==='winter'&&has(fleeceLabels))feature='fleece';
   return feature?Object.freeze({season,basis:'observed-feature',feature}):null;
  }
- function search(snapshot,input,{now=Date.now(),profile}={}){
+ function search(snapshot,input,{now=Date.now(),profile,preferences}={}){
   const products=validateSnapshot(snapshot,{now}),p=conditions(input),candidates=[],budgetUnconfirmed=[],excluded=[];
+  const wardrobe=preferences?getSuitability():null;
+  if(wardrobe&&!p.size&&typeof preferences.size==='string')p.size=preferences.size.trim();
   const purpose=p.purpose!=='any'?p.purpose:p.occasion==='casual'?'daily':p.occasion==='all'?'any':p.occasion;
   const proportions=profile?getProportionRecommendations():null;
-  const rank=(a,b)=>b.confirmed-a.confirmed||b.purpose-a.purpose||b.style-a.style
+  const rank=(a,b)=>(wardrobe?.compare(a.row.suitability,b.row.suitability)||0)||b.confirmed-a.confirmed||b.purpose-a.purpose||b.style-a.style
    ||b.proportionCount-a.proportionCount
    ||b.seasonConfidence-a.seasonConfidence
    ||Number(b.row.product.stock==='in_stock')-Number(a.row.product.stock==='in_stock')
@@ -203,7 +206,10 @@
    if(stale)warnings.push('observation_stale');
    if(seasonEvidence)reasons.push(seasonEvidence.basis==='source-label'?'season_label_matches':'season_feature_hint');
    const matches=proportions?.evidence(product,profile)||[];
+   const assessment=wardrobe?.assess(product,{conditions:p,preferences,profile,proportionReasons:matches,reasons,seasonEvidence});
+   if(assessment?.excluded){excluded.push(Object.freeze({product,reason:assessment.excluded}));continue;}
    const row=Object.freeze({product,reasons:Object.freeze(reasons),warnings:Object.freeze(warnings),canFit:false,
+    ...(assessment?{suitability:assessment}:{}),
     ...(matches.length?{proportionReasons:Object.freeze(matches)}:{}),...(seasonEvidence?{seasonEvidence}:{})});
    const proportionCount=proportions?.weight(matches,{ignoreFit:p.fit!=='any'})||0;
    const seasonConfidence=seasonEvidence?.basis==='source-label'?2:seasonEvidence?1:0;

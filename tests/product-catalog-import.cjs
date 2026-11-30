@@ -75,6 +75,31 @@ test('explicit seller apparel facts use private storage scope, preserve nulls an
  assert.deepEqual(C.parseCsv(csv).products,[{price:null,color:null,material:'면 100%',fit:'wide',seasons:['winter','autumn']}]);
  assert.deepEqual(C.parseCsv('name,price,color\nKnown listing,,\n').products,[{name:'Known listing',price:null,color:null}]);
 });
+test('reviewed comfort statements and circumference labels survive import without filling unknown fields',()=>{
+ const sizeChart={...product.sizeChart,circumferenceFields:['hips','waist']};
+ const row={...product,sizeChart,stretch:' NONE ',breathability:'HIGH',mobility:null};
+ const x=approved([row],storage),snapshot=compile(x),saved=snapshot.products[0];
+ assert.deepEqual([saved.stretch,saved.breathability,saved.mobility],['none','high',null]);
+ assert.deepEqual(saved.sizeChart.circumferenceFields,['waist','hips']);
+ assert.equal(C.validateSnapshot(snapshot,x.manifest,now),snapshot);
+ assert.equal(BrowserCatalog.validateSnapshot(snapshot,now)[0],saved);
+
+ const legacy=compile(approved());
+ for(const key of ['stretch','breathability','mobility'])assert.equal(Object.hasOwn(legacy.products[0],key),false);
+ assert.equal(Object.hasOwn(legacy.products[0].sizeChart,'circumferenceFields'),false);
+ assert.deepEqual(C.parseCsv('stretch,breathability,mobility\nnone,,free\n').products,[{stretch:'none',mobility:'free'}]);
+ for(const patch of [{stretch:false},{stretch:'ultra'},{breathability:'none'},{mobility:'strong'},{mobility:['free']},{sizeChart:{...sizeChart,circumferenceFields:['inseam']}},{sizeChart:{...sizeChart,circumferenceFields:['chest']}},{sizeChart:{...sizeChart,circumferenceFields:['waist','waist']}}]){
+  assert.throws(()=>approved([{...row,...patch}],storage),/invalid_apparel|invalid_size_chart_basis/);
+  const invalid=structuredClone(snapshot);
+  Object.assign(invalid.products[0],patch);
+  assert.throws(()=>BrowserCatalog.validateSnapshot(invalid,now),/catalog_comfort_invalid|catalog_size_chart_basis_invalid/);
+ }
+ assert.throws(()=>approved([{...product,stretch:'none'}]),/storage_permission_required/);
+ assert.throws(()=>approved([{...product,sizeChart}]),/storage_permission_required/);
+ const replaced=structuredClone(snapshot);
+ replaced.products[0].breathability='low';
+ assert.throws(()=>C.validateSnapshot(replaced,x.manifest,now),/snapshot_hash_mismatch/);
+});
 test('approved destination filtering only uses a verified shipping country when requested',()=>{
  const source=compile(approved([product,{...product,id:'local-destination-fixture',purchaseUrl:'https://seller.example.test/items/shipping',shippingCountries:['US']}]));
  const conditions={category:'all',type:'clothing',color:'any',gender:'all',style:'all',occasion:'all',budget:null,currency:'KRW'};
@@ -83,6 +108,42 @@ test('approved destination filtering only uses a verified shipping country when 
  assert.deepEqual(ids({destination:'US'}),['local-destination-fixture']);
  assert.deepEqual(ids({destination:'KR'}),[]);
  assert.throws(()=>ids({destination:'us'}),/conditions_invalid/);
+});
+
+test('approved size or exact-variant mismatch is disclosed while unknown labels stay candidates',()=>{
+ const documentedMismatch={...product,id:'local-size-offer-not-m',sizes:['M','L'],offerSize:'L'};
+ const unknownLabels={...product,id:'local-unknown-size',sizes:[],sizeChart:null};
+ const foreignCurrency={...documentedMismatch,id:'local-unrelated-market',currency:'USD',price:49};
+ const records=[product,documentedMismatch,unknownLabels,foreignCurrency].map(row=>({...row,purchaseUrl:`https://seller.example.test/items/${row.id}`}));
+ const snapshot=compile(approved(records));
+ const conditions={category:'all',type:'clothing',color:'any',gender:'all',style:'all',occasion:'all',budget:null,currency:'KRW'};
+ const result=BrowserCatalog.search(snapshot,conditions,{now,size:' m '});
+ assert.deepEqual(new Set(result.matches.map(row=>row.product.id)),new Set([product.id,unknownLabels.id]));
+ assert.deepEqual(result.excluded.filter(row=>row.reason==='size_unavailable'),[{id:documentedMismatch.id,reason:'size_unavailable'}]);
+ const fromPreferences=BrowserCatalog.search(snapshot,conditions,{now,preferences:{size:' m '}});
+ assert.deepEqual(fromPreferences.matches.map(row=>row.product.id),result.matches.map(row=>row.product.id));
+ assert.deepEqual(fromPreferences.excluded,result.excluded);
+ assert.deepEqual(BrowserCatalog.search(snapshot,conditions,{now,size:'M',preferences:{size:'L'}}).matches.map(row=>row.product.id),result.matches.map(row=>row.product.id));
+});
+
+test('approved measurements exclude documented rigid undersizing and never treat an unlabeled width as a circumference',()=>{
+ const declarations={...product.sizeChart,circumferenceFields:['waist']};
+ const variants=[{...product,id:'rigid-declared',sizeChart:declarations,stretch:'none'},
+  {...product,id:'rigid-declared-price-missing',sizeChart:declarations,stretch:'none',price:null},
+  {...product,id:'basis-unknown',stretch:'none'}].map(row=>({...row,purchaseUrl:`https://seller.example.test/items/${row.id}`}));
+ const snapshot=compile(approved(variants,storage));
+ const conditions={category:'all',type:'clothing',color:'any',gender:'all',style:'all',occasion:'all',budget:null,currency:'KRW'};
+ const result=BrowserCatalog.search(snapshot,conditions,{now,preferences:{size:'M',measurements:{waist:85,inseam:74}}});
+ assert.deepEqual(result.matches.map(row=>row.product.id),['basis-unknown']);
+ assert.deepEqual(result.priceUnconfirmed,[]);
+ assert.deepEqual(result.excluded.sort((a,b)=>a.id.localeCompare(b.id)),[
+  {id:'rigid-declared',reason:'rigid_chart_too_small'},
+  {id:'rigid-declared-price-missing',reason:'rigid_chart_too_small'}
+ ]);
+ const declared=snapshot.products.find(row=>row.id==='rigid-declared');
+ const unknown=snapshot.products.find(row=>row.id==='basis-unknown');
+ assert.deepEqual(BrowserCatalog.chartComparison(declared,{waist:85,inseam:74},'M').rows[0].comparisons.map(row=>row.field),['waist','inseam']);
+ assert.deepEqual(BrowserCatalog.chartComparison(unknown,{waist:85,inseam:74},'M').rows[0].comparisons.map(row=>row.field),['inseam']);
 });
 
 test('optional fitting image needs separate operator permission and a permitted image host',()=>{

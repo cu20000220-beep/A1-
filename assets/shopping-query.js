@@ -21,7 +21,7 @@
   ['accessories',/액세서리|악세서리|잡화|\baccessor(?:y|ies)\b/i,'액세서리','accessories']
  ];
  const fits=[['semiwide',/세미\s*와이드|\bsemi[- ]?wide\b/i,'세미와이드','semi-wide'],['oversized',/오버\s*핏|오버사이즈|\boversized?\b/i,'오버핏','oversized'],['relaxed',/루즈|루스\s*핏|릴랙스|여유\s*(?:있는|로운|핏)|넉넉한|\brelaxed\b|\bloose\b|\broomy\b/i,'루즈핏','relaxed'],['wide',/와이드|\bwide\b/i,'와이드','wide'],['straight',/스트레이트|일자(?:핏)?|\bstraight\b/i,'스트레이트','straight'],['slim',/슬림|\bslim\b/i,'슬림','slim'],['regular',/레귤러|기본\s*핏|\bregular\b/i,'레귤러','regular']];
- const purposes=[['work',/출근|회사|오피스|\boffice\b|\bwork\b/i,'출근용','office','work'],['event',/하객|결혼식|격식|행사|\bwedding\b|\bevent\b/i,'하객용','occasion','event'],['sport',/운동|러닝|헬스|\bsport\b|\bworkout\b|\brunning\b/i,'운동용','workout','all'],['daily',/일상|데일리|평상복|\beveryday\b|\bdaily\b/i,'일상용','everyday','casual']];
+ const purposes=[['work',/출근|회사|오피스|\boffice\b|\bwork\b/i,'출근용','office','work'],['event',/하객|결혼식|격식|행사|데이트|포멀|\bwedding\b|\bevent\b|\bdate night\b|\bformal\b/i,'하객용','occasion','event'],['sport',/운동|러닝|헬스|\bsport\b|\bworkout\b|\brunning\b/i,'운동용','workout','all'],['daily',/일상|데일리|평상복|캠퍼스|등교|\beveryday\b|\bdaily\b|\bcampus\b/i,'일상용','everyday','casual']];
  const seasons=[
   ['spring',/(?:^|[^가-힣])봄(?:철)?(?:용|옷)?(?:에(?:는)?|으?로)?(?=$|[^가-힣])|\bspring\b/i,'봄용','spring'],
   ['summer',/(?:^|[^가-힣])여름(?:철)?(?:용|옷)?(?:에(?:는)?|으?로)?(?=$|[^가-힣])|\bsummer\b/i,'여름용','summer'],
@@ -47,7 +47,7 @@
   const fit=fits.find(x=>x[1].test(normalized)),purpose=purposes.find(x=>x[1].test(normalized));
   const matchedSeasons=seasons.filter(x=>x[1].test(normalized));
   if(matchedSeasons.length>1)throw TypeError('unsupported_season');
-  return {fit:fit?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all'};
+  return {fit:fit?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/스트릿|스트리트웨어|\bstreetwear\b/i.test(normalized)?'streetwear':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all'};
  }
  function garmentLabel(p,at){return (types.find(x=>x[0]===p.type)||categories.find(x=>x[0]===p.category))?.[at]||(at===2?'의류':'clothing');}
  function term(p,language='ko'){const type=types.find(x=>x[0]===p.type),color=colors.find(x=>x[0]===p.color);if(!['ko','en'].includes(language)||!['all','men','women'].includes(p.gender)||!['any',...colors.map(c=>c[0])].includes(p.color)||p.type!=='clothing'&&!type)throw TypeError('invalid_conditions');

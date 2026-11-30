@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { makeMesh } = require('../assets/garment-pose.js');
+const { makeMesh, outfitPlacement } = require('../assets/garment-pose.js');
 
 const width = 240;
 const height = 240;
@@ -73,4 +73,23 @@ test('missing or unreliable joints and invalid torso measurements reject the war
 
   source[13] = point(Number.NaN, 100);
   assert.equal(makeMesh(width, height, source, standingPose()), null);
+});
+
+test('layer placements preserve the authorized image proportions and rest on the wearer axis', () => {
+  const garment = { width: 70, height: 100 };
+  const source = { fittingLandmarks: [point(60, 30), point(140, 30), point(84, 150), point(149, 150), null, null, point(100, 255), point(168, 255)] };
+  const top = outfitPlacement(garment, source, 'tops');
+  const bottom = outfitPlacement(garment, source, 'bottoms');
+  const outer = outfitPlacement(garment, source, 'outerwear');
+  for (const frame of [top, bottom, outer]) {
+    assert.ok(frame.y > 30 && frame.angle < 0);
+    assert.ok(Math.abs(frame.width / frame.height - garment.width / garment.height) < 1e-12);
+  }
+  assert.ok(bottom.y > top.y);
+  assert.ok(outer.width > top.width);
+  assert.ok(Math.abs(top.x + Math.sin(top.angle) * top.height / 2 - 100) < 1e-12);
+  assert.ok(Math.abs(top.y - Math.cos(top.angle) * top.height / 2 - 30) < 1e-12);
+  source.fittingLandmarks[7] = null;
+  assert.equal(outfitPlacement(garment, source, 'bottoms'), null);
+  assert.ok(outfitPlacement(garment, source, 'tops'));
 });

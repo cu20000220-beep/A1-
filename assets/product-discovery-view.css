@@ -349,6 +349,15 @@
 [data-conversation-comparison] dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; font-size: 13px; }
 [data-conversation-comparison] dt { color: #4e5b50; }
 [data-conversation-comparison] dd { margin: 0; }
+.product-discovery-guide, .product-discovery-outfit { margin-block: 14px; padding: 14px 0; border-top: 1px solid #d4dbca; }
+.product-discovery-guide h4, .product-discovery-outfit > h4 { margin: 0 0 6px; }
+.product-discovery-outfit select { display: block; width: 100%; min-height: 44px; }
+.product-discovery-suitability { margin-block: 8px; padding: 9px 10px; background: #f2f5ee; border-radius: 6px; font-size: 13px; line-height: 1.45; }
+.product-discovery-suitability dl { margin: 5px 0; }
+.product-discovery-suitability dl > div { margin-block: 4px; }
+.product-discovery-suitability dt { font-weight: 600; }
+.product-discovery-suitability dd { margin: 0; }
+.product-discovery-suitability [data-evidence-state='unknown'] dd { color: #5d6456; }
 
 #studio-personal-workbench {
   min-width: 0;

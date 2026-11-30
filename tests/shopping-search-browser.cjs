@@ -57,7 +57,7 @@ async function waitForRecommendations(page) {
 }
 
 async function enterProportions(page, measurements) {
-  const details = page.locator('#shopping-proportion-input details');
+  const details = page.locator('#shopping-proportion-input details').filter({ has: page.locator('[data-proportion-field]') });
   if (!await details.evaluate(node => node.open)) await details.locator('summary').click();
   for (const [field, value] of Object.entries(measurements)) {
     await details.locator(`[data-proportion-field="${field}"]`).fill(String(value));
@@ -79,7 +79,7 @@ async function assertMeasurementsErased(page) {
 async function verifyManualRecommendations(page, lang) {
   const consent = page.locator('#shopping-analysis-consent');
   const reasons = page.locator('#shopping-discovery [data-proportion-reasons]');
-  const guidance = page.locator('.shopping-proportion-guidance');
+  const guidance = page.locator('#shopping-proportion-input .shopping-proportion-guidance');
   const shortId = 'musinsa-996498';
   const longId = '29cm-3423465';
   const noSleeveEvidence = '29cm-3487996';
@@ -132,7 +132,7 @@ async function verifyManualRecommendations(page, lang) {
 
 async function verifyPhotoMeasurementPriority(page, lang) {
   const consent = page.locator('#shopping-analysis-consent');
-  const summary = page.locator('.shopping-proportion-summary');
+  const summary = page.locator('#shopping-proportion-input .shopping-proportion-summary');
   const photo = summary.locator('section', { has: page.getByRole('heading', {
     name: lang === 'ko' ? '사진상 추정 비율' : 'Estimated from the photo', exact: true }) });
   const manual = summary.locator('section', { has: page.getByRole('heading', {
@@ -193,7 +193,8 @@ function approvedConversationFixture(domesticUrl) {
     imageUrl, sourceUrl: 'https://retailer.example/private-catalog' };
   return { version: 1, generatedAt: now, products: [
     { ...base, id: 'PRIVATE-DOMESTIC', name: '승인 흐름 시험 국내 슬랙스', productUrl: domesticUrl,
-      currency: 'KRW', price: 39900, shippingCountries: ['KR'] },
+      currency: 'KRW', price: 39900, shippingCountries: ['KR'], stretch: 'none',
+      sizeChart: { unit: 'cm', kind: 'garment', rows: [{ size: 'M', waist: 80 }], circumferenceFields: ['waist'] } },
     { ...base, id: 'PRIVATE-GB', name: '승인 흐름 시험 해외 슬랙스', productUrl: 'https://retailer.example/products/private-gb',
       currency: 'GBP', price: 32, shippingCountries: ['GB'] }
   ] };
@@ -216,10 +217,20 @@ async function verifyApprovedConversation(page, domesticUrl) {
   assert.equal(await reply.locator('a').getAttribute('href'), '#shopping-products');
   const approved = page.locator('#shopping-products [data-catalog-id="PRIVATE-DOMESTIC"]');
   assert.equal(await approved.locator('[data-catalog-buy]').getAttribute('href'), domesticUrl);
+  assert.equal(await approved.locator('[data-suitability]').count(), 1);
+  assert.doesNotMatch(await approved.innerText(), /조건 일치 점수/);
   assert.equal(await page.locator('#shopping-discovery [data-discovery-id="musinsa-1168906"]').count(), 0);
   assert.equal(await page.locator('#shopping-discovery [data-discovery-references] [data-discovery-id="musinsa-4644434"]').count(), 1);
 
   await showFilters(page);
+  await page.locator('#shopping-measure-waist').fill('85');
+  await page.locator('#shopping-products [data-suitability-exclusions="1"]').waitFor();
+  await waitForRecommendations(page);
+  assert.equal(await approved.count(), 0, 'a shorter seller-declared rigid circumference excludes the exact offer');
+  assert.equal(await page.locator('#shopping-discovery [data-discovery-id="musinsa-1168906"]').count(), 0,
+    'the excluded URL does not reappear under its historical observation');
+  await page.locator('#shopping-measure-waist').fill('');
+  await approved.waitFor();
   await page.locator('#shopping-budget').fill('');
   await page.locator('#shopping-currency').selectOption('GBP');
   await page.locator('#shopping-destination').selectOption('GB');
@@ -419,7 +430,7 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['a1-fashion:language']);
     await page.locator('#ai-clear').click();
     assert.equal(await page.locator('#shopping-analysis-consent').isDisabled(), true);
-    assert.equal(await page.locator('.shopping-proportion-summary').isVisible(), false);
+    assert.equal(await page.locator('#shopping-proportion-input .shopping-proportion-summary').isVisible(), false);
 
     await discovery.locator('[data-discovery-buy="'+chosenId+'"]').click();
     assert.equal(page.url(), chosenUrl);

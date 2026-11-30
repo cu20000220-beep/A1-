@@ -73,6 +73,16 @@ test('category-only searches preserve that category in official search and body-
 
 const Chat = require('../assets/shopping-conversation.js');
 
+test('outfit requests recognize date, campus and streetwear conditions without putting the message in a search URL', () => {
+ const date = Chat.refine('가을 데이트 코디');
+ assert.equal(date.purpose, 'event');
+ assert.equal(date.season, 'autumn');
+ const campus = Chat.refine('campus streetwear outfit');
+ assert.equal(campus.purpose, 'daily');
+ assert.equal(campus.style, 'streetwear');
+ assert.doesNotMatch(Q.term(campus, 'en'), /campus streetwear outfit/);
+});
+
 test('local style chat follows explicit changes while retaining earlier filters', () => {
  const first = { ...Chat.refine('여성 출근용 셔츠 8만원 이하'), size: 'M' };
  const second = Chat.refine('흰색으로', first);

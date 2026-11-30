@@ -18,14 +18,15 @@ test('official/feed adapters use explicit reviewed paths without fabricating pri
 test('provider adaptation preserves mapped null facts without publishing source rights',()=>{
  const config=providerConfig(),record=providerPayload();
  const adapter=createSourceAdapter('official-api',{
-  ...config,mapping:{...config.mapping,material:'offer.material',fit:'offer.fit',seasons:'offer.seasons'},
+  ...config,mapping:{...config.mapping,material:'offer.material',fit:'offer.fit',seasons:'offer.seasons',stretch:'offer.stretch',breathability:'offer.breathability',mobility:'offer.mobility'},
   defaults:{...config.defaults,color:null}
  });
- Object.assign(record.items[0].offer,{material:null,fit:'wide',seasons:['autumn']});
+ Object.assign(record.items[0].offer,{material:null,fit:'wide',seasons:['autumn'],stretch:'low',breathability:null,mobility:'free'});
  record.items[0].offer.price.amount=null;
  record.items[0].storageApproved=true;
  const candidate=adapter.prepare(record).candidates.products[0];
  assert.deepEqual([candidate.price,candidate.color,candidate.material,candidate.fit,candidate.seasons],[null,null,null,'wide',['autumn']]);
+ assert.deepEqual([candidate.stretch,candidate.breathability,candidate.mobility],['low',null,'free']);
  assert.equal(candidate.storageApproved,undefined);
  assert.equal(candidate.permissionChecked,false);
 });
