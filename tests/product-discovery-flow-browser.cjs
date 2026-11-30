@@ -14,7 +14,8 @@ function approvedFixture(){
  const now=Date.now()-1000;
  const base={approvalId:'PRIVATE-APPROVAL',brand:'PRIVATE TEST GARMENT',category:'bottoms',type:'slacks',color:'black',gender:'men',styles:[],occasions:[],tags:[],sizes:['M'],sizeChart:null,sourceVerified:true,imageUrl:origin+'/assets/placeholder.svg',checkedAt:now,expiresAt:now+3600000,stock:'in_stock'};
  const products=[
-  {id:'PRIVATE-STRAIGHT',name:'PRIVATE STRAIGHT SLACKS',fit:'straight',price:39000,currency:'KRW',retailerName:'PRIVATE KR SELLER',productUrl:'https://kr-retail.example/products/straight',sourceUrl:'https://kr-retail.example/catalog',shippingCountries:['KR']},
+  // Both listings have one documented comfort signal so the test isolates changes in body evidence.
+  {id:'PRIVATE-STRAIGHT',name:'PRIVATE STRAIGHT SLACKS',fit:'straight',stretch:'moderate',price:39000,currency:'KRW',retailerName:'PRIVATE KR SELLER',productUrl:'https://kr-retail.example/products/straight',sourceUrl:'https://kr-retail.example/catalog',shippingCountries:['KR']},
   {id:'PRIVATE-ROOMY',name:'PRIVATE ROOMY SLACKS',fit:'relaxed',price:42000,currency:'KRW',retailerName:'PRIVATE INTERNATIONAL SELLER',productUrl:'https://international-retail.example/products/roomy',sourceUrl:'https://international-retail.example/catalog',shippingCountries:['KR','US']},
   {id:'PRIVATE-USD',name:'PRIVATE USD SLACKS',fit:'relaxed',price:49,currency:'USD',retailerName:'PRIVATE INTERNATIONAL SELLER',productUrl:'https://international-retail.example/products/usd',sourceUrl:'https://international-retail.example/catalog',shippingCountries:['US']}
  ];
