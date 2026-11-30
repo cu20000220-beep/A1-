@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { makeMesh, outfitPlacement } = require('../assets/garment-pose.js');
+const { makeMesh, outfitSilhouette, outfitPlacement } = require('../assets/garment-pose.js');
 
 const width = 240;
 const height = 240;
@@ -92,4 +92,57 @@ test('layer placements preserve the authorized image proportions and rest on the
   source.fittingLandmarks[7] = null;
   assert.equal(outfitPlacement(garment, source, 'bottoms'), null);
   assert.ok(outfitPlacement(garment, source, 'tops'));
+});
+
+function silhouetteRaster(width, height, rectangles, left = 4, top = 6) {
+  const crop = { left, top, width, height };
+  const pixels = { width: width + left + 3, data: new Uint8ClampedArray((width + left + 3) * (height + top + 8) * 4) };
+  for (const [x1, y1, x2, y2] of rectangles) {
+    for (let y = y1; y < y2; y++) {
+      for (let x = x1; x < x2; x++) pixels.data[((top + y) * pixels.width + left + x) * 4 + 3] = 255;
+    }
+  }
+  return { pixels, crop };
+}
+
+test('wide sleeves no longer shrink the bodice and a raised collar remains above the shoulder line', () => {
+  const { pixels, crop } = silhouetteRaster(124, 106, [[27, 14, 97, 106], [47, 0, 77, 14], [0, 19, 124, 27], [0, 27, 20, 78], [104, 27, 124, 78]]);
+  const silhouette = outfitSilhouette(pixels, crop, 'tops');
+  assert.deepEqual(silhouette, { x: 62, y: 14, span: 70 });
+  const source = { fittingLandmarks: [point(60, 30), point(140, 30), point(84, 150), point(149, 150)] };
+  const legacy = outfitPlacement(crop, source, 'tops');
+  const placement = outfitPlacement(crop, source, 'tops', {silhouette});
+  const scale = placement.width / crop.width;
+  assert.ok(scale * silhouette.span > legacy.width / crop.width * silhouette.span);
+  assert.ok(Math.abs(placement.width / placement.height - crop.width / crop.height) < 1e-12);
+  const anchorHeight = (crop.height / 2 - silhouette.y) * scale;
+  assert.ok(Math.abs(placement.x + Math.sin(placement.angle) * anchorHeight - 100) < 1e-12);
+  assert.ok(Math.abs(placement.y - Math.cos(placement.angle) * anchorHeight - 30) < 1e-12);
+  const slim = outfitPlacement(crop, source, 'tops', {silhouette, fit: 'slim'});
+  const oversized = outfitPlacement(crop, source, 'tops', {silhouette, fit: 'oversized'});
+  assert.ok(slim.width < placement.width && placement.width < oversized.width);
+
+  const croppedPhoto = {fittingLandmarks: [point(60, 0), point(140, 0), point(62, 120), point(138, 120)]};
+  const visibleCollar = outfitPlacement(crop, croppedPhoto, 'tops', {silhouette});
+  assert.ok(Math.abs(visibleCollar.y - visibleCollar.height / 2) < 1e-12);
+});
+
+test('wide-leg trousers anchor by the visible waistband and keep distinct hem lengths', () => {
+  const lower = height => {
+    const { pixels, crop } = silhouetteRaster(100, height, [[49, 0, 52, 8], [20, 5, 80, 35], [0, 35, 48, height], [52, 35, 100, height]]);
+    const silhouette = outfitSilhouette(pixels, crop, 'bottoms');
+    assert.deepEqual(silhouette, { x: 50, y: 5, span: 60 });
+    return outfitPlacement(crop, {fittingLandmarks: [point(60, 30), point(140, 30), point(72, 140), point(140, 140),
+      null, null, point(70, 275), point(135, 275)]}, 'bottoms', {silhouette});
+  };
+  const cropped = lower(95), full = lower(145);
+  assert.ok(full.y + full.height / 2 > cropped.y + cropped.height / 2 + 30);
+  assert.ok(full.y + full.height / 2 <= 275.1);
+});
+
+test('an open item without a confident bodice span keeps the original fallback placement', () => {
+  const { pixels, crop } = silhouetteRaster(124, 106, [[0, 0, 46, 106], [78, 0, 124, 106]]);
+  assert.equal(outfitSilhouette(pixels, crop, 'outerwear'), null);
+  const source = { fittingLandmarks: [point(60, 30), point(140, 30), point(84, 150), point(149, 150)] };
+  assert.deepEqual(outfitPlacement(crop, source, 'outerwear', {silhouette: null}), outfitPlacement(crop, source, 'outerwear'));
 });

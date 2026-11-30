@@ -127,10 +127,33 @@ try{
   trial.release();await page.waitForLoadState('networkidle');assert.equal(await page.locator('[data-stylist-discovery]').count(),1);assert.equal(await answer.locator('[data-discovery-id]').count(),1);assert.equal(trial.calls.filter(u=>new URL(u).pathname==='/assets/observed-products.json').length,2);assert.deepEqual(trial.errors,[]);assert.deepEqual(trial.violations,[]);
   report.cases.push({name:'persisted-return-ignores-late-abort-resistant-read',simulatedLifecycle:true,nativeSafari:false,passed:true});await trial.context.close();}
  for(const mode of['empty','error']){
-  const trial=await prepare(browser,{width:820,lang:'ko'},{mode});await trial.page.goto(origin+'/',{waitUntil:'networkidle'});await trial.page.waitForFunction(m=>document.querySelector('#shopping-discovery')?.dataset.state===(m==='error'?'error':'ready'),mode);
+  const trial=await prepare(browser,{width:744,lang:'ko'},{mode});await trial.page.goto(origin+'/',{waitUntil:'networkidle'});await trial.page.waitForFunction(m=>document.querySelector('#shopping-discovery')?.dataset.state===(m==='error'?'error':'ready'),mode);
   assert.equal(await trial.page.locator('[data-discovery-id]').count(),0);
-  const fallback=trial.page.locator('#shopping-discovery [data-discovery-search-fallback]');assert.ok(await fallback.isVisible());assert.equal(await fallback.getAttribute('href'),'#shopping-search-results');
-  if(mode==='error'){trial.unfail();await trial.page.locator('#shopping-discovery button').click();await trial.page.waitForFunction(()=>document.querySelector('#shopping-discovery').dataset.state==='ready');assert.equal(await trial.page.locator('#shopping-discovery [data-discovery-id]').count(),4);}
+  const fallback=trial.page.locator('#shopping-discovery [data-discovery-search-fallback]');assert.ok(await fallback.isVisible());assert.equal(await fallback.locator('a').count(),0);
+  if(mode==='error'){trial.unfail();await trial.page.getByRole('button',{name:'상품 정보 다시 불러오기'}).click();await trial.page.waitForFunction(()=>document.querySelector('#shopping-discovery').dataset.state==='ready');assert.equal(await trial.page.locator('#shopping-discovery [data-discovery-id]').count(),4);}
+  if(mode==='empty'){
+   await searchMain(trial.page,'남성 검정 슬랙스 5만원 이하');
+   await fallback.locator('summary').click();
+   await fallback.getByRole('link',{name:'GROOVEND · 공식 홈'}).waitFor();
+   assert.equal(await fallback.locator('.preview-retailer-actions').count(),12);
+   const asos=fallback.getByRole('link',{name:'ASOS · 공식 홈'});
+   assert.equal(await asos.getAttribute('href'),'https://www.asos.com/');
+   assert.equal(await asos.getAttribute('referrerpolicy'),'no-referrer');
+   assert.equal(await asos.getAttribute('target'),'_self');
+   await trial.page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{async writeText(value){window.__copiedRetailerTerm=value;}}}));
+   await asos.locator('..').locator('[data-preview-copy="copyTerm"]').click();
+   await trial.page.waitForFunction(()=>window.__copiedRetailerTerm==='men black slacks');
+   const musinsaUrl=new URL(await fallback.getByRole('link',{name:'무신사 · 공식 검색'}).getAttribute('href'));
+   assert.deepEqual([...musinsaUrl.searchParams],[['keyword','남성 검정 슬랙스']]);
+   assert.equal(trial.calls.filter(url=>new URL(url).origin!==origin).length,0);
+   await fallback.screenshot({path:path.join(out,'multi-retailer-search.png')});
+   await searchMain(trial.page,'여성 흰색 셔츠');
+   assert.equal(await fallback.locator('a').count(),0);
+   await fallback.locator('summary').click();
+   await fallback.getByRole('link',{name:'ASOS · 공식 홈'}).locator('..').getByText('women white shirt',{exact:true}).waitFor();
+   trial.merchant('https://www.asos.com/');
+   await Promise.all([trial.page.waitForURL('https://www.asos.com/'),asos.click()]);
+  }
   assert.deepEqual(trial.errors,[]);report.cases.push({mode,passed:true});await trial.context.close();
  }
  {const trial=await prepare(browser,{width:820,lang:'ko'},{delayed:true});await trial.page.goto(origin+'/stylist',{waitUntil:'networkidle'});await trial.page.locator('#stylist-message').fill('남성 검정 슬랙스 5만원 이하');await trial.page.locator('#stylist-send').click();await trial.seen;await trial.page.locator('#stylist-clear').click();trial.release();await trial.page.waitForLoadState('networkidle');assert.equal(await trial.page.locator('[data-discovery-id]').count(),0);assert.equal(await trial.page.locator('.stylist-message').count(),0);assert.deepEqual(trial.errors,[]);report.cases.push({name:'clear-during-metadata-load',passed:true});await trial.context.close();}

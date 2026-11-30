@@ -27,6 +27,7 @@
     search: ['공식 검색', 'Official search'],
     searchWindow: ['공식 검색창', 'Official search window'],
     manualSearch: ['유니클로는 공식 검색창에서 복사한 검색어를 붙여넣어주세요. 검색어 자동 입력은 제공하지 않습니다.', 'Paste the copied clothing phrase into the official UNIQLO search window. Automatic query entry is not provided.'],
+    manualRetailerHome: ['공식 사이트에서 복사한 검색어로 직접 검색하세요.', 'Search the official retailer site with the copied clothing phrase.'],
     used: ['동의한 사진상 비율을 기기 안에서만 참고했습니다. 실제 치수·사이즈 판정이 아닙니다.', 'The consented photo ratios were used only on your device. This is not a measurement or size assessment.'],
     noRatios: ['체형 비율을 사용하지 않은 일반 스타일 예시입니다.', 'General style examples, without using body ratios.'],
     storageError: ['이 브라우저에서 임시 수치 전달을 준비하지 못했습니다. 수치 없이 스타일리스트를 열어주세요.', 'Temporary ratio transfer could not be prepared in this browser. Open the stylist without ratios.'],
@@ -57,6 +58,7 @@
     try {
       const url=new URL(value);
       if(url.protocol!=='https:'||url.username||url.password||url.port||url.hash)return false;
+      if(window.A1ShoppingQuery?.isManualRetailerHome(url.href))return true;
       if(url.hostname==='www.uniqlo.com')return !url.search&&['/kr/ko/','/kr/ko/search'].includes(url.pathname);
       if(['shopping.naver.com','www.rakuten.co.jp'].includes(url.hostname)&&url.pathname==='/'&&!url.search)return true;
       // Old already-rendered 29CM links remain narrowly allowed; new links use
@@ -134,21 +136,28 @@
     let copied=false;try{copied=document.execCommand('copy');}catch{}
     tx(status,copied?'copied':'manualCopy');
   }
-  function retailerActions(row) {
+  function retailerActions(row,{showSafariHelp=true}={}) {
     const block=node('div');block.className='preview-retailer-actions';
     if(!safeLink(row.searchUrl)||!safeLink(row.homeUrl))return block;
-    for(const [label,url] of [[row.name+' · '+t(row.manualSearch?'searchWindow':'search'),row.searchUrl],[t('home'),row.homeUrl]]){
-      const a=node('a',label);a.href=url;a.target='_self';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';block.append(a);
+    const homeOnly=row.searchUrl===row.homeUrl;
+    const destinations=[[row.name+' · '+t(homeOnly?'home':row.manualSearch?'searchWindow':'search'),row.searchUrl]];
+    if(!homeOnly)destinations.push([t('home'),row.homeUrl]);
+    for(const [label,url] of destinations){
+      const a=node('a',label);a.href=url;a.target='_self';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';a.dataset.publicRetailer='';
+      const expected=a.href;
+      a.addEventListener('click',event=>{if(!event.isTrusted||a.href!==expected||!safeLink(a.href))event.preventDefault();});
+      block.append(a);
     }
     const term=node('p',row.searchTerm);term.className='preview-search-term';block.append(term);
-    if(row.manualSearch){const note=node('p');tx(note,'manualSearch');block.append(note);}
+    if(row.manualSearch){const note=node('p');tx(note,homeOnly?'manualRetailerHome':'manualSearch');block.append(note);}
     const field=node('textarea');field.readOnly=true;field.hidden=true;field.setAttribute('aria-label',t('copyUrl'));
     const status=node('p');status.setAttribute('role','status');status.className='preview-copy-status';
     for(const [key,value] of [['copyTerm',row.searchTerm],['copyUrl',row.searchUrl]]){
       const button=node('button');button.type='button';button.dataset.previewCopy=key;tx(button,key);
       button.addEventListener('click',()=>copyText(value,field,status));block.append(button);
     }
-    const help=node('p');help.className='preview-safari-help';tx(help,'safari');block.append(help,field,status);return block;
+    if(showSafariHelp){const help=node('p');help.className='preview-safari-help';tx(help,'safari');block.append(help);}
+    block.append(field,status);return block;
   }
   function links(target,rows) { for(const row of rows)target.append(retailerActions(row)); }
     for(const pair of Object.values(pairs))Object.freeze(pair);

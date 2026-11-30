@@ -361,7 +361,7 @@ function initializeProductLab(){
   }catch{I.setText(searchStatus,'짧은 의류 조건만 입력해주세요. 사진·연락처·이메일·링크·신체 수치는 넣지 마세요.');}
  });
  let localGarment=null,preparedGarment=null,localRevision=0,pendingGarment=null,localDisposed=false,localCatalogProduct=null,localOutfit=null,catalogOriginal=null;
- let outline=[],editingOutline=false,outlineOrigin=null,transparentTrim=null,poseRequest=null,poseFit=null,poseLayer=null,handPatches=null;
+ let outline=[],editingOutline=false,outlineOrigin=null,transparentTrim=null,garmentSilhouette=null,poseRequest=null,poseFit=null,poseLayer=null,handPatches=null;
  const poseIds=[11,12,23,24,25,26,27,28,13,14,15,16,17,18,19,20,21,22];
  const photoFitButton=$('#lab-local-photo-fit');
  const photoConsent=$('#lab-local-photo-consent'),before=$('#lab-local-photo-before');
@@ -444,7 +444,7 @@ function initializeProductLab(){
   applyOutline.disabled=outline.length<3;undoOutline.disabled=!outline.length;
  }
  function startOutline(){
-  outline=[];outlineOrigin=null;cursor={x:.5,y:.5};editingOutline=true;discardPoseFit();eraseLocalResult();
+  outline=[];outlineOrigin=null;garmentSilhouette=null;cursor={x:.5,y:.5};editingOutline=true;discardPoseFit();eraseLocalResult();
   $('#lab-local-photo-remove-bg').closest('label').hidden=true;
   if(preparedGarment)preparedGarment.width=preparedGarment.height=1;
   preparedGarment=null;outlinePanel.hidden=false;outlineHint.hidden=applyOutline.hidden=undoOutline.hidden=false;redrawOutline.hidden=true;
@@ -617,7 +617,7 @@ function initializeProductLab(){
   }
  }
  function clearLocalPhoto({keepRights=false,silent=false}={}){
-  outline=[];editingOutline=false;outlineOrigin=null;transparentTrim=null;outlinePanel.hidden=true;discardPoseFit();
+  outline=[];editingOutline=false;outlineOrigin=null;transparentTrim=null;garmentSilhouette=null;outlinePanel.hidden=true;discardPoseFit();
   garmentPreview.removeAttribute('tabindex');garmentPreview.removeAttribute('aria-describedby');
   $('#lab-local-photo-remove-bg').closest('label').hidden=false;
   localRevision++;pendingGarment?.cancel();pendingGarment=null;
@@ -648,6 +648,14 @@ function initializeProductLab(){
  function presetCatalogPlacement(product){
   if(!preparedGarment)return;
   const source=fittingSource();if(!source||source.width<=1||source.height<=1)return;
+  const anchored=garmentSilhouette&&window.A1GarmentMesh?.outfitPlacement(preparedGarment,source,product.category,{silhouette:garmentSilhouette,fit:product.fit});
+  if(anchored){
+   for(const [field,value] of Object.entries({x:anchored.x*100/source.width,y:anchored.y*100/source.height,
+    scale:anchored.width*100/source.width,rotation:anchored.angle*180/Math.PI})){
+    $('#lab-local-photo-'+field).value=String(Math.round(value));
+   }
+   return;
+  }
   // drawLocalPhoto uses the image CENTRE. Fit the initial image rectangle
   // within a category band, instead of pushing a long trouser image below it.
   const band={bottoms:{y:.66,height:.60,width:.48},tops:{y:.30,height:.42,width:.70},outerwear:{y:.45,height:.70,width:.72},dresses:{y:.50,height:.82,width:.72}}[product.category];
@@ -711,22 +719,23 @@ function initializeProductLab(){
   try{ctx.drawImage(image,0,0,raster.width,raster.height);ctx.getImageData(0,0,1,1);return raster;}
   catch(error){raster.width=raster.height=1;throw error;}
  }
- function trimGarmentRaster(raster,requireCutout=false){
-  const {width,height}=raster,{data}=raster.getContext('2d').getImageData(0,0,width,height);
+ function trimGarmentRaster(raster,{requireCutout=false,category}={}){
+  const {width,height}=raster,pixels=raster.getContext('2d').getImageData(0,0,width,height),{data}=pixels;
   let minX=width,minY=height,maxX=-1,maxY=-1,transparent=0;
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
    if(data[(y*width+x)*4+3]===0){transparent++;continue;}
    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
   }
-  if(requireCutout){
-   const corners=[0,width-1,(height-1)*width,width*height-1];
-   if(maxX<0||transparent<width*height*.02||corners.filter(index=>data[index*4+3]===0).length<2)throw Error('outfit-cutout');
-  }
+  const corners=[0,width-1,(height-1)*width,width*height-1];
+  const hasCutout=maxX>=0&&transparent>=width*height*.02&&corners.filter(index=>data[index*4+3]===0).length>=2;
+  if(requireCutout&&!hasCutout)throw Error('outfit-cutout');
   if(maxX<0)throw Error('empty_garment');
-  if(!minX&&!minY&&maxX===width-1&&maxY===height-1)return {raster,left:0,top:0};
-  const clipped=document.createElement('canvas');clipped.width=maxX-minX+1;clipped.height=maxY-minY+1;
+  const crop={left:minX,top:minY,width:maxX-minX+1,height:maxY-minY+1};
+  const silhouette=category&&hasCutout?window.A1GarmentMesh?.outfitSilhouette?.(pixels,crop,category):null;
+  if(crop.width===width&&crop.height===height)return {raster,left:0,top:0,silhouette};
+  const clipped=document.createElement('canvas');clipped.width=crop.width;clipped.height=crop.height;
   clipped.getContext('2d').drawImage(raster,-minX,-minY);raster.width=raster.height=1;
-  return {raster:clipped,left:minX,top:minY};
+  return {raster:clipped,left:minX,top:minY,silhouette};
  }
  function catalogLink(product,allowed,label='판매처에서 이 상품 구매하기'){
   const link=node('a');I.setText(link,label);link.href=product.productUrl;
@@ -766,7 +775,7 @@ function initializeProductLab(){
     try{
      if(!current())return;
      raster=catalogRaster(image,1200,12000000);
-     outfit.layers.push({category:product.category,...trimGarmentRaster(raster,true)});
+     outfit.layers.push({category:product.category,fit:product.fit,...trimGarmentRaster(raster,{requireCutout:true,category:product.category})});
     }catch(error){if(raster)raster.width=raster.height=1;throw error;}
     finally{image.removeAttribute('src');}
    }
@@ -848,8 +857,10 @@ function initializeProductLab(){
    for(let x=0;x<w;x++){enqueue(x);enqueue((h-1)*w+x);}for(let y=0;y<h;y++){enqueue(y*w);enqueue(y*w+w-1);}
    while(start<end){const index=queue[start++],x=index%w,y=Math.floor(index/w);data[index*4+3]=0;if(x)enqueue(index-1);if(x+1<w)enqueue(index+1);if(y)enqueue(index-w);if(y+1<h)enqueue(index+w);}ctx.putImageData(image,0,0);
   }
-  const {raster:prepared,left,top}=localCatalogProduct?trimGarmentRaster(canvas):{raster:canvas,left:0,top:0};
+  const {raster:prepared,left,top,silhouette}=localCatalogProduct?
+   trimGarmentRaster(canvas,{category:localCatalogProduct.category}):{raster:canvas,left:0,top:0};
   transparentTrim=left||top?{left,top}:null;
+  garmentSilhouette=silhouette;
   if(preparedGarment)preparedGarment.width=preparedGarment.height=1;
   preparedGarment=prepared;paintGarmentPreview(prepared);
  }
@@ -862,12 +873,11 @@ function initializeProductLab(){
   const source=fittingSource(),renderer=window.A1GarmentMesh;
   const errorCopy='코디를 배치할 신체 기준점이 부족합니다. 정면 전신 사진을 다시 분석하거나 MODEL A/B 맞춤 인물을 선택하세요.';
   if(!source||!renderer?.outfitPlacement){eraseLocalResult();localMessage(errorCopy);return;}
-  const placements=outfit.layers.map(({raster,category})=>renderer.outfitPlacement(raster,source,category));
+  // Keep the safely cropped neckline visible in the face-free portrait.
+  const cropY=headless?Math.ceil(source.height*.19):0;
+  const placements=outfit.layers.map(({raster,category,silhouette,fit})=>renderer.outfitPlacement(raster,source,category,{silhouette,fit,cropTop:cropY}));
   if(placements.some(item=>!item)){eraseLocalResult();localMessage(errorCopy);return;}
   try{
-   // MODEL A/B share a fixed portrait tile. Its upper 19% contains the
-   // unchanged face region, while retaining the neckline for alignment.
-   const cropY=headless?Math.ceil(source.height*.19):0;
    const scale=Math.min(1,1200/Math.max(source.width,source.height)),width=Math.max(1,Math.round(source.width*scale)),height=Math.max(1,Math.round((source.height-cropY)*scale));
    if(localPhotoCanvas.width!==width)localPhotoCanvas.width=width;
    if(localPhotoCanvas.height!==height)localPhotoCanvas.height=height;

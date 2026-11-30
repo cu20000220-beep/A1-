@@ -8,6 +8,7 @@ const root=path.resolve(__dirname,'..'),origin='https://catalog-fitting.a1fashio
 fs.mkdirSync(out,{recursive:true});
 const itemId='SYNTHETIC-ONLY',purchase='https://www.musinsa.com/products/SYNTHETIC-ONLY';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.bin':'application/octet-stream'};
+const neckRgb=[17,233,81];
 const layerTest=[
  {id:'PRIVATE-OUTFIT-BOTTOM',category:'bottoms',type:'slacks',color:'black',rgb:[23,52,151]},
  {id:'PRIVATE-OUTFIT-TOP',category:'tops',type:'tshirt',color:'white',rgb:[25,191,153]},
@@ -22,7 +23,12 @@ function layerRaster(item){
   const inset=x>=8&&x<76&&y>=8&&y<96;
   const opening=item.category==='outerwear'&&x>=25&&x<59;
   const legs=item.category==='bottoms'&&x>=37&&x<47&&y>=38;
-  if(item.id.endsWith('OPAQUE')||inset&&!opening&&!legs)png.data.set([...item.rgb,255],(y*png.width+x)*4);
+  const hasCollar=item.id.endsWith('-TOP');
+  const collar=hasCollar&&x>=34&&x<50&&y<25;
+  const bodice=y>=25&&(x>=24&&x<60||y<33||y<75&&(x<22||x>=62));
+  if(item.id.endsWith('OPAQUE')||inset&&!opening&&!legs&&(!hasCollar||collar||bodice)){
+   png.data.set([...(collar?neckRgb:item.rgb),255],(y*png.width+x)*4);
+  }
  }
  return PNG.sync.write(png);
 }
@@ -90,6 +96,17 @@ async function verifyLayeredOutfit(browser){
   assert.equal(await consent.isChecked(),false);await page.locator('#lab-local-photo-fit').click();assert.equal(await result.isVisible(),false);
   await draw();assert.equal(await result.getAttribute('data-fit-target'),'photo');
   const photoPixels=await colorCounts();assert.ok(photoPixels.slice(0,3).every(n=>n>70),JSON.stringify(photoPixels));
+  await result.screenshot({path:path.join(out,'PRIVATE-layered-photo-744.png')});
+  const firstCollarPixel=()=>page.locator('#lab-local-photo-canvas').evaluate((canvas,[r,g,b])=>{
+   const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+   for(let i=0;i<data.length;i+=4){
+    const delta=Math.abs(data[i]-r)+Math.abs(data[i+1]-g)+Math.abs(data[i+2]-b);
+    if(delta<6)return Math.floor(i/4/canvas.width);
+   }
+   return null;
+  },neckRgb);
+  const photoCollar=await firstCollarPixel();
+  assert.ok(photoCollar!==null&&photoCollar<5,'face-cropped photos keep the original collar inside the visible frame');
 
   await target.selectOption('portrait-headless');
   assert.equal(await consent.isChecked(),false,'switching from photo requires fresh consent');
@@ -98,6 +115,12 @@ async function verifyLayeredOutfit(browser){
   assert.equal(await result.getAttribute('data-outfit-ids'),[bottom.id,top.id,jacket.id].join(','));
   assert.ok(await page.locator('#lab-local-photo-canvas').evaluate(canvas=>canvas.height<document.querySelector('#studio-personal-model-output canvas').height));
   const firstPortrait=await colorCounts();assert.ok(firstPortrait.slice(0,3).every(n=>n>55),JSON.stringify(firstPortrait));
+  const portraitCollar=await firstCollarPixel();
+  const portraitShoulders=await page.evaluate(()=>{
+   const source=A1StudioPortrait.fittingTarget();
+   return source.fittingLandmarks[0].y-Math.ceil(source.height*.19);
+  });
+  assert.ok(portraitCollar!==null&&portraitCollar<portraitShoulders-5,'the original raised collar sits above the portrait shoulder line');
   await result.screenshot({path:path.join(out,'PRIVATE-layered-headless-744.png')});
 
   await open(second);await page.locator('#lab-selected-catalog[data-image-state=ready]').waitFor();

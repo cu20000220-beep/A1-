@@ -106,9 +106,12 @@ sources[]:
 ```sh
 node scripts/import-product-catalog.cjs --input /승인자료/판매자파일.csv --approvals catalog/source-approvals.json --inspect
 node scripts/import-product-catalog.cjs --input /승인자료/판매자파일.csv --approvals catalog/source-approvals.json --output assets/approved-products.json
+node scripts/import-product-catalog.cjs --input /승인자료/국내판매자.csv --input /승인자료/해외판매자.json --approvals catalog/source-approvals.json --output assets/approved-products.json
 ```
 
 파일 경로는 사용자가 가진 로컬 경로로 바꿉니다. JSON도 같은 명령으로 지원하며 확장자를 `.json`으로 사용합니다. `--now UTC-ISO`는 격리 재현 검사에만 사용하고 운영 검토 시 현재 시각을 임의로 바꾸지 않습니다.
+
+여러 판매처를 함께 등록할 때는 각 파일을 `--inspect`로 개별 확인한 뒤 `--input`을 반복합니다. 같은 승인 목록에 각 파일의 독립적인 원본 및 상품 해시를 기록합니다. 파일 하나라도 검증에 실패하거나 파일들 사이에 상품 ID가 중복되면 기존 공개 목록을 유지합니다. 교체할 공개 목록에 들어갈 모든 입력을 이 명령에 포함합니다. 결과는 최대 100개 상품입니다.
 
 ## 검증의 한계와 현재 상태
 

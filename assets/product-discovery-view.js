@@ -33,6 +33,7 @@
   '현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.':'No products match these conditions. Adjust your filters or use the retailer searches.',
   '추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.':'Recommendation data is unavailable. Try the retailer searches.',
   '공식 쇼핑몰 검색 보기':'Browse official retailer searches',
+  '검색과 구매는 판매처에서 진행됩니다. 상품 가격, 재고, 배송은 판매처에서 확인하세요.':'Search and shop on the retailer’s site. Confirm price, stock and delivery there.',
   '가슴':'Chest','허리':'Waist','엉덩이':'Hips','안쪽 다리':'Inseam','어깨':'Shoulders','총장':'Length',
   '가격 미확인 · 예산 충족 여부 미확정':'Price unknown · budget match unconfirmed',
   '상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.':'Product information could not load. Try again or use the retailer searches.',
@@ -267,11 +268,17 @@
   const guide=node('section'),outfitGroup=node('section'),excludedStatus=node('p');
   guide.hidden=outfitGroup.hidden=excludedStatus.hidden=true;
   guide.className='product-discovery-guide';outfitGroup.className='product-discovery-outfit';excludedStatus.dataset.suitabilityExclusions='';
-  const fallback=node('a');fallback.hidden=true;fallback.dataset.discoverySearchFallback='';
-  const retailerSearch=document.querySelector('#shopping-search-results');
-  fallback.href=retailerSearch?'#shopping-search-results':'index.html#shopping-search';
-  fallback.addEventListener('click',()=>{const details=retailerSearch?.closest('details');if(details)details.open=true;});
-  I.setText(fallback,'공식 쇼핑몰 검색 보기');
+  const fallback=node('details'),fallbackLabel=node('summary'),fallbackNotice=node('p'),fallbackRetailers=node('div');
+  fallback.hidden=true;fallback.dataset.discoverySearchFallback='';fallback.className='product-discovery-retailers';
+  I.setText(fallbackLabel,'공식 쇼핑몰 검색 보기');
+  I.setText(fallbackNotice,'검색과 구매는 판매처에서 진행됩니다. 상품 가격, 재고, 배송은 판매처에서 확인하세요.');
+  fallback.append(fallbackLabel,fallbackNotice,fallbackRetailers);
+  fallback.addEventListener('toggle',()=>{
+   const query=window.A1ShoppingQuery;
+   if(!fallback.open||fallback.hidden||!last||!query?.retailerDestinations||fallbackRetailers.childElementCount)return;
+   for(const row of query.retailerDestinations(last))fallbackRetailers.append(experience.retailerActions(row,{showSafariHelp:false}));
+  });
+  function resetFallback(){fallback.hidden=true;fallback.open=false;fallbackRetailers.replaceChildren();}
   I.setText(heading,'의류 추천 후보');
   I.setText(notice,'공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 재고는 판매처에서 확인하세요.');
   notice.className='product-discovery-intro';
@@ -550,7 +557,7 @@
    reported=null;
    target.hidden=false;target.dataset.state='loading';target.dataset.imageState='idle';
    delete target.dataset.count;delete target.dataset.snapshotCount;delete target.dataset.imageCount;
-   imageStatus.textContent='';sourceStatus.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;grid.replaceChildren();unknown.replaceChildren();unknown.hidden=true;references.replaceChildren();references.hidden=true;retry.hidden=true;fallback.hidden=true;I.setText(status,'상품 정보를 불러오는 중입니다.');
+   imageStatus.textContent='';sourceStatus.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;grid.replaceChildren();unknown.replaceChildren();unknown.hidden=true;references.replaceChildren();references.hidden=true;retry.hidden=true;resetFallback();I.setText(status,'상품 정보를 불러오는 중입니다.');
    showGuide();
    const usesObservations=!last.currency||last.currency==='KRW';
    if(!usesObservations&&!includeApproved){target.dataset.state='unsupported';fallback.hidden=false;I.setText(status,'추천 상품의 가격은 원화로 확인했습니다. KRW를 선택하거나 판매처 검색을 이용하세요.');return false;}
@@ -603,7 +610,7 @@
     return true;
    }catch{if(disposed||token!==revision)return false;target.dataset.state='error';grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();I.setText(status,'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=false;return false;}
   }
-  function clear(){revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();outfitGroup.replaceChildren();excludedStatus.textContent='';approvedGroup.replaceChildren();grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();status.textContent='';imageStatus.textContent='';delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;}
+  function clear(){revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();outfitGroup.replaceChildren();excludedStatus.textContent='';approvedGroup.replaceChildren();grid.replaceChildren();unknown.replaceChildren();references.replaceChildren();status.textContent='';imageStatus.textContent='';delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}
   function language(){if(last&&!disposed)search(last,{profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded});}
   retry.addEventListener('click',()=>{if(last)search(last,{refresh:true,profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded});});document.addEventListener('a1:language-changed',language);

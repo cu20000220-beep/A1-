@@ -37,6 +37,43 @@
   color: #8c3d2b;
 }
 
+.product-discovery-retailers {
+  color: #294f3a;
+}
+
+.product-discovery-retailers > summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.product-discovery-retailers > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 10px;
+}
+
+.product-discovery-retailers .preview-retailer-actions {
+  margin: 0;
+  background: #fff;
+}
+
+.product-discovery-retailers .preview-retailer-actions p {
+  margin: 0;
+}
+
+.product-discovery-retailers .preview-copy-status:empty {
+  display: none;
+}
+
+.product-discovery-retailers .preview-retailer-actions :is(a, button) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .product-discovery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));

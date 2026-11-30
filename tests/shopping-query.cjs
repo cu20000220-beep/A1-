@@ -10,6 +10,21 @@ test('raw private/free text and body ratios never become merchant search strings
  for(const q of ['a@example.com 셔츠','https://evil.test 셔츠','010-1234-5678 슬랙스','<script>셔츠',''])assert.throws(()=>Q.parse(q));
  assert.throws(()=>Q.term({type:'https://evil.test',gender:'men',color:'black'}));assert.throws(()=>Q.parse('셔츠 999999만원 이하'));
 });
+test('retailer alternatives use exact official homes and copy only language-appropriate clothing terms',()=>{
+ const conditions={...Q.parse('남성 검정 슬랙스 5만원 이하'),size:'PRIVATE-SIZE',profile:{legTorsoRatio:1.43}};
+ const rows=Q.retailerDestinations(conditions);
+ assert.equal(rows.length,12);
+ assert.deepEqual(rows.slice(0,5),Q.links(conditions));
+ assert.equal(rows.find(row=>row.name==='GROOVEND').searchTerm,'남성 검정 슬랙스');
+ assert.equal(rows.find(row=>row.name==='ASOS').searchTerm,'men black slacks');
+ for(const row of rows.slice(5)){
+  assert.equal(row.searchUrl,row.homeUrl);
+  assert.equal(row.manualSearch,true);
+  assert.equal(Q.isManualRetailerHome(row.homeUrl),true);
+  assert.equal(Q.isManualRetailerHome(row.homeUrl+'?q=slacks'),false);
+ }
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE|50000|1\.43/);
+});
 
 test('fit intent adds bounded fit words to Korean retailer searches without leaking free text',()=>{
  const p=Q.parse('남성 검정 세미와이드 슬랙스 5만원 이하 출근용');

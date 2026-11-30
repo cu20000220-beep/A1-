@@ -5,7 +5,7 @@ const C=require('../scripts/lib/product-catalog.cjs'),BrowserCatalog=require('..
 const product={id:'offline-fixture-1',approvalId:'fixture-source',name:'Synthetic validation fixture (not a real listing)',brand:'LOCAL TEST',category:'bottoms',type:'slacks',color:'black',styles:['classic'],occasions:['work'],gender:'men',price:45000,currency:'KRW',sizes:['M'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'M',waist:80,hips:102,inseam:76}]},imageUrl:'https://images.example.test/item.jpg',retailer:'Fixture seller',purchaseUrl:'https://seller.example.test/items/fixture',sourceUrl:'https://seller.example.test/authorized-feed',permissionChecked:true,lastChecked:'2026-11-09T11:00:00Z',stock:'in_stock',tags:['straight'],designTagsComplete:true};
 const approval={id:'fixture-source',seller:'Fixture seller',domains:['seller.example.test'],imageDomains:['images.example.test'],rightsConfirmed:true,displayApproved:true,validUntil:'2026-11-10T12:00:00Z',evidenceRef:'PRIVATE local test permission evidence (not public)',sourceUrl:'https://seller.example.test/authorized-feed',retentionHours:24};
 const storage={storageApproved:true,storageEvidenceRef:'PRIVATE local test storage permission (not public)'};
-function approved(rows=[product],sourcePatch={}){const input={version:1,products:rows},bytes=JSON.stringify(input),manifest={version:1,sources:[{...approval,...sourcePatch}]};const preview=C.compileCatalog(input,manifest,{now,inputSha256:C.sha(bytes),inspect:true});manifest.sources[0].inputSha256=preview.inputSha256;manifest.sources[0].productsSha256=preview.digests[approval.id];return {input,manifest,bytes,inputSha256:preview.inputSha256};}
+function approved(rows=[product],sourcePatch={}){const input={version:1,products:rows},bytes=JSON.stringify(input),manifest={version:1,sources:[{...approval,...sourcePatch}]};const preview=C.compileCatalog(input,manifest,{now,inputSha256:C.sha(bytes),inspect:true});manifest.sources[0].inputSha256=preview.inputSha256;manifest.sources[0].productsSha256=preview.digests[manifest.sources[0].id];return {input,manifest,bytes,inputSha256:preview.inputSha256};}
 function compile(x){return C.compileCatalog(x.input,x.manifest,{now,inputSha256:x.inputSha256}).snapshot;}
 test('reviewed exact seller file yields public real-data structure without private approval evidence',()=>{
  const x=approved(),snapshot=compile(x);assert.equal(snapshot.products.length,1);const p=snapshot.products[0];assert.equal(p.sourceVerified,true);assert.equal(p.productUrl,product.purchaseUrl);assert.equal(p.sizeChart.kind,'garment');assert.equal(p.checkedAt,now-3600000);assert.equal(p.expiresAt,Date.parse(approval.validUntil)-3600000);assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE|evidenceRef|inputSha256|productsSha256/);assert.equal(C.validateSnapshot(snapshot,x.manifest,now),snapshot);assert.throws(()=>C.validateSnapshot(snapshot,x.manifest,NaN));
@@ -34,6 +34,57 @@ test('CLI performs no network/DB operation and rejected imports preserve prior o
   fs.writeFileSync(input,JSON.stringify({...x.input,products:[{...product,price:1}]}));const bad=spawnSync(process.execPath,[script,...args],{encoding:'utf8'});assert.equal(bad.status,1);assert.equal(fs.readFileSync(output,'utf8'),previous);
   const inspect=spawnSync(process.execPath,[script,'--input',input,'--approvals',manifest,'--inspect','--now',new Date(now).toISOString()],{encoding:'utf8'});assert.equal(inspect.status,0);assert.equal(JSON.parse(inspect.stdout).registeredProducts,0);assert.equal(fs.readFileSync(output,'utf8'),previous);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('CLI combines separately approved sellers and preserves the prior snapshot on any conflict', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a1-catalog-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const firstPath = path.join(dir, 'first.json');
+  const secondPath = path.join(dir, 'second.json');
+  const approvalsPath = path.join(dir, 'approvals.json');
+  const outputPath = path.join(dir, 'public.json');
+  const first = approved();
+  const secondApproval = {
+    id: 'fixture-source-two', seller: 'Second fixture seller', domains: ['shop.example.test'],
+    sourceUrl: 'https://shop.example.test/authorized-feed'
+  };
+  const secondProduct = {
+    ...product, id: 'offline-fixture-2', approvalId: secondApproval.id, retailer: secondApproval.seller,
+    purchaseUrl: 'https://shop.example.test/items/fixture-two', sourceUrl: secondApproval.sourceUrl,
+    price: 42.99, currency: 'USD'
+  };
+  const second = approved([secondProduct], secondApproval);
+  const manifest = { version: 1, sources: [...first.manifest.sources, ...second.manifest.sources] };
+  fs.writeFileSync(firstPath, first.bytes);
+  fs.writeFileSync(secondPath, second.bytes);
+  fs.writeFileSync(approvalsPath, JSON.stringify(manifest));
+  const script = path.resolve(__dirname, '../scripts/import-product-catalog.cjs');
+  const args = ['--input', firstPath, '--input', secondPath, '--approvals', approvalsPath, '--output', outputPath, '--now', new Date(now).toISOString()];
+  const run = () => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).registeredProducts, 2);
+  const previous = fs.readFileSync(outputPath, 'utf8');
+  const snapshot = C.validateSnapshot(JSON.parse(previous), manifest, now);
+  assert.deepEqual(snapshot.products.map(row => [row.id, row.retailerName, row.currency]), [
+    [product.id, approval.seller, 'KRW'], [secondProduct.id, secondApproval.seller, 'USD']
+  ]);
+  assert.doesNotMatch(previous, /PRIVATE|evidenceRef|inputSha256|productsSha256/);
+
+  fs.writeFileSync(secondPath, second.bytes + '\n');
+  const byteMismatch = run();
+  assert.equal(byteMismatch.status, 1);
+  assert.match(byteMismatch.stderr, /reviewed_file_hash_mismatch/);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), previous);
+
+  const duplicate = approved([{ ...secondProduct, id: product.id }], secondApproval);
+  fs.writeFileSync(secondPath, duplicate.bytes);
+  fs.writeFileSync(approvalsPath, JSON.stringify({ version: 1, sources: [...first.manifest.sources, ...duplicate.manifest.sources] }));
+  const idConflict = run();
+  assert.equal(idConflict.status, 1);
+  assert.match(idConflict.stderr, /snapshot_record_mismatch/);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), previous);
 });
 
 test('optional offer identity, scoped nullable costs and commercial disclosure are reviewed and hash-bound',()=>{

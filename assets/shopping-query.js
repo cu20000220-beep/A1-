@@ -85,5 +85,16 @@
   {name:'쿠팡',searchTerm:query,searchUrl:'https://www.coupang.com/np/search?'+new URLSearchParams({q:query}),homeUrl:'https://www.coupang.com/'},
   {name:'유니클로',searchTerm:query,searchUrl:'https://www.uniqlo.com/kr/ko/search',homeUrl:'https://www.uniqlo.com/kr/ko/',manualSearch:true}
  ];}
- return Object.freeze({parse,term,links,describe,bodySuggestions,SEASONS});
+ const manualRetailers=[
+  ['GROOVEND','https://www.groovend.com/','ko'],['W Concept','https://www.wconcept.co.kr/','ko'],
+  ['Zigzag','https://zigzag.kr/','ko'],['ABLY','https://a-bly.com/','ko'],
+  ['ZARA','https://www.zara.com/','en'],['H&M','https://www.hm.com/','en'],['ASOS','https://www.asos.com/','en']
+ ];
+ function retailerDestinations(conditions){
+  return [...links(conditions),...manualRetailers.map(([name,homeUrl,language])=>({
+   name,homeUrl,searchUrl:homeUrl,searchTerm:term(conditions,language),manualSearch:true
+  }))];
+ }
+ function isManualRetailerHome(url){return manualRetailers.some(([,homeUrl])=>url===homeUrl);}
+ return Object.freeze({parse,term,links,retailerDestinations,isManualRetailerHome,describe,bodySuggestions,SEASONS});
 });

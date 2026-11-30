@@ -156,7 +156,41 @@
     return patches;
   }
 
-  function outfitPlacement(garment, source, category) {
+  function outfitSilhouette(pixels, crop, category) {
+    const {left, top, width, height} = crop;
+    const lower = category === 'bottoms';
+    if (width < 24 || height < 24 || !['tops', 'bottoms', 'outerwear'].includes(category)) return null;
+    const solid = (x, y) => pixels.data[((y + top) * pixels.width + x + left) * 4 + 3] >= 160;
+    const middle = Math.floor(width / 2), rows = [];
+    // A center-connected span omits sleeves with a gap between them and the
+    // body, and keeps a wide trouser leg from being mistaken for the waistband.
+    for (let sample = 0; sample < 7; sample++) {
+      const y = Math.round(height * (lower ? .08 + sample * .02 : .50 + sample * .03));
+      if (!solid(middle, y)) continue;
+      let start = middle, end = middle;
+      while (start > 0 && solid(start - 1, y)) start--;
+      while (end + 1 < width && solid(end + 1, y)) end++;
+      rows.push({x: (start + end + 1) / 2, span: end - start + 1});
+    }
+    if (rows.length < 5) return null;
+    const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+    const x = median(rows.map(row => row.x)), span = median(rows.map(row => row.span));
+    if (span < width * .34 || rows.filter(row => Math.abs(row.x - x) < width * .06 &&
+      Math.abs(row.span - span) < span * .19).length < 5) return null;
+
+    // Find the first stable pair of shoulders or waistband edges. The center
+    // of the row may be transparent at a neckline, even with intact shoulders.
+    const bands = [-1, 1].map(side => [.30, .38, .46].map(fraction => Math.floor(x + side * span * fraction)));
+    const stabilizer = Math.max(2, Math.round(height * .035));
+    let consecutive = 0;
+    for (let y = 0; y <= Math.round(height * (lower ? .13 : .25)); y++) {
+      consecutive = bands.every(band => band.filter(column => solid(column, y)).length >= 2) ? consecutive + 1 : 0;
+      if (consecutive === stabilizer) return {x, y: y - stabilizer + 1, span};
+    }
+    return null;
+  }
+
+  function outfitPlacement(garment, source, category, {silhouette, fit, cropTop = 0} = {}) {
     const aspect = garment.width / garment.height;
     if (!['tops', 'bottoms', 'outerwear'].includes(category) || !Number.isFinite(aspect) || aspect <= 0) return null;
     const [leftShoulder, rightShoulder, leftHip, rightHip, , , leftAnkle, rightAnkle] = source.fittingLandmarks || [];
@@ -170,8 +204,26 @@
     const span = lower ? length(difference(leftHip, rightHip)) : length(difference(leftShoulder, rightShoulder));
     if (axis.y < 8 || span < 8) return null;
     const width = Math.min(span * (lower ? 1.28 : outer ? 1.55 : 1.36), maxHeight * aspect);
-    const height = width / aspect, center = mix(start, end, height / maxHeight / 2);
-    return {x: center.x, y: center.y, angle: Math.atan2(-axis.x, axis.y), width, height};
+    const angle = Math.atan2(-axis.x, axis.y);
+    if (!silhouette) {
+      const height = width / aspect, center = mix(start, end, height / maxHeight / 2);
+      return {x: center.x, y: center.y, angle, width, height};
+    }
+
+    const ease = ['wide', 'oversized', 'relaxed'].includes(fit) ? 1.10 : fit === 'slim' ? .95 : 1;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const scale = Math.min(span * (lower ? 1.10 : outer ? 1.15 : 1.05) * ease / silhouette.span,
+      maxHeight / (garment.height - silhouette.y), (end.y - cropTop) / (garment.height * cos),
+      width * 1.4 / garment.width);
+    if (scale <= 0) return null;
+    const across = (garment.width / 2 - silhouette.x) * scale;
+    const down = (garment.height / 2 - silhouette.y) * scale;
+    // Face-cropped photos start at the shoulder line. Keep the collar in the
+    // visible frame using only space below the crop, without restoring any face pixels.
+    const adjustment = Math.max(0, cropTop - (start.y - silhouette.y * scale * cos));
+    return {x: start.x + cos * across - sin * down,
+      y: start.y + sin * across + cos * down + adjustment,
+      angle, width: garment.width * scale, height: garment.height * scale};
   }
 
   function maskHand(pixels, left, top, shape) {
@@ -210,7 +262,7 @@
     return canvas;
   }
 
-  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitPlacement};
+  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitSilhouette, outfitPlacement};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A1GarmentMesh = Object.freeze(api);
 })(globalThis);

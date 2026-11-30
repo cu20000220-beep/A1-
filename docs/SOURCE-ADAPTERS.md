@@ -82,6 +82,7 @@ node scripts/prepare-source-products.cjs \
 - `server/adapters/ebay-browse.mjs`의 실제 전송은 기존 승인·약관·토큰 조건 뒤에 있습니다. 검색 요약은 discovery 후보이며 상품 가격·이미지·사이즈·동일 variant가 완성된 레코드가 아닙니다. 이 모듈을 추가했다고 활성화되지 않습니다. [eBay Browse 공식 안내](https://developer.ebay.com/api-docs/buy/api-browse.html), [운영 접근 조건](https://edp.ebay.com/api-docs/buy/buy-requirements.html)을 검토해야 합니다.
 - `server/adapters/awin-feed.mjs`는 계속 disabled 계약입니다. Publisher/광고주별 피드 접근·현재 계정 조건·이미지 표시/보관·제휴 고지가 필요합니다. [Awin 공식 피드 안내](https://help.awin.com/developers/docs/product-feed-publisher-guide-intro).
 - [네이버 공식 종료 공지](https://developers.naver.com/notice/article/32564)에 따라 기존 쇼핑 검색 API는 2026-07-31 종료됐습니다. API HUB 대체가 있다고 가정하거나 무단 수집으로 전환하지 않습니다.
+- [`catalog/source-review.json`](../catalog/source-review.json)에 국내외 판매처 검토 상태를 남깁니다. 상품의 표시·저장·피팅 권한은 실제 등록 전에 공급원별 승인 목록에 기록합니다.
 - 브랜드/판매자 파일도 다운로드 가능하다는 사실만으로 표시·변형·AI 피팅 사용권이 있다고 판단하지 않습니다. 이미지 표시권과 AI/3D 변형권은 별도입니다.
 
 공급원 4종의 이름을 지원하는 것은 4개 공급원과 계약/실시간 연결을 완료했다는 뜻이 아닙니다. 실제 자료·허가가 없으면 등록 수는 계속 0개이며 공식 검색 대안을 유지합니다.
