@@ -170,3 +170,30 @@ test('writes fresh private snapshots without removed listings; the importer stil
   assert.equal(approved.products[0].imageUrl, snapshot.products[0].imageUrl);
   assert.throws(() => compileCatalog(snapshot, manifest, { now, inputSha256: sha('different file') }), /reviewed_file_hash_mismatch/);
 });
+
+test('checks the seller-declared total across all pages without accepting repeated or missing listings', async () => {
+  const opts = { ...config, pagination: { countHeader: 'x-wp-totalpages', totalHeader: 'x-wp-total', maxPages: 3 } };
+  const collect = async (pages) => {
+    let calls = 0;
+    return collectSellerFeed(opts, operator, { now, fetchImpl(url) {
+      const { rows, count = pages.length, total } = pages[calls++];
+      return response(url, { items: rows }, { count, headers: total === undefined ? {} : { 'x-wp-total': String(total) } });
+    } });
+  };
+  const result = await collect([{ rows: [offer('A')], total: 2 }, { rows: [offer('B')], total: 2 }]);
+  assert.equal(result.candidateCount, 2);
+  assert.equal(result.reportedTotal, 2);
+  assert.equal(result.listingCountMatched, true);
+  const empty = await collect([{ rows: [], count: 0, total: 0 }]);
+  assert.equal(empty.candidateCount, 0);
+  assert.equal(empty.listingCountMatched, true);
+  await assert.rejects(collect([{ rows: [offer('A')], total: 3 }, { rows: [offer('B')], total: 3 }]), /feed_listing_count_mismatch/);
+  await assert.rejects(collect([{ rows: [offer('A')], total: 1 }, { rows: [offer('B')], total: 1 }]), /feed_listing_count_mismatch/);
+  await assert.rejects(collect([{ rows: [offer('A')], total: 2 }, { rows: [offer('B')], total: 3 }]), /feed_listing_count_changed/);
+  await assert.rejects(collect([{ rows: [offer('A')], total: 2 }, { rows: [offer('A')], total: 2 }]), /duplicate_counted_feed_product/);
+  await assert.rejects(collect([{ rows: [offer('A')] }]), /feed_listing_count_missing/);
+  await assert.rejects(collect([{ rows: [offer('A')], total: 0 }]), /invalid_feed_listing_count/);
+  const unchecked = await collectSellerFeed(config, operator, { now, fetchImpl: url => response(url, [offer('A')]) });
+  assert.equal(unchecked.reportedTotal, null);
+  assert.equal(unchecked.listingCountMatched, false);
+});
