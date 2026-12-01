@@ -39,9 +39,11 @@ function validateConnection(config, now) {
 
   const pagination = config.pagination;
   if (pagination !== undefined) {
-    checkFields(pagination, ['countHeader', 'maxPages'], 'invalid_feed_pagination');
+    checkFields(pagination, ['countHeader', 'maxPages', 'totalHeader'], 'invalid_feed_pagination');
     if (!['x-wp-totalpages', 'x-total-pages'].includes(pagination.countHeader) || !Number.isInteger(pagination.maxPages) ||
-      pagination.maxPages < 1 || pagination.maxPages > 25 || endpoint.searchParams.has('page') || config.format === 'canonical-csv') fail('invalid_feed_pagination');
+      pagination.maxPages < 1 || pagination.maxPages > 25 ||
+      (pagination.totalHeader !== undefined && !['x-wp-total', 'x-total-count'].includes(pagination.totalHeader)) ||
+      endpoint.searchParams.has('page') || config.format === 'canonical-csv') fail('invalid_feed_pagination');
   }
   checkFields(config.adapter, ['kind', 'approvalId', 'sourceUrl', 'mapping', 'defaults'], 'invalid_feed_adapter');
   if (config.format === 'woo-store-api' && (!/\/wp-json\/wc\/store\/v1\/products\/?$/.test(endpoint.pathname) ||
@@ -117,7 +119,7 @@ async function collectSellerFeed(config, operatorPolicy, { now = Date.now(), fet
   const products = new Map();
   const pageDigests = [];
   const deadline = Date.now() + Math.min(60000, timeAuthorized);
-  let expectedPages = null, totalBytes = 0, omittedCount = 0;
+  let expectedPages = null, expectedTotal = null, totalBytes = 0, omittedCount = 0;
   for (let page = 1; page <= (expectedPages ?? 1); page++) {
     const url = new URL(endpoint);
     if (pagination) url.searchParams.set('page', String(page));
@@ -142,18 +144,30 @@ async function collectSellerFeed(config, operatorPolicy, { now = Date.now(), fet
       if (Boolean(pages) !== Boolean(result.candidateCount + omitted) || pages > pagination.maxPages) fail('invalid_feed_page_count');
       if (expectedPages !== null && pages !== expectedPages) fail('feed_page_count_changed');
       expectedPages = pages;
+      if (pagination.totalHeader) {
+        const rawTotal = headers.get(pagination.totalHeader);
+        if (!/^(?:0|[1-9]\d{0,6})$/.test(rawTotal || '')) fail('feed_listing_count_missing');
+        const total = Number(rawTotal);
+        if (Boolean(total) !== Boolean(pages)) fail('invalid_feed_listing_count');
+        if (expectedTotal !== null && total !== expectedTotal) fail('feed_listing_count_changed');
+        expectedTotal = total;
+      }
     }
     for (const product of result.candidates.products) {
       const previous = products.get(product.id);
       if (previous && !isDeepStrictEqual(previous, product)) fail('conflicting_feed_product');
+      if (previous && pagination?.totalHeader) fail('duplicate_counted_feed_product');
       products.set(product.id, product);
       if (products.size > MAX_PRODUCTS) fail('too_many_feed_products');
     }
+    if (expectedTotal !== null && products.size + omittedCount > expectedTotal) fail('feed_listing_count_mismatch');
   }
+  if (expectedTotal !== null && products.size + omittedCount !== expectedTotal) fail('feed_listing_count_mismatch');
   if (Date.now() >= deadline) fail('feed_collection_timeout');
   return {
     mode: 'https-candidate-only', sourceKind: adapter.kind, collectionStartedAt: new Date(now).toISOString(),
     pagesRead: pageDigests.length, pageDigests, omittedCount,
+    reportedTotal: expectedTotal, listingCountMatched: expectedTotal !== null,
     candidates: { version: 1, products: [...products.values()] }, candidateCount: products.size, registeredProducts: 0
   };
 }
