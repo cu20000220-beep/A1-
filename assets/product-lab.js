@@ -799,7 +799,7 @@ function initializeProductLab(){
  }
  function appendCatalogOption(target,product){
   if(!product.offerSize)return;
-  const label=node('p'),size=[product.offerSize,product.sizeSystem].filter(Boolean).join(' · ');
+  const label=node('p'),size=[product.color,product.offerSize,product.sizeSystem].filter(Boolean).join(' · ');
   I.setText(label,'판매처 표기 옵션 {size}',{size});target.append(label);
  }
  async function importCatalogOutfit(items){

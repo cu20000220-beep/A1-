@@ -1,0 +1,75 @@
+{
+  "checkedAt": "2026-12-01T11:52:38.051Z",
+  "seller": "GROOVEND",
+  "sellerProductId": "456",
+  "productGroupId": "cafe24_veenoo7_1_456",
+  "name": "쉐르파 하이넥 집업 자켓",
+  "sourceUrl": "https://groovend.com/product/detail.html?product_no=456",
+  "http": 200,
+  "connect": 200,
+  "options": [
+    {
+      "sku": "cafe24_veenoo7_1_456_P00000RO000B",
+      "color": "연베이지",
+      "size": "Free(95~105)",
+      "sourceUrl": "https://groovend.com/product/쉐르파-하이넥-집업-자켓/456/?item_code=P00000RO000B"
+    },
+    {
+      "sku": "cafe24_veenoo7_1_456_P00000RO000C",
+      "color": "브라운",
+      "size": "Free(95~105)",
+      "sourceUrl": "https://groovend.com/product/쉐르파-하이넥-집업-자켓/456/?item_code=P00000RO000C"
+    },
+    {
+      "sku": "cafe24_veenoo7_1_456_P00000RO000D",
+      "color": "네이비",
+      "size": "Free(95~105)",
+      "sourceUrl": "https://groovend.com/product/쉐르파-하이넥-집업-자켓/456/?item_code=P00000RO000D"
+    },
+    {
+      "sku": "cafe24_veenoo7_1_456_P00000RO000E",
+      "color": "차콜",
+      "size": "Free(95~105)",
+      "sourceUrl": "https://groovend.com/product/쉐르파-하이넥-집업-자켓/456/?item_code=P00000RO000E"
+    },
+    {
+      "sku": "cafe24_veenoo7_1_456_P00000RO000F",
+      "color": "블랙",
+      "size": "Free(95~105)",
+      "sourceUrl": "https://groovend.com/product/쉐르파-하이넥-집업-자켓/456/?item_code=P00000RO000F"
+    }
+  ],
+  "image": {
+    "sourceUrl": "https://groovend.com/web/product/big/202611/f1df68c162337fc03136b764bef51cbc.jpg",
+    "http": 200,
+    "connect": 200,
+    "contentType": "image/jpeg",
+    "method": "HEAD",
+    "sameRepresentativeImageAcrossOptions": true,
+    "display": "unverified",
+    "storage": "unverified",
+    "local2DFitting": "unverified"
+  },
+  "evidence": "Official ProductGroup and option metadata. The seller page warns against unauthorized reuse. The shared representative image does not establish variant image identity.",
+  "otherSources": [
+    {
+      "sourceUrl": "https://www.29cm.co.kr/products/4145774",
+      "http": 403,
+      "connect": 200,
+      "note": "Existing image approval expired."
+    },
+    {
+      "sourceUrl": "https://img.29cm.co.kr/item/202610/11f1cc2aa14eba3e99aee1d8dc6ece0a.jpg?format=webp&width=700",
+      "http": 200,
+      "connect": 200,
+      "contentType": "image/webp",
+      "note": "700 × 700 WebP, no Access-Control-Allow-Origin response header."
+    },
+    {
+      "sourceUrl": "https://developer.woocommerce.com/docs/apis/store-api/resources-endpoints/products/",
+      "http": 200,
+      "connect": 200,
+      "note": "Catalog endpoint documentation. No store or image rights supplied."
+    }
+  ]
+}

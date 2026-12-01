@@ -21,7 +21,7 @@ test('only separately reviewed fitting images extend the fitting image policy; A
  assert.throws(()=>catalogPublicHeaders(template,[{...p,fittingRightsVerified:false}]));assert.throws(()=>catalogPublicHeaders(template,[{...p,fittingImageUrl:'http://fitting.example.test/item.png'}]));
 });
 test('operator-authorized product photos extend only img-src to exact reviewed CDN origins',()=>{
- const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../assets/product-images.json'),'utf8')),observations=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../assets/observed-products.json'),'utf8'));
+ const manifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../assets/product-images.json'),'utf8')),observations=require('./helpers/observations-at.cjs')(require('../assets/observed-products.json'),manifest.authorization.validUntil-1);
  const now=Math.max(observations.observedAt,manifest.authorization.recordedAt,...manifest.products.map(entry=>entry.checkedAt));
  const actual=catalogPublicHeaders(template,[],{manifest,observations,now});
  for(const route of ['/stylist*','/product-lab*','/fitting-studio*']){

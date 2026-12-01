@@ -8,7 +8,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function fixture(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'a1-PRIVATE-image-intake-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const assets=path.join(root,'assets');fs.mkdirSync(assets);const manifest=JSON.parse(fs.readFileSync(path.join(repo,'assets/product-images.json')));manifest.products=manifest.products.filter(e=>e.id===id);
- fs.writeFileSync(path.join(assets,'product-images.json'),JSON.stringify(manifest));fs.copyFileSync(path.join(repo,'assets/observed-products.json'),path.join(assets,'observed-products.json'));
+ fs.writeFileSync(path.join(assets,'product-images.json'),JSON.stringify(manifest));fs.writeFileSync(path.join(assets,'observed-products.json'),JSON.stringify(require('./helpers/observations-at.cjs')(require('../assets/observed-products.json'),manifest.authorization.validUntil-1)));
  const input=path.join(root,'PRIVATE-fixture-not-a-retailer-product.jpg');fs.copyFileSync(path.join(repo,'assets/photos/coat.jpg'),input);
  const facts=JSON.parse(fs.readFileSync(path.join(assets,'observed-products.json')));
  const now=Math.max(facts.observedAt,manifest.authorization.recordedAt,...manifest.products.map(image=>image.checkedAt));

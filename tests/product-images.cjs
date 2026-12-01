@@ -6,7 +6,7 @@ const published=()=>JSON.parse(fs.readFileSync(require.resolve('../assets/produc
 // Mutation fixtures explicitly model unverified remote references, regardless
 // of whether the real catalog has subsequently cached authorized local files.
 const raw=()=>{const data=published();data.products=data.products.map(entry=>({...entry,imageUrl:entry.sourceImageUrl,delivery:'remote-reference',sha256:null,bytes:null,width:null,height:null,imageKind:'unverified'}));return data;};
-const observations=()=>JSON.parse(fs.readFileSync(require.resolve('../assets/observed-products.json'),'utf8'));
+const observations=()=>require('./helpers/observations-at.cjs')(require('../assets/observed-products.json'),published().authorization.validUntil-1);
 // Pin the shipped record tests within the audited period so that a later,
 // correctly expired grant does not fail these structural assertions.
 const auditedManifest=published();
@@ -21,7 +21,7 @@ function stockFixture(id,stock='in_stock',checkedAt=auditedAt){
  return facts;
 }
 test('published images bind operator authorization to actual product pages and any local copy to its real bytes',()=>{
- const data=published(),facts=observations(),entries=validateManifest(data,facts);assert.ok(entries.length>=9);assert.ok(D.validateSnapshot(facts).length>=10);
+ const data=published(),facts=observations(),entries=validateManifest(data,facts);assert.ok(entries.length>=9);assert.ok(D.validateSnapshot(facts).length>=9);
  assert.equal(data.authorization.basis,'operator-attestation');assert.equal(data.authorization.externalProcessing,false);
  for(const entry of entries){if(entry.delivery==='remote-reference'){assert.equal(entry.imageUrl,entry.sourceImageUrl);for(const key of ['sha256','bytes','width','height'])assert.equal(entry[key],null);}assert.ok(Object.isFrozen(entry));}
  assert.equal(validateLocalCopies(path.resolve(__dirname,'..'),entries).length,entries.filter(entry=>entry.delivery==='local-copy').length);

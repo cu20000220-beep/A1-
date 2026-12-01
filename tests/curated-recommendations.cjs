@@ -161,7 +161,7 @@ test('existing official observations link a summer hint to an actual sleeve labe
 
 test('reloading a dated catalog observation does not refresh the price or confirm an unknown quote', () => {
   const dated = observations.products.find(row => row.id === 'musinsa-1168906');
-  const refreshAt = dated.checkedAt + 25 * hour;
+  const refreshAt = Math.max(observations.observedAt, dated.checkedAt + 25 * hour);
   const input = '검정 슬랙스 5만원 이하';
   const fresh = Discovery.search(observations, input, { now: observations.observedAt + 1000 })
     .candidates.find(row => row.product.id === dated.id);
@@ -334,4 +334,25 @@ test('a fresh approved price requires a newly reviewed source record, never just
   const tampered = structuredClone(refreshedData);
   tampered.products[0].price = 100;
   assert.throws(() => Catalog.validateSnapshot(tampered, refreshed.manifest, refreshAt), /snapshot_hash_mismatch/);
+});
+
+test('GROOVEND jacket has a seller-bound ID and a listed sleeve cue without image permission', () => {
+  const id = 'groovend-456';
+  const now = observations.observedAt + 1000;
+  const find = profile => Discovery.search(observations, '재킷', { now, profile })
+    .candidates.find(row => row.product.id === id);
+  const short = find(Profile.build({}, { heightCm: 174, armCm: 53 }));
+  const long = find(Profile.build({}, { heightCm: 174, armCm: 70 }));
+  assert.ok(short && long);
+  assert.ok(!short.proportionReasons?.some(reason => reason.feature === 'long_sleeves'));
+  assert.ok(long.proportionReasons.some(reason => reason.feature === 'long_sleeves'));
+  assert.equal(long.product.imageUrl, null);
+  assert.equal(long.product.fittingRights, 'unverified');
+  const url = long.product.productUrl;
+  assert.equal(Discovery.safeProductUrl(url + '&product_no=999'), false);
+  assert.equal(Discovery.safeProductUrl(url + '&item_code=unchecked'), false);
+  assert.throws(() => Discovery.validateSnapshot({
+    ...observations,
+    products: [{ ...long.product, id: 'groovend-999' }],
+  }, { now }), /discovery_product_url_invalid/);
 });

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1794988280535,
+  "observedAt": 1796125958051,
   "products": [
     {
       "id": "musinsa-996498",
@@ -301,6 +301,45 @@
         "면 100%",
         "빈티지 스케치"
       ]
+    },
+    {
+      "id": "groovend-456",
+      "name": "쉐르파 하이넥 집업 자켓",
+      "brand": "GROOVEND",
+      "retailerName": "GROOVEND",
+      "type": "jacket",
+      "category": "outerwear",
+      "color": null,
+      "gender": "men",
+      "fit": "oversized",
+      "price": 37500,
+      "currency": "KRW",
+      "priceKind": "page-observation",
+      "priceNote": "상품 상세의 옵션별 표시가입니다. 현재 가격과 재고는 판매처에서 확인하세요.",
+      "sizes": [
+        "Free(95~105)"
+      ],
+      "productUrl": "https://groovend.com/product/detail.html?product_no=456",
+      "sourceUrl": "https://groovend.com/product/detail.html?product_no=456",
+      "checkedAt": 1796125958051,
+      "stock": "unknown",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "GROOVEND 공식 상품 상세의 상품 번호 456과 옵션 표기. 색상·사이즈 선택은 판매처에서 할 수 있습니다. 상품 사진의 표시·저장·2D 피팅 이용 범위는 미확인입니다.",
+      "observedFeatures": [
+        "하이넥",
+        "집업",
+        "긴소매",
+        "오버핏",
+        "겨울용",
+        "연베이지",
+        "브라운",
+        "네이비",
+        "차콜",
+        "블랙"
+      ],
+      "material": "폴리에스터 100%"
     }
   ]
 }

@@ -7,7 +7,8 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),id='musinsa-116
 test('public packaging includes only verified local product copies and fails closed on substitutions',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'a1-PRIVATE-packaging-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  for(const name of ['assets','templates','catalog','scripts'])fs.cpSync(path.join(repo,name),path.join(root,name),{recursive:true});
- for(const file of ['docs/validation/real-products/source-receipt.json','docs/validation/public-beta/tenth-product-source.json']){
+ const evidenceFiles=new Set(require('../catalog/source-review.json').sources.flatMap(source=>source.evidence));
+ for(const file of evidenceFiles){
   fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
   fs.copyFileSync(path.join(repo,file),path.join(root,file));
  }
@@ -15,7 +16,8 @@ test('public packaging includes only verified local product copies and fails clo
  const dir=path.join(root,'assets/catalog-images');fs.mkdirSync(dir,{recursive:true});const marker='PRIVATE-UNREGISTERED-PERSONAL-FILE-DO-NOT-PUBLISH';fs.writeFileSync(path.join(dir,'unregistered-personal.jpg'),marker);
  const dest=path.join(root,'dist/assets/catalog-images',id+'.jpg'),manifestPath=path.join(root,'assets/product-images.json');
  const factsPath=path.join(root,'assets/observed-products.json'),clockPath=path.join(root,'packaging-test-clock.cjs');
- const manifest=JSON.parse(fs.readFileSync(manifestPath)),facts=JSON.parse(fs.readFileSync(factsPath));
+ const manifest=JSON.parse(fs.readFileSync(manifestPath)),facts=require('./helpers/observations-at.cjs')(JSON.parse(fs.readFileSync(factsPath)),manifest.authorization.validUntil-1);
+ fs.writeFileSync(factsPath,JSON.stringify(facts));
  const activeAt=Math.max(facts.observedAt,manifest.authorization.recordedAt,...manifest.products.map(image=>image.checkedAt));
  assert.ok(activeAt<manifest.authorization.validUntil,'the fixture has a historical authorized build instant');
  fs.writeFileSync(clockPath,'Date.now = () => Number(process.env.A1_PACKAGING_TEST_NOW);\n');
