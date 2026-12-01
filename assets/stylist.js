@@ -283,7 +283,8 @@
       if(reasons.length){const list=node('ul');list.dataset.stylistCatalogProportions='';for(const reason of reasons)list.append(node('li',reason));card.append(list);}
     }
     if(preview){window.A1ProductDiscoveryView?.appendSuitability?.(card,product.suitability);const disclosure=affiliateDisclosure(product);if(disclosure)card.append(disclosure);
-      if(Catalog?.fittingProduct?.(previewCatalog,product.id)&&window.A1CatalogFitting){const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.stylistCatalogFitting=product.id;fit.addEventListener('click',event=>{if(event.isTrusted&&Catalog.fittingProduct(previewCatalog,product.id))window.A1CatalogFitting.open(product.id);});card.append(fit);}
+      const expected=Catalog?.fittingProduct?.(previewCatalog,product.id);
+      if(expected&&window.A1CatalogFitting){const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.stylistCatalogFitting=product.id;fit.addEventListener('click',event=>{if(event.isTrusted&&Catalog.fittingProduct(previewCatalog,product.id))window.A1CatalogFitting.open(product.id,expected);});card.append(fit);}
     }card.append(link); return card;
   }
   function renderBodySuggestions(result) {

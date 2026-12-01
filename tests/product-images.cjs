@@ -50,6 +50,18 @@ test('local fitting resolves the exact original image throughout its permission 
  assert.equal(displayProduct(shortGrant,facts,id,{now:until}),null);
  assert.equal(fittingProduct(shortGrant,facts,id,{now:until}),null);
 });
+test('a reviewed image-use deadline beyond seven days preserves the observation and still expires',()=>{
+ const day=86400000,id='musinsa-1168906',data=raw(),facts=observations();
+ const now=data.authorization.recordedAt+8*day,validUntil=data.authorization.recordedAt+30*day;
+ assert.equal(fittingProduct(data,facts,id,{now}),null,'the original expired deadline still applies');
+ const longerGrant={...data,authorization:{...data.authorization,validUntil}};
+ const actual=fittingProduct(longerGrant,facts,id,{now});
+ const observation=facts.products.find(product=>product.id===id);
+ assert.equal(actual.checkedAt,observation.checkedAt);
+ assert.equal(actual.productUrl,observation.productUrl);
+ assert.equal(actual.expiresAt,validUntil);
+ assert.equal(fittingProduct(longerGrant,facts,id,{now:validUntil}),null);
+});
 test('missing, changed and duplicate product identities cannot acquire a fitting image',()=>{
  const id='musinsa-1168906',facts=stockFixture(id);
  for(const mutate of [d=>d.products[0].id='missing',d=>d.products[0].productUrl='https://www.musinsa.com/products/9999999',d=>d.products.push({...d.products[0]})]){
@@ -69,6 +81,8 @@ test('unverified remote references cannot claim a byte hash, dimensions or a cop
 });
 test('local copies require a product-bound safe path and complete bounded byte evidence',()=>{
  const d=raw(),e=d.products[0];Object.assign(e,{delivery:'local-copy',imageUrl:'/assets/catalog-images/'+e.id+'.jpg',sha256:'a'.repeat(64),bytes:1000,width:500,height:1000});assert.equal(validateManifest(d,observations())[0].delivery,'local-copy');
+ const fitting=fittingProduct(d,observations(),e.id);
+ for(const key of ['sourceImageUrl','sha256','bytes','width','height'])assert.equal(fitting[key],e[key]);
  for(const patch of [{imageUrl:'/assets/catalog-images/other-product.jpg'},{imageUrl:'/assets/catalog-images/../private.jpg'},{bytes:6000001},{width:30000001},{sha256:null}]){const changed=structuredClone(d);Object.assign(changed.products[0],patch);assert.throws(()=>validateManifest(changed,observations()));}
 });
 test('expired or future authorizations cannot grant original-image fitting',()=>{

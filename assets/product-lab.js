@@ -211,9 +211,10 @@ function initializeProductLab(){
    if(detail)link.dataset.labCatalogBuy=product.id;else link.dataset.labCatalogSource=product.id;
    link.addEventListener('click',event=>{const latest=currentProduct(product.id);if(!event.isTrusted||!latest||link.href!==new URL(latest[field]).href){event.preventDefault();update();}});card.append(link);
   }
-  if(catalogApi().fittingProduct(catalog,product.id)){
+  const expected=catalogApi().fittingProduct(catalog,product.id);
+  if(expected){
    const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.labCatalogFit=product.id;
-   fit.addEventListener('click',event=>{if(!event.isTrusted)return;if(!catalogApi().fittingProduct(catalog,product.id)||!window.A1CatalogFitting){notify('상품 자료를 다시 확인한 뒤 선택해주세요.');update();return;}window.A1CatalogFitting.open(product.id);});card.append(fit);
+   fit.addEventListener('click',event=>{if(!event.isTrusted)return;if(!catalogApi().fittingProduct(catalog,product.id)||!window.A1CatalogFitting){notify('상품 자료를 다시 확인한 뒤 선택해주세요.');update();return;}window.A1CatalogFitting.open(product.id,expected);});card.append(fit);
   }else card.append(node('p',t('이 상품 이미지는 피팅 사용 허가가 확인되지 않았습니다.')));
   if(preview&&kind==='organic'){
    const button=node('button',t(compare.has(product.id)?'비교에서 제외':'비교에 추가'));button.type='button';button.dataset.labCatalogCompare=product.id;button.setAttribute('aria-pressed',String(compare.has(product.id)));
@@ -486,6 +487,7 @@ function initializeProductLab(){
   'request-error':'판매처 이미지를 열지 못했습니다. 판매처 응답 또는 브라우저의 교차 출처 제한으로 이 상품은 피팅할 수 없습니다.',
   timeout:'상품 이미지 응답 시간이 초과되어 이 상품은 피팅할 수 없습니다.',
   'decode-error':'브라우저가 상품 이미지 형식을 열 수 없어 이 상품은 피팅할 수 없습니다.',
+  'source-mismatch':'검토한 원본 의류 이미지와 일치하지 않습니다. 상품 자료를 다시 확인해주세요.',
   dimensions:'상품 이미지 크기가 지원 범위를 벗어나 이 상품은 피팅할 수 없습니다.',
   'access-error':'브라우저가 상품 이미지의 픽셀 처리를 차단해 이 상품은 피팅할 수 없습니다.',
   'render-error':'상품 이미지를 2D 피팅에 사용할 수 없습니다.'
@@ -498,6 +500,7 @@ function initializeProductLab(){
   '판매처 이미지를 열지 못했습니다. 판매처 응답 또는 브라우저의 교차 출처 제한으로 이 상품은 피팅할 수 없습니다.':'The product image could not load. Seller delivery or the browser’s cross-origin restrictions prevented fitting.',
   '상품 이미지 응답 시간이 초과되어 이 상품은 피팅할 수 없습니다.':'The product-image request timed out, so fitting is unavailable.',
   '브라우저가 상품 이미지 형식을 열 수 없어 이 상품은 피팅할 수 없습니다.':'The browser could not decode the product image, so fitting is unavailable.',
+  '검토한 원본 의류 이미지와 일치하지 않습니다. 상품 자료를 다시 확인해주세요.':'The product image does not match the reviewed source. Refresh the product data and select it again.',
   '상품 이미지 크기가 지원 범위를 벗어나 이 상품은 피팅할 수 없습니다.':'The product image dimensions are outside the supported range, so fitting is unavailable.',
   '브라우저가 상품 이미지의 픽셀 처리를 차단해 이 상품은 피팅할 수 없습니다.':'The browser blocked access to the product-image pixels, so fitting is unavailable.',
   '상품 이미지를 2D 피팅에 사용할 수 없습니다.':'The product image could not be used for 2D fitting.',
@@ -683,9 +686,8 @@ function initializeProductLab(){
   $('#lab-local-photo-x').value='50';$('#lab-local-photo-y').value=String(Math.round(centre*100));range.value=String(scale);
  }
  function isCurrentCatalogProduct(product){
-  const current=window.A1CatalogFitting?.current();
-  return current?.id===product.id&&current.productUrl===product.productUrl&&current.fittingImageUrl===product.fittingImageUrl
-   &&current.offerSize===product.offerSize&&current.sizeSystem===product.sizeSystem;
+  const fitting=window.A1CatalogFitting;
+  return fitting?.sameListing(fitting.current(),product);
  }
  function isCurrentOutfit(outfit){return outfit.items===window.A1CatalogFitting?.currentOutfit();}
  function catalogImage(url,signal){
@@ -702,6 +704,54 @@ function initializeProductLab(){
    image.onload=()=>Promise.resolve().then(()=>image.decode?.()).then(()=>finish(),()=>finish('decode-error'));
    image.src=url;
   });
+ }
+ async function readVerifiedImage(url,sha,signal){
+  const request=new AbortController();
+  const cancel=()=>request.abort();
+  if(signal.aborted)throw Error('cancelled');
+  signal.addEventListener('abort',cancel,{once:true});
+  const timer=setTimeout(cancel,10000),limit=6000000;
+  try{
+   const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:request.signal});
+   if(!response.ok||response.url!==url||!response.body)throw Error('request-error');
+   const type=(response.headers.get('content-type')||'').split(';')[0].trim();
+   if(!/^image\/(?:jpeg|png|webp)$/.test(type))throw Error('decode-error');
+   if(Number(response.headers.get('content-length'))>limit)throw Error('dimensions');
+   const reader=response.body.getReader(),chunks=[];
+   let bytes=0;
+   for(;;){
+    const {done,value}=await reader.read();if(done)break;
+    bytes+=value.length;if(bytes>limit){request.abort();throw Error('dimensions');}
+    chunks.push(value);
+   }
+   const source=new Uint8Array(bytes);let offset=0;
+   for(const chunk of chunks){source.set(chunk,offset);offset+=chunk.length;}
+   const digest=await crypto.subtle.digest('SHA-256',source);
+   const actual=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+   if(sha!==actual)throw Error('source-mismatch');
+   return URL.createObjectURL(new Blob([source],{type}));
+  }catch(error){
+   if(error.name==='AbortError')throw Error(signal.aborted?'cancelled':'timeout');
+   if(error instanceof TypeError)throw Error('request-error');
+   throw error;
+  }finally{clearTimeout(timer);signal.removeEventListener('abort',cancel);request.abort();}
+ }
+ async function fittingImage(product,signal){
+  const url=new URL(product.fittingImageUrl,location.origin);
+  const sameSource=product.fittingImageUrl===product.imageUrl;
+  const sha=product.fittingImageSha256||(sameSource&&(product.imageSha256||product.sha256));
+  const width=product.fittingImageWidth||(sameSource&&(product.imageWidth||product.width));
+  const height=product.fittingImageHeight||(sameSource&&(product.imageHeight||product.height));
+  // Verify local bytes while keeping the existing image-only CSP for sellers.
+  const localCopy=sha&&url.origin===location.origin?await readVerifiedImage(url.href,sha,signal):null;
+  try{
+   const image=await catalogImage(localCopy||url.href,signal);
+   if((width&&image.naturalWidth!==width)||(height&&image.naturalHeight!==height)){
+    image.removeAttribute('src');throw Error('source-mismatch');
+   }
+   image.dataset.sourceUrl=url.href;
+   return image;
+  }finally{if(localCopy)URL.revokeObjectURL(localCopy);}
  }
  function catalogRaster(image,maxSide,maxPixels){
   if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>maxPixels)throw Error('dimensions');
@@ -768,7 +818,7 @@ function initializeProductLab(){
   try{
    // Fetch one approved raster at a time so the studio never retains several decoded originals.
    for(const product of items){
-    const image=await catalogImage(product.fittingImageUrl,active.signal);let raster;
+    const image=await fittingImage(product,active.signal);let raster;
     try{
      if(!current())return;
      raster=catalogRaster(image,1200,12000000);
@@ -808,7 +858,7 @@ function initializeProductLab(){
   const active=new AbortController(),load={cancel(){active.abort();}};pendingGarment=load;
   let image;
   try{
-   image=await catalogImage(product.fittingImageUrl,active.signal);
+   image=await fittingImage(product,active.signal);
    if(token!==localRevision||localDisposed||!isCurrentCatalogProduct(product))return;
    localGarment=catalogRaster(image,1600,30000000);
    if(product.fittingImageUrl===product.imageUrl){

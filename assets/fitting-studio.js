@@ -13,6 +13,7 @@
     '재킷 교체 시제품': 'Jacket replacement prototype',
     '참고 재킷 이미지': 'Jacket reference image',
     '실험용 이미지입니다.': 'Image study only.',
+    '내 체형 분석과 상품 추천 열기': 'Open proportion analysis and product recommendations',
     '가상의 의류와 모델을 사용해 미리 제작했습니다. 판매 중인 상품, 내 사진 피팅 또는 실시간 체형 맞춤 기능이 아닙니다. 합성에서 데님 질감도 달라져, 의류 보존 기준은 아직 통과하지 않았습니다.': 'Prepared with a fictional garment and model. This is not a retail item, a try-on with your photo or a live body-matched fitting. The edit also changed the denim texture, so it has not passed garment preservation.',
     'A1 FASHION · 스타일 스튜디오': 'A1 FASHION · Style Studio',
     '남녀 가상 모델의 실사 스타일 이미지를 방향과 의상별로 비교하는 무료 A1 FASHION 스튜디오': 'A free A1 FASHION studio for comparing virtual male and female style images across views and outfits',
