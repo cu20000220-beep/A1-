@@ -161,6 +161,15 @@
         "46",
         "48"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "44", "length": 76.5, "shoulders": 52 },
+          { "size": "46", "length": 77.5, "shoulders": 53 },
+          { "size": "48", "length": 78.5, "shoulders": 54 }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/3423465",
       "sourceUrl": "https://www.29cm.co.kr/products/3423465",
       "checkedAt": 1794913605000,
@@ -228,6 +237,15 @@
         "36",
         "38"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "34", "length": 59, "shoulders": 36.75 },
+          { "size": "36", "length": 60, "shoulders": 38 },
+          { "size": "38", "length": 61, "shoulders": 39.25 }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/4358576",
       "sourceUrl": "https://www.29cm.co.kr/products/4358576",
       "checkedAt": 1794913605000,
