@@ -22,6 +22,15 @@
   if(u.hostname!=='img.29cm.co.kr'||!/^\/(?:item\/\d{6}\/|next-product\/\d{4}\/\d{2}\/\d{2}\/)[a-f0-9_]+\.(?:jpg|jpeg|png|webp)$/.test(u.pathname))return false;
   const pairs=[...u.searchParams];return pairs.length===2&&u.searchParams.get('format')==='webp'&&/^(?:[1-9]\d{1,2}|1\d{3}|2000)$/.test(u.searchParams.get('width'))&&new Set(pairs.map(([k])=>k)).size===2;
  }catch{return false;}}
+ const groovendPilotId='groovend-456-P00000RO000F';
+ const sharedGroovendImage='/web/product/big/202611/f1df68c162337fc03136b764bef51cbc.jpg';
+ const isGroovendProduct=url=>new URL(url).hostname==='groovend.com';
+ // GROOVEND source URLs are review evidence only. Never serve them as remote images.
+ function reviewedGroovendSource(value){try{
+  const u=new URL(value);
+  return u.href===value&&u.origin==='https://groovend.com'&&!u.username&&!u.password&&!u.search&&!u.hash
+   &&/^\/web\/product\/big\/\d{6}\/[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/.test(u.pathname)&&u.pathname!==sharedGroovendImage;
+ }catch{return false;}}
  function legacyExpiry(authorization,entries,now){
   if(authorization===null&&entries.length===0)return null;
   fields(authorization,['basis','reference','recordedAt','validUntil','display','local2DFitting','externalProcessing']);
@@ -47,6 +56,8 @@
   const source=product.hostname.replace(/^www\./,'');
   if(source==='musinsa.com'){
    if(grant.sourceId!=='musinsa'||image.hostname!=='image.msscdn.net'||image.pathname.split('/')[5]!==product.pathname.split('/')[2])fail('product_image_identity');
+  }else if(source==='groovend.com'){
+   if(entry.id!==groovendPilotId||product.search!=='?item_code=P00000RO000F'||grant.sourceId!=='groovend'||!reviewedGroovendSource(entry.sourceImageUrl)||!digest(grant.sourceImageSha256)||entry.imageKind!=='isolated-garment')fail('product_image_identity');
   }else if(source!=='29cm.co.kr'||grant.sourceId!=='29cm'||image.hostname!=='img.29cm.co.kr')fail('product_image_identity');
   time(grant.recordedAt,now);
   if(grant.validUntil!==null&&!after(grant.validUntil,grant.recordedAt))fail('product_image_supplier_expiry');
@@ -72,7 +83,7 @@
   const validUntil=v2?null:legacyExpiry(manifest.authorization,manifest.products,now),ids=new Set();
   const entries=Object.freeze(manifest.products.map(entry=>{
    fields(entry,v2?[...imageFields,...supplierFields]:imageFields);
-   if(typeof entry.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(entry.id)||ids.has(entry.id)||!D.safeProductUrl(entry.productUrl)||!safeRemoteImageUrl(entry.sourceImageUrl)||!v2&&products.get(entry.id)?.productUrl!==entry.productUrl)fail('product_image_identity');
+   if(typeof entry.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(entry.id)||ids.has(entry.id)||!D.safeProductUrl(entry.productUrl)||!(isGroovendProduct(entry.productUrl)?v2&&reviewedGroovendSource(entry.sourceImageUrl):safeRemoteImageUrl(entry.sourceImageUrl))||(!v2||isGroovendProduct(entry.productUrl))&&products.get(entry.id)?.productUrl!==entry.productUrl)fail('product_image_identity');
    checkGarmentFile(entry,now);ids.add(entry.id);
    return Object.freeze(v2?{...entry,supplierGrant:checkSupplierGrant(entry,now)}:{...entry});
   }));
@@ -83,7 +94,7 @@
    if(inspected.validUntil!==null&&inspected.validUntil<=now)fail('product_image_authorization_expired');
    return inspected.entries;
   }
-  return Object.freeze(inspected.entries.filter(entry=>entry.supplierGrant.display&&grantActive(entry.supplierGrant,now)&&listingActive(entry,inspected.products.get(entry.id),now)&&cacheActive(entry,now)));
+  return Object.freeze(inspected.entries.filter(entry=>(!isGroovendProduct(entry.productUrl)||entry.delivery==='local-copy')&&entry.supplierGrant.display&&grantActive(entry.supplierGrant,now)&&listingActive(entry,inspected.products.get(entry.id),now)&&cacheActive(entry,now)));
  }
  function validateManifest(manifest,observations,{now=Date.now()}={}){
   return activeEntries(manifest,inspectManifest(manifest,observations,{now}),now);

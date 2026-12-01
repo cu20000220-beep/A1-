@@ -50,3 +50,42 @@ test('local copy inspection rejects incorrect metadata, substitutions and symlin
  for(const patch of [{width:entries[0].width+1},{sha256:'0'.repeat(64)},{imageUrl:'/assets/catalog-images/../private.jpg'}])assert.throws(()=>validateLocalCopies(f.root,[{...entries[0],...patch}]));
  fs.unlinkSync(f.dest);fs.symlinkSync(f.input,f.dest);assert.throws(()=>validateLocalCopies(f.root,entries),/product_image_symlink/);
 });
+
+test('GROOVEND exact-option reviewed copy stays private until hash-checked intake',t=>{
+ const f=fixture(t),Images=require('../assets/product-images.js'),facts=require('../assets/observed-products.json');
+ const row=facts.products.find(p=>p.id==='groovend-456-P00000RO000F'),now=facts.observedAt+60_000,ttl=now+60_000;
+ const catalog=path.join(f.root,'catalog');fs.mkdirSync(catalog);fs.copyFileSync(path.join(repo,'catalog/operator-collection-policy.json'),path.join(catalog,'operator-collection-policy.json'));
+ fs.writeFileSync(path.join(f.assets,'observed-products.json'),JSON.stringify(facts));
+ const sourceImageUrl='https://groovend.com/web/product/big/202611/0123456789abcdef0123456789abcdef.jpg';
+ const entry={id:row.id,productUrl:row.productUrl,sourceImageUrl,imageUrl:sourceImageUrl,delivery:'remote-reference',sha256:null,bytes:null,width:null,height:null,imageKind:'isolated-garment',checkedAt:now,productCheckedAt:row.checkedAt,productValidUntil:ttl,cacheValidUntil:null,
+  supplierGrant:{basis:'supplier-reviewed',sourceId:'groovend',reference:'private-test-not-a-real-grant',productUrl:row.productUrl,sourceImageUrl,sourceImageSha256:sha(fs.readFileSync(f.input)),recordedAt:now,validUntil:null,revokedAt:null,display:true,local2DFitting:true,storage:true,externalProcessing:false}};
+ const save=e=>fs.writeFileSync(f.manifestPath,JSON.stringify({version:2,products:[e]}));
+ const toManifest=()=>JSON.parse(fs.readFileSync(f.manifestPath));
+ const options={root:f.root,now,id:row.id,file:f.input,write:true,cacheValidUntil:ttl};
+ save(entry);
+ assert.deepEqual(Images.publicManifest(toManifest(),facts,{now}).products,[]);
+ assert.equal(Images.safeRemoteImageUrl(sourceImageUrl),false);
+ assert.equal(Images.fittingProduct(toManifest(),facts,row.id,{now}),null);
+ const other=path.join(repo,'assets/photos/man.jpg');
+ assert.throws(()=>intake({...options,file:other}),/product_image_source_hash_mismatch/);
+ assert.throws(()=>intake({...options,file:path.join(f.root,'missing.jpg')}));
+ assert.deepEqual(toManifest().products,[entry]);
+ for(const [changed,grantPatch] of [
+  [{id:'groovend-456'},{}],[{productUrl:row.productUrl.replace('000F','000C')},{}],
+  [{sourceImageUrl:'https://groovend.com/web/product/big/202611/f1df68c162337fc03136b764bef51cbc.jpg'},{}],
+  [{imageKind:'model-worn'},{}],[{},{sourceId:'29cm'}],[{},{sourceImageSha256:null}]
+ ]){
+  const candidate={...entry,...changed};candidate.imageUrl=candidate.sourceImageUrl;
+  candidate.supplierGrant={...entry.supplierGrant,productUrl:candidate.productUrl,sourceImageUrl:candidate.sourceImageUrl,...grantPatch};
+  save(candidate);assert.throws(()=>intake(options),/product_image_identity/);
+ }
+ save({...entry,supplierGrant:{...entry.supplierGrant,local2DFitting:false}});
+ assert.ok(intake(options).written);
+ const display=Images.displayProduct(toManifest(),facts,row.id,{now});
+ assert.equal(display.productUrl,row.productUrl);assert.equal(display.variantId,row.variantId);
+ assert.equal(Images.fittingProduct(toManifest(),facts,row.id,{now}),null);
+ save({...toManifest().products[0],supplierGrant:entry.supplierGrant});
+ const fitting=Images.fittingProduct(toManifest(),facts,row.id,{now});
+ assert.equal(fitting.productUrl,row.productUrl);assert.equal(fitting.variantId,'P00000RO000F');assert.equal(fitting.offerSize,'Free(95~105)');
+ assert.equal(Images.fittingProduct(toManifest(),facts,row.id,{now:ttl}),null);
+});
