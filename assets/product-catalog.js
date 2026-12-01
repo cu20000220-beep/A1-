@@ -59,7 +59,7 @@
    &&(conditions.color==='any'||colorMap[conditions.color].includes(fold(p.color)))
    &&(fit==='any'||p.fit===fit)&&(season==='any'||p.seasons?.includes(season))&&(!destination||p.shippingCountries?.includes(destination))
    &&(!brands.length||brands.includes(fold(p.brand)))&&(!textFilter||fold(p.name+' '+p.brand).includes(fold(query))));
-  const selectedSize=size.trim()||(typeof preferences?.size==='string'?preferences.size.trim():'')||(typeof conditions.size==='string'?conditions.size.trim():'');
+  const selectedSize=size.trim()||(typeof conditions.size==='string'?conditions.size.trim():'')||(typeof preferences?.size==='string'?preferences.size.trim():'');
   if(selectedSize.length>30)throw TypeError('conditions_invalid');
   const requestedSize=fold(selectedSize);
   const matchesSize=p=>!requestedSize||((!p.sizes.length||p.sizes.some(value=>fold(value)===requestedSize))&&(!p.offerSize||fold(p.offerSize)===requestedSize));
@@ -68,7 +68,7 @@
   const priced=filtered.filter(p=>p.price!==null);
   const organic=priced.filter(p=>!p.commercial?.sponsored),sponsored=priced.filter(p=>p.commercial?.sponsored);
   const options={style:conditions.style,gender:conditions.gender,currency:conditions.currency,budget:conditions.budget===null?1e9:conditions.budget,size:selectedSize.length>20?'':selectedSize,color:conditions.color==='grey'?'any':conditions.color,occasion:conditions.occasion,avoid:[],bodyConsent,...(bodyConsent?{metrics}:{})};
-  const suitability={conditions,preferences:{...preferences,size:selectedSize}};
+  const suitability={conditions:{...conditions,size:selectedSize},preferences};
   const ranking={now,mode:'approved',profile,suitability};
   const result=M.rank(organic,options,ranking);
   result.sponsored=M.rank(sponsored,options,ranking).matches;

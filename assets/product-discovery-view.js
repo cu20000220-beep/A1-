@@ -338,7 +338,7 @@
    });return link;
   }
   function outfitIdea(){
-   const style=lastPreferences.style&&lastPreferences.style!=='any'?lastPreferences.style:last.style;
+   const style=last.style&&last.style!=='all'?last.style:lastPreferences.style;
    if(last.purpose==='sport')return '활동할 때는 팔과 무릎이 움직일 여유를 확인하고 신축성·통기성 표기가 있는 상품을 비교하세요.';
    if(last.purpose==='work'||style==='classic')return '출근·격식 코디는 구조적인 상의에 일자 하의를 맞추고 신발의 색을 하의나 벨트와 이어 보세요.';
    if(last.purpose==='event')return '데이트·외출 코디는 차분한 바탕색에 한 가지 강조색을 더하고, 이너와 아우터 기장 차이를 확인하세요.';
@@ -440,7 +440,7 @@
    content.append(brand,node('h4',p.name));
    const price=node('p');price.className='product-discovery-price';
    if(p.price===null){price.dataset.unknown='true';price.textContent=I.t('가격 미확인');}
-   else price.append(node('strong',p.price.toLocaleString(I.locale)+' '+p.currency),node('span',I.t(row.warnings.includes('observation_stale')?'확인 당시 가격':'페이지 표시 가격')));
+   else price.append(node('strong',p.price.toLocaleString(I.locale)+' '+p.currency),node('span',I.t('확인 당시 가격')));
    const checked=new Date(p.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    const sizes=node('p',p.sizes.length?I.t('표시 사이즈 {sizes}',{sizes:p.sizes.join(', ')}):I.t('사이즈 정보 미확인'));sizes.className='product-discovery-sizes';
    content.append(price,sizes,date);

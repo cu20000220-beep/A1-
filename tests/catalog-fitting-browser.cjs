@@ -9,6 +9,7 @@ fs.mkdirSync(out,{recursive:true});
 const itemId='SYNTHETIC-ONLY',purchase='https://www.musinsa.com/products/SYNTHETIC-ONLY';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.bin':'application/octet-stream'};
 const neckRgb=[17,233,81];
+const knitStripeRgb=[28,142,186];
 const layerTest=[
  {id:'PRIVATE-OUTFIT-BOTTOM',category:'bottoms',type:'slacks',color:'black',rgb:[23,52,151]},
  {id:'PRIVATE-OUTFIT-TOP',category:'tops',type:'tshirt',color:'white',rgb:[25,191,153]},
@@ -27,7 +28,8 @@ function layerRaster(item){
   const collar=hasCollar&&x>=34&&x<50&&y<25;
   const bodice=y>=25&&(x>=24&&x<60||y<33||y<75&&(x<22||x>=62));
   if(item.id.endsWith('OPAQUE')||inset&&!opening&&!legs&&(!hasCollar||collar||bodice)){
-   png.data.set([...(collar?neckRgb:item.rgb),255],(y*png.width+x)*4);
+   const stripe=hasCollar&&x>=27&&x<57&&y>=36&&(y-36)%12<4;
+   png.data.set([...(collar?neckRgb:stripe?knitStripeRgb:item.rgb),255],(y*png.width+x)*4);
   }
  }
  return PNG.sync.write(png);
@@ -81,7 +83,7 @@ async function verifyLayeredOutfit(browser){
   const colorCounts=()=>page.locator('#lab-local-photo-canvas').evaluate((canvas,colors)=>{
    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
    return colors.map(([r,g,b])=>{let n=0;for(let i=0;i<data.length;i+=4)if(data[i]===r&&data[i+1]===g&&data[i+2]===b)n++;return n;});
-  },[bottom.rgb,top.rgb,jacket.rgb,replacement.rgb]);
+  },[bottom.rgb,top.rgb,jacket.rgb,replacement.rgb,knitStripeRgb]);
 
   await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
   await page.locator('#ai-analyze-fit').click();
@@ -95,7 +97,7 @@ async function verifyLayeredOutfit(browser){
   await page.locator('#lab-selected-catalog[data-image-state=ready]').waitFor();
   assert.equal(await consent.isChecked(),false);await page.locator('#lab-local-photo-fit').click();assert.equal(await result.isVisible(),false);
   await draw();assert.equal(await result.getAttribute('data-fit-target'),'photo');
-  const photoPixels=await colorCounts();assert.ok(photoPixels.slice(0,3).every(n=>n>70),JSON.stringify(photoPixels));
+  const photoPixels=await colorCounts();assert.ok(photoPixels.slice(0,3).every(n=>n>70)&&photoPixels[4]>20,JSON.stringify(photoPixels));
   await result.screenshot({path:path.join(out,'PRIVATE-layered-photo-744.png')});
   const firstCollarPixel=()=>page.locator('#lab-local-photo-canvas').evaluate((canvas,[r,g,b])=>{
    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
@@ -114,7 +116,18 @@ async function verifyLayeredOutfit(browser){
   await draw();assert.equal(await result.getAttribute('data-fit-target'),'portrait-headless');
   assert.equal(await result.getAttribute('data-outfit-ids'),[bottom.id,top.id,jacket.id].join(','));
   assert.ok(await page.locator('#lab-local-photo-canvas').evaluate(canvas=>canvas.height<document.querySelector('#studio-personal-model-output canvas').height));
-  const firstPortrait=await colorCounts();assert.ok(firstPortrait.slice(0,3).every(n=>n>55),JSON.stringify(firstPortrait));
+  const firstPortrait=await colorCounts();assert.ok(firstPortrait.slice(0,3).every(n=>n>55)&&firstPortrait[4]>12,JSON.stringify(firstPortrait));
+  const lengths=await page.locator('#lab-local-photo-canvas').evaluate((canvas,colors)=>{
+   const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height-25);
+   return colors.map(([r,g,b])=>{
+    let top=canvas.height,bottom=-1;
+    for(let i=0;i<data.length;i+=4)if(data[i]===r&&data[i+1]===g&&data[i+2]===b){
+     const row=Math.floor(i/4/canvas.width);top=Math.min(top,row);bottom=Math.max(bottom,row);
+    }
+    return {top,bottom};
+   });
+  },[top.rgb,bottom.rgb]);
+  assert.ok(lengths[1].bottom>lengths[0].bottom&&lengths[0].top<lengths[1].top,'the trouser layer extends below the top');
   const portraitCollar=await firstCollarPixel();
   const portraitShoulders=await page.evaluate(()=>{
    const source=A1StudioPortrait.fittingTarget();
@@ -126,7 +139,7 @@ async function verifyLayeredOutfit(browser){
   await open(second);await page.locator('#lab-selected-catalog[data-image-state=ready]').waitFor();
   assert.equal(await consent.isChecked(),false);assert.equal(await result.isVisible(),false);
   await target.selectOption('portrait-headless');await draw();
-  const switched=await colorCounts();assert.ok(switched[0]>55&&switched[2]>55&&switched[3]>55&&switched[1]===0,JSON.stringify(switched));
+  const switched=await colorCounts();assert.ok(switched[0]>55&&switched[2]>55&&switched[3]>55&&switched[1]===0&&switched[4]===0,JSON.stringify(switched));
   for(const id of [bottom.id,replacement.id,jacket.id]){
    const url=snapshot.products.find(product=>product.id===id).productUrl;
    assert.equal(await result.locator('[data-result-catalog-buy="'+id+'"]').getAttribute('href'),url);
@@ -138,8 +151,8 @@ async function verifyLayeredOutfit(browser){
   const replacementPurchase=snapshot.products.find(item=>item.id===replacement.id).productUrl;
   await result.locator('[data-result-catalog-buy="'+replacement.id+'"]').click();assert.equal(page.url(),replacementPurchase);
   const screenshot='PRIVATE-layered-headless-744.png';
-  fs.writeFileSync(path.join(out,'layered-fit-result.json'),JSON.stringify({passed:true,privateFixture:true,merchantNavigationIntercepted:true,realRetailerImageBytes:false,nativeSafari:false,viewport:{width:744,height:1133,devicePixelRatio:2},photoPixels,headlessPixels:firstPortrait,replacementPixels:switched,exactReplacementPurchase:replacementPurchase,screenshot},null,2)+'\n');
-  console.log(`Layered private fixture 744 touch: approved transparent originals, individual purchase URLs, separate photo/headless consent, all three layer colors, replacement pixels, opaque/display-only block. Screenshot ${out}/${screenshot}`);
+  fs.writeFileSync(path.join(out,'layered-fit-result.json'),JSON.stringify({passed:true,privateFixture:true,merchantNavigationIntercepted:true,realRetailerImageBytes:false,nativeSafari:false,viewport:{width:744,height:1133,devicePixelRatio:2},photoPixels,headlessPixels:firstPortrait,replacementPixels:switched,headlessLayerLengths:lengths,sourceStripePixelIndex:4,exactReplacementPurchase:replacementPurchase,screenshot},null,2)+'\n');
+  console.log(`Layered private fixture 744 touch: exact detail URLs, separate consent, layer colors and stripe pixels, distinct lengths, replacement, opaque/display-only block. Screenshot ${out}/${screenshot}`);
  }finally{await context.close();}
 }
 (async()=>{const publishedBefore=fs.readFileSync(path.join(root,'assets/approved-products.json'),'utf8'),executablePath=process.env.A1_CHROMIUM_PATH||(fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),browser=await chromium.launch({executablePath,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{

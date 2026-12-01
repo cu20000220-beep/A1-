@@ -8,8 +8,8 @@
     '홈': 'HOME',
     '옷 찾기': 'FIND CLOTHES',
     '무료 스타일 상담':'FREE STYLE ADVICE',
-    '무료 베타: 사진 분석·규칙 기반 상담·공식 쇼핑몰 검색을 기기 안에서 이용합니다.':'Free beta: on-device photo analysis, rule-based advice and official retailer searches.',
-    '실제 상품·가격·사이즈 자료는 공급원 승인 전까지 제공하지 않습니다. 결제·유료 GPT·발송은 비활성입니다.':'Real product, price and size data require source approval. Payments, paid GPT and delivery services are disabled.',
+    '미리보기에서 사진 분석, 의류 추천, 규칙 기반 스타일 상담을 기기 안에서 이용할 수 있습니다.':'In this preview you can use photo analysis, clothing recommendations and rule-based style advice on your device.',
+    '상품 출처와 가격 확인 시각을 표시합니다. 원본 이미지는 이용이 승인된 경우에만 표시합니다.':'Product cards show the source and when the price was checked. Original product images are shown only with permission.',
     '미리보기: 회원·DB·서버 API는 격리돼 있으며 검색·규칙 상담은 브라우저 안에서 작동합니다.':'Preview: accounts, databases and server APIs are isolated; searches and rule-based advice run in your browser.',
     'AI 스타일 스튜디오': 'AI STYLE STUDIO',
     '스타일·피팅': 'STYLE & FITTING',
@@ -22,8 +22,8 @@
     'AI 가격 비교 상담 · 현재 모의 운영': 'AI price comparison consultation · currently simulated',
     '미리보기: 회원가입·로그인·구독·AI 상담은 연결하지 않았습니다. 화면과 무료 사진 분석을 확인하세요.': 'Preview: registration, sign-in, subscriptions and AI consultation are disconnected. You can explore the pages and free photo analysis.',
     'A1 FASHION · 무료 베타': 'A1 FASHION · FREE BETA',
-    '무료 베타에서는 사진 분석·회원가입·로그인과 기본 쇼핑몰 링크를 제공합니다.': 'The free beta includes photo analysis, registration, sign-in and basic retailer links.',
-    '개인화 추천과 GENERAL/PREMIUM 가입은 준비 중입니다. 실제 결제·유료 GPT 호출·자동 가격 수집·이메일/SMS 프로모션 알림은 비활성입니다.': 'Personalized recommendations and GENERAL/PREMIUM enrollment are coming soon. Payments, paid GPT calls, automatic price collection and promotional email/SMS alerts are disabled.'
+    '무료 베타에서 사진 분석, 의류 추천 및 공식 판매처 검색을 이용할 수 있습니다.': 'The free beta includes photo analysis, clothing recommendations and official retailer searches.',
+    '계정에 저장하려면 무료로 로그인하세요. 구독 가입과 자동 결제는 제공하지 않습니다.': 'Sign in for free to save to your account. Paid subscription enrollment and automatic billing are unavailable.'
   });
   const links = [
     ['home', '홈', 'index.html'],
@@ -67,9 +67,9 @@
     const title = document.createElement('p'); title.className = 'beta-notice-title';
     I.setText(title, 'A1 FASHION · 무료 베타');
     const available = document.createElement('p');
-    I.setText(available,window.A1Preview?'무료 베타: 사진 분석·규칙 기반 상담·공식 쇼핑몰 검색을 기기 안에서 이용합니다.':'무료 베타에서는 사진 분석·회원가입·로그인과 기본 쇼핑몰 링크를 제공합니다.');
+    I.setText(available,window.A1Preview?'미리보기에서 사진 분석, 의류 추천, 규칙 기반 스타일 상담을 기기 안에서 이용할 수 있습니다.':'무료 베타에서 사진 분석, 의류 추천 및 공식 판매처 검색을 이용할 수 있습니다.');
     const planned = document.createElement('p');
-    I.setText(planned,window.A1Preview?'실제 상품·가격·사이즈 자료는 공급원 승인 전까지 제공하지 않습니다. 결제·유료 GPT·발송은 비활성입니다.':'개인화 추천과 GENERAL/PREMIUM 가입은 준비 중입니다. 실제 결제·유료 GPT 호출·자동 가격 수집·이메일/SMS 프로모션 알림은 비활성입니다.');
+    I.setText(planned,window.A1Preview?'상품 출처와 가격 확인 시각을 표시합니다. 원본 이미지는 이용이 승인된 경우에만 표시합니다.':'계정에 저장하려면 무료로 로그인하세요. 구독 가입과 자동 결제는 제공하지 않습니다.');
     notice.append(title, available, planned);
     navigation.insertAdjacentElement('afterend', notice);
   }
