@@ -71,5 +71,12 @@
       "connect": 200,
       "note": "Catalog endpoint documentation. No store or image rights supplied."
     }
-  ]
+  ],
+  "browserOptionCheck": {
+    "checkedAt": "2026-12-01",
+    "variantId": "P00000RO000F",
+    "color": "블랙",
+    "size": "Free(95~105)",
+    "selection": "Both controls were selected on an initial navigation to this option's exact seller URL; no cart or checkout action. Inventory and option-specific fitting asset remain unverified."
+  }
 }

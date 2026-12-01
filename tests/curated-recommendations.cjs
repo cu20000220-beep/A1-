@@ -337,7 +337,7 @@ test('a fresh approved price requires a newly reviewed source record, never just
 });
 
 test('GROOVEND jacket has a seller-bound ID and a listed sleeve cue without image permission', () => {
-  const id = 'groovend-456';
+  const id = 'groovend-456-P00000RO000F';
   const now = observations.observedAt + 1000;
   const find = profile => Discovery.search(observations, '재킷', { now, profile })
     .candidates.find(row => row.product.id === id);
@@ -351,6 +351,17 @@ test('GROOVEND jacket has a seller-bound ID and a listed sleeve cue without imag
   const url = long.product.productUrl;
   assert.equal(Discovery.safeProductUrl(url + '&product_no=999'), false);
   assert.equal(Discovery.safeProductUrl(url + '&item_code=unchecked'), false);
+  assert.match(url, /\/456\/\?item_code=P00000RO000F$/);
+  assert.equal(new URL(url).hostname, 'groovend.com');
+  assert.equal(long.product.variantId, 'P00000RO000F');
+  assert.equal(long.product.offerSize, 'Free(95~105)');
+  assert.equal(long.product.color, 'black');
+  assert.ok(Discovery.search(observations, '검정 재킷', { now }).candidates.some(row => row.product.id === id));
+  assert.ok(!Discovery.search(observations, '네이비 재킷', { now }).candidates.some(row => row.product.id === id));
+  assert.equal(Discovery.safeProductUrl(url.replace('000F', '000C')), false);
+  for (const patch of [{variantId:'P00000RO000C'},{color:'navy'},{offerSize:'M'}]) {
+    assert.throws(() => Discovery.validateSnapshot({...observations, products:[{...long.product,...patch}]}, { now }), /discovery_product_url_invalid/);
+  }
   assert.throws(() => Discovery.validateSnapshot({
     ...observations,
     products: [{ ...long.product, id: 'groovend-999' }],
