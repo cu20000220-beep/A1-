@@ -22,10 +22,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Profile ranking regression
+        shell: bash
+        run: |
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          node --test --test-reporter=tap tests/p0-profile-ranking-regression.cjs | tee "$log"
+          {
+            echo '### Profile ranking regression'
+            sed -n 's/^ok [0-9][0-9]* - /- PASS · /p' "$log"
+          } >> "$GITHUB_STEP_SUMMARY"
+          sed -n 's/^ok [0-9][0-9]* - /::notice title=Profile ranking regression::PASS /p' "$log"
       - name: Offline unit, authorization, SQLite and privacy checks
         run: >-
           node --test
-          tests/body-analysis.cjs tests/proportion-recommendations.cjs tests/p0-profile-ranking-regression.cjs tests/curated-recommendations.cjs tests/membership-policy.cjs
+          tests/body-analysis.cjs tests/proportion-recommendations.cjs tests/curated-recommendations.cjs tests/membership-policy.cjs
           tests/premium-backend.cjs tests/recommendation-engine.cjs
           tests/firebase-auth.cjs tests/localization-server.cjs
           tests/global-entitlements.cjs tests/global-schema.cjs
