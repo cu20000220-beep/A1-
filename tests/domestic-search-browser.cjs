@@ -20,7 +20,13 @@ async function routeContext(context,calls){
   await route.fulfill({body:fs.readFileSync(file),contentType:mime[path.extname(file)]||'application/octet-stream',...(policy?{headers:{'Content-Security-Policy':policy}}:{})});
  });
 }
-async function assertDomesticRows(page,selector){const groups=page.locator(selector+' .preview-retailer-actions');assert.equal(await groups.count(),5);const hosts=[];
+async function assertDomesticRows(page,selector){
+ if(selector==='#shopping-search-results'){
+  const disclosure=page.locator('#shopping-search > .a1-retailer-search');
+  if(!await disclosure.evaluate(node=>node.open))await disclosure.locator(':scope > summary').click();
+  assert.equal(await page.locator(selector).isVisible(),true);
+ }
+ const groups=page.locator(selector+' .preview-retailer-actions');assert.equal(await groups.count(),5);const hosts=[];
  for(let i=0;i<5;i++){const group=groups.nth(i),anchors=group.locator('a');assert.equal(await anchors.count(),2);const search=assertSearch(await anchors.first().getAttribute('href'));hosts.push(search.hostname);const home=new URL(await anchors.nth(1).getAttribute('href'));assert.equal(home.protocol,'https:');assert.ok(retailerHosts.has(home.hostname));assert.equal(home.pathname,home.hostname==='www.uniqlo.com'?'/kr/ko/':'/');assert.equal(home.search,'');assert.equal(await anchors.first().getAttribute('referrerpolicy'),'no-referrer');assert.equal(await group.locator('[data-preview-copy=copyTerm]').count(),1);assert.equal(await group.locator('[data-preview-copy=copyUrl]').count(),1);}
  assert.equal(new Set(hosts).size,5);assert.ok(hosts.includes('www.musinsa.com'));assert.ok(hosts.some(h=>h.endsWith('29cm.co.kr')));assert.ok(hosts.includes('search.shopping.naver.com'));assert.ok(hosts.includes('www.coupang.com'));return groups;
 }
@@ -29,7 +35,10 @@ async function assertDomesticRows(page,selector){const groups=page.locator(selec
  for(const[width,height,lang]of cases){const context=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true,locale:lang==='ko'?'ko-KR':'en-US'}),calls=[],errors=[],csp=[];await routeContext(context,calls);
   await context.addInitScript(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedSearch=value;}}});document.addEventListener('securitypolicyviolation',e=>{window.domesticCspViolations??=[];window.domesticCspViolations.push(e.effectiveDirective);});});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),lang);
-  assert.equal(await page.locator('main>section').first().getAttribute('id'),'shopping-search');await page.locator('#shopping-query').fill(input);await page.locator('#shopping-search-form button').click();
+  assert.equal(await page.locator('main > #shopping-search').evaluate(section=>Boolean(
+   section.compareDocumentPosition(document.querySelector('#main-fitting-studio'))&Node.DOCUMENT_POSITION_FOLLOWING
+  )),true,'clothing search precedes photo analysis and fitting');
+  await page.locator('#shopping-query').fill(input);await page.locator('#shopping-search-form button').click();
   const interpreted=await page.locator('#shopping-interpreted').innerText();for(const word of lang==='ko'?[/슬랙스/,/검정|블랙/,/와이드/,/출근/,/50,000/]:[/slacks/i,/black/i,/wide/i,/work|office/i,/50,000/])assert.match(interpreted,word);
   assert.doesNotMatch(interpreted,/secretword|170|60kg/);assert.match(await page.locator('#shopping-search').innerText(),lang==='ko'?/승인 상품 피드 등록 0개/:/0 approved feed products/);assert.equal(await page.locator('[data-catalog-id]').count(),0);
   let groups=await assertDomesticRows(page,'#shopping-search-results');await groups.first().locator('[data-preview-copy=copyTerm]').click();const copied=await page.evaluate(()=>window.copiedSearch);assert.match(copied,/와이드/);assert.match(copied,/출근/);assert.doesNotMatch(copied,forbidden);

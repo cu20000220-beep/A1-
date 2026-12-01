@@ -343,6 +343,9 @@ async function noCredentialStorage(page) {
     // A verified ordinary account remains unable to fetch paid recommendations.
     const home = await context.newPage();
     await home.goto(origin, { waitUntil: 'networkidle' });
+    const additionalServices = home.locator('#a1-extra-services');
+    assert.equal(await additionalServices.evaluate(node => node.open), false);
+    await additionalServices.locator(':scope > summary').click();
     await home.evaluate(() => {
       localStorage.setItem('paid', 'true');
       document.dispatchEvent(new CustomEvent('a1:analysis-ready', { detail: { metrics: { shoulderHipRatio: 1.1, legTorsoRatio: 1.6 } } }));

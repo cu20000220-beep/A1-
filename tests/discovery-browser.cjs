@@ -2,6 +2,14 @@
 'use strict';
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+
+async function showAdditionalServices(page) {
+  const details = page.locator('#a1-extra-services');
+  assert.equal(await details.evaluate(node => node.open), false, 'additional services start collapsed');
+  await details.locator(':scope > summary').click();
+  assert.equal(await page.locator('#membership').isVisible(), true);
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
@@ -18,7 +26,11 @@ const assert = require('node:assert/strict');
     });
     await page.goto(base);
     assert.equal(await page.locator('#membership .membership-plan').count(), 3);
-    assert.equal(await page.locator('[data-site-navigation] a[data-site-link="shopping"][href="global.html#shopping"]').count(), 1);
+    assert.deepEqual(await page.locator('[data-site-navigation] a[data-site-link]').evaluateAll(links =>
+      links.map(link => [link.dataset.siteLink, link.getAttribute('href')])), [
+      ['clothes', '#shopping-search'], ['fitting', '#main-fitting-studio'], ['stylist', 'stylist.html']
+    ]);
+    await showAdditionalServices(page);
     assert.equal(await page.locator('#membership button:disabled').count(), 2);
     assert.match(await page.locator('.plan-price').innerText(), /무료/);
     assert.match(await page.locator('.plan-pending').first().innerText(), /월 구독료 준비 중/);
@@ -46,6 +58,7 @@ const assert = require('node:assert/strict');
       await page.unroute('**/api/membership');
     }
     await page.reload();
+    await showAdditionalServices(page);
     assert.ok(await page.locator('#premium-lock').isVisible());
     assert.ok(await page.locator('#premium-recommend').isDisabled());
     assert.equal(requests.filter(r => r.url().includes('/api/recommendations')).length, 0);

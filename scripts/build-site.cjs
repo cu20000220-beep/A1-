@@ -50,6 +50,8 @@ function collect(relative) {
 const publicEntries = [
   '_headers',
   'index.html',
+  'assets/a1-experience.css',
+  'assets/a1-experience.js',
   'assets/shopping-query.js',
   'assets/shopping-conversation.js',
   'assets/product-catalog.js',

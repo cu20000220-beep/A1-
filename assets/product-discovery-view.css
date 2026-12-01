@@ -418,3 +418,213 @@
 @media (min-width: 740px) {
   .studio-personal-grid:has(#studio-personal-model:not([hidden])) { grid-template-columns: minmax(0, 341px) minmax(0, 1fr); }
 }
+
+/* Home's simplified shopping flow reuses the same product identity and controls. */
+body.a1-harmonized #shopping-discovery {
+  margin-block: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.a1-harmonized #shopping-discovery > h3 {
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  letter-spacing: -.035em;
+}
+
+body.a1-harmonized #shopping-discovery > p {
+  font-size: .9375rem;
+  line-height: 1.65;
+}
+
+body.a1-harmonized #shopping-discovery > .product-discovery-image-status:not(:empty) {
+  margin-block: 14px;
+  padding: 12px 15px;
+  border: 1px solid #d9dfd2;
+  border-radius: 10px;
+  background: #f1f3eb;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-unknown {
+  margin-top: 22px;
+  padding-top: 0;
+  border: 0;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-unknown > h4 {
+  color: #4c5b4e;
+  font-size: .9375rem;
+  font-weight: 550;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-card {
+  padding: 22px;
+  border: 1px solid #dce1d5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 14px #243c2e05;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-content {
+  gap: 12px;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-brand {
+  color: #566a5b;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-card h4 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-tags li {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #eaf0e3;
+  color: #345240;
+  font-size: .875rem;
+  font-weight: 550;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-card p,
+body.a1-harmonized #shopping-discovery .product-discovery-card details,
+body.a1-harmonized #shopping-discovery .product-discovery-reasons > li,
+body.a1-harmonized #shopping-discovery .product-discovery-proportion,
+body.a1-harmonized #shopping-discovery .product-discovery-suitability {
+  font-size: .875rem;
+  line-height: 1.65;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-evidence-lead {
+  color: #364d3d;
+  font-size: 1rem;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-metadata {
+  display: grid;
+  gap: 3px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0e8;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-price > strong {
+  color: #415347;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-price > span,
+body.a1-harmonized #shopping-discovery .product-discovery-card time,
+body.a1-harmonized #shopping-discovery .product-discovery-sizes {
+  color: #687166;
+  font-size: .875rem;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-evidence-details {
+  border: 0;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-evidence-details > summary {
+  padding-block: 8px;
+  font-weight: 550;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-actions {
+  gap: 8px;
+  padding-top: 6px;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-actions :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #2d4b3c;
+  border-radius: 9px;
+  background: #fff;
+  color: #2d4b3c;
+  font: inherit;
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  text-decoration: none;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-actions :is([data-discovery-buy], [data-discovery-approved-buy]) {
+  background: #294b3c;
+  color: #fff;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-actions :is([data-discovery-buy], [data-discovery-approved-buy]):hover {
+  background: #1c392b;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-actions [data-discovery-approved-source] {
+  border-color: transparent;
+  min-height: 40px;
+  padding: 5px;
+  color: #526759;
+  font-size: .875rem;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-readiness {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f5f5ed;
+  color: #60644f;
+  font-weight: 400;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-readiness strong {
+  color: #4f563c;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-readiness[data-discovery-fit-state=available] {
+  background: #eaf2e7;
+  color: #39523e;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-media {
+  margin-bottom: 14px;
+  border-radius: 10px;
+}
+
+body.a1-harmonized #shopping-discovery .product-discovery-image-caption {
+  font-size: .875rem;
+}
+
+@media (max-width: 480px) {
+  body.a1-harmonized #shopping-discovery .product-discovery-card { padding: 18px; }
+}

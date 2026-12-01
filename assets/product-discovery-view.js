@@ -26,6 +26,14 @@
   '상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.':'The product photo could not load. The seller link remains available.',
   '상품 이미지 자료를 준비하지 못했습니다. 상품 정보와 판매처 링크는 계속 사용할 수 있습니다.':'Product-image information could not load. Product facts and seller links remain available.',
   '사진을 선택하고 분석한 뒤 내 사진 사용에 별도로 동의해주세요.':'Choose and analyze a photo, then separately consent to use your photo.',
+  '추천 근거 자세히 보기':'Explore recommendation evidence',
+  '사이즈와 착용감은 판매처 자료로 확인하세요.':'Check the seller’s information for size and comfort.',
+  '피팅 준비됨':'Ready for 2D fitting',
+  '이미지 확인 중':'Checking image',
+  '피팅 준비 중':'Fitting not yet available',
+  '이미지를 불러오지 못함':'Image unavailable',
+  '상품 특징':'Product details',
+  '슬랙스':'Slacks','데님':'Denim','셔츠':'Shirt','티셔츠':'T-shirt','니트·카디건':'Knitwear · cardigan','재킷':'Jacket','코트':'Coat','원피스':'Dress',
 
   '상품 정보를 불러오는 중입니다.':'Loading product information.',
   '현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.':'No products match these conditions. Adjust your filters or use the retailer searches.',
@@ -175,7 +183,7 @@
  }
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const isSuitabilityExclusion=reason=>['size_unavailable','size_mismatch','rigid_chart_too_small','comfort_risk'].includes(reason);
- function appendSuitability(target,assessment){
+ function appendSuitability(target,assessment,{compact=false}={}){
   if(!assessment?.factors)return;
   const details=node('section');details.className='product-discovery-suitability';details.dataset.suitability='';
   const list=node('dl');details.append(node('strong',I.t('추천 근거와 확인 사항')),list);
@@ -188,7 +196,16 @@
   }
   const checks=assessment.checks.filter(code=>factorReasons[code]&&!used.has(code));
   if(checks.length)details.append(node('p',I.t('확인할 항목 {items}',{items:checks.map(code=>I.t(factorReasons[code])).join(' · ')})));
-  target.append(details);
+  if(compact){
+   const supported=[...new Set(Object.values(assessment.factors)
+    .filter(factor=>factor.state==='supported')
+    .flatMap(factor=>factor.reasons.filter(code=>factorReasons[code])))].slice(0,2);
+   const lead=node('p',supported.length?supported.map(code=>I.t(factorReasons[code])).join(' · '):I.t('사이즈와 착용감은 판매처 자료로 확인하세요.'));
+   lead.className='product-discovery-evidence-lead';
+   const disclosure=node('details');disclosure.className='product-discovery-evidence-details';
+   disclosure.append(node('summary',I.t('추천 근거 자세히 보기')),details);
+   target.append(lead,disclosure);
+  }else target.append(details);
  }
  async function load(refresh=false){
   if(refresh&&!loading)snapshot=null;
@@ -260,6 +277,7 @@
  function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false}={}){
   if(!target||target.dataset.discoveryView)return null;
   target.dataset.discoveryView='true';target.classList.add('product-discovery-view');
+  const harmonized=target.id==='shopping-discovery'&&document.body.classList.contains('a1-harmonized');
   let revision=0,disposed=false,last=null,lastProfile=null,lastPreferences={},lastExcluded=[],reported=null;
   const heading=node('h3'),notice=node('p'),status=node('p'),sourceStatus=node('p'),imageStatus=node('p'),approvedGroup=node('section'),officialGroup=node('section'),unknown=node('section'),retry=node('button');
   const guide=node('section'),outfitGroup=node('section'),excludedStatus=node('p');
@@ -293,7 +311,22 @@
    'rights-unconfirmed':'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.',
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
-  function setFitState(note,state){note.dataset.discoveryFitState=state;note.textContent=I.t(fitStatusText[state]);}
+  function setFitState(note,state){
+   note.dataset.discoveryFitState=state;
+   if(!harmonized){note.textContent=I.t(fitStatusText[state]);return;}
+   note.classList.add('product-discovery-readiness');
+   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
+   note.replaceChildren(node('strong',I.t(labels[state])),node('span',I.t(fitStatusText[state])));
+  }
+  function appendProductTags(content,product){
+   if(!harmonized)return;
+   const types={slacks:'슬랙스',jeans:'데님',shirt:'셔츠',tshirt:'티셔츠',knit:'니트·카디건',jacket:'재킷',coat:'코트',dress:'원피스'};
+   const labels=[types[product.type],fitLabels[product.fit]].filter(Boolean);
+   if(!labels.length)return;
+   const tags=node('ul');tags.className='product-discovery-tags';tags.setAttribute('aria-label',I.t('상품 특징'));
+   for(const label of labels)tags.append(node('li',I.t(label)));
+   content.append(tags);
+  }
   const hasProportionEvidence=row=>Boolean(row.proportionReasons?.length);
   const useProportions=()=>Boolean(requireProportionEvidence&&lastProfile&&Object.keys(lastProfile).length);
   function showGuide(){
@@ -404,11 +437,16 @@
    const seller=node('p',product.brand+' · '+product.retailerName);seller.className='product-discovery-brand';
    const price=node('p',product.price===null?I.t('가격 미확인'):product.price.toLocaleString(I.locale)+' '+product.currency);price.className='product-discovery-price';
    const checked=new Date(product.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
-   content.append(seller,node('h4',product.name),price,date,node('p',I.t('표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.')));
+   content.append(seller,node('h4',product.name));appendProductTags(content,product);
+   if(!harmonized)content.append(price,date,node('p',I.t('표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.')));
    if(product.offerSize)content.append(node('p',I.t('이 가격의 사이즈 옵션 {size}',{size:product.offerSize})));
    if(product.material)content.append(node('p',I.t('소재 {material}',{material:product.material})));
    appendProportionEvidence(row,article,content);
-   appendSuitability(content,row.suitability);
+   appendSuitability(content,row.suitability,{compact:harmonized});
+   if(harmonized){
+    const metadata=node('div');metadata.className='product-discovery-metadata';
+    metadata.append(price,date,node('p',I.t('표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.')));content.append(metadata);
+   }
    const fitName=fitLabels[product.fit];
    if(fitName||product.sizes.length||product.sizeChart?.rows?.length){
     const details=node('details');details.className='product-discovery-details';
@@ -437,13 +475,13 @@
    const p=row.product,article=node('article');article.className='product-discovery-card';article.dataset.discoveryId=p.id;article.dataset.i18nIgnore='';
    const content=node('div');content.className='product-discovery-content';article.append(content);
    const brand=node('p',p.brand+' · '+p.retailerName);brand.className='product-discovery-brand';
-   content.append(brand,node('h4',p.name));
+   content.append(brand,node('h4',p.name));appendProductTags(content,p);
    const price=node('p');price.className='product-discovery-price';
    if(p.price===null){price.dataset.unknown='true';price.textContent=I.t('가격 미확인');}
    else price.append(node('strong',p.price.toLocaleString(I.locale)+' '+p.currency),node('span',I.t('확인 당시 가격')));
    const checked=new Date(p.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    const sizes=node('p',p.sizes.length?I.t('표시 사이즈 {sizes}',{sizes:p.sizes.join(', ')}):I.t('사이즈 정보 미확인'));sizes.className='product-discovery-sizes';
-   content.append(price,sizes,date);
+   if(!harmonized)content.append(price,sizes,date);
    if(last.budget!=null&&p.price===null){
     const note=node('p',I.t('가격 미확인 · 예산 충족 여부 미확정'));note.dataset.discoveryBudgetUnconfirmed='';content.append(note);
    }
@@ -458,7 +496,10 @@
    }
    if(reasons.children.length)content.append(reasons);
    appendProportionEvidence(row,article,content);
-   appendSuitability(content,row.suitability);
+   appendSuitability(content,row.suitability,{compact:harmonized});
+   if(harmonized){
+    const metadata=node('div');metadata.className='product-discovery-metadata';metadata.append(price,sizes,date);content.append(metadata);
+   }
    const uncertainties=row.warnings.filter(code=>visibleWarnings.has(code));
    if(uncertainties.length){
     const caution=node('p',uncertainties.map(code=>I.t(warningLabels[code])).join(' · '));

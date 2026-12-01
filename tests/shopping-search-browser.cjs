@@ -171,10 +171,9 @@ function ids(locator) {
 }
 
 async function showOfficialSearch(page) {
-  await page.locator('#shopping-search-results').evaluate(el => {
-    const details = el.closest('details');
-    if (details) details.open = true;
-  });
+  const details = page.locator('#shopping-search > .a1-retailer-search');
+  if (!await details.evaluate(node => node.open)) await details.locator(':scope > summary').click();
+  assert.equal(await page.locator('#shopping-search-results').isVisible(), true);
 }
 
 async function showFilters(page) {
@@ -201,6 +200,10 @@ function approvedConversationFixture(domesticUrl) {
 }
 
 async function verifyApprovedConversation(page, domesticUrl) {
+  const help = page.locator('#shopping-search > .a1-style-help');
+  assert.equal(await help.evaluate(node => node.open), false, 'conversation help starts collapsed');
+  await help.locator(':scope > summary').click();
+  assert.equal(await page.locator('#shopping-conversation-input').isVisible(), true);
   const replies = page.locator('#shopping-conversation-replies article');
   async function ask(question, expected) {
     await page.locator('#shopping-conversation-input').fill(question);
@@ -323,7 +326,7 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
       const summer=page.locator('#shopping-discovery [data-discovery-id]');
       assert.deepEqual(await summer.evaluateAll(cards=>cards.map(card=>card.dataset.discoveryId).sort()),['musinsa-3765431','musinsa-996498']);
       assert.match(await summer.first().innerText(),/여름.*반소매/);
-      await summer.first().locator('details summary').click();
+      await summer.first().locator('.product-discovery-details > summary').click();
       assert.match(await summer.first().innerText(),/소재 미확인|소재 면/);
       assert.ok((await summer.first().locator('[data-discovery-source]').getAttribute('href')).startsWith('https://www.musinsa.com/products/'));
       await showFilters(page);
@@ -341,8 +344,9 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     }
 
     const discovery = page.locator('#shopping-discovery');
-    await page.locator('[data-shopping-preset="남성 검정 슬랙스 5만원 이하"]').click();
-    assert.equal(await page.locator('#shopping-query').inputValue(), '남성 검정 슬랙스 5만원 이하');
+    await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').click();
+    assert.equal(await page.locator('#shopping-query').inputValue(), '남성 검정 슬랙스');
+    assert.equal(await page.locator('#shopping-budget').inputValue(), '', 'the style preset does not add a budget');
     await page.waitForFunction(() => document.querySelector('#shopping-discovery')?.dataset.state === 'ready');
     assert.deepEqual((await ids(discovery)).sort(), [chosenId, 'musinsa-4644434']);
     await search(page, '남성 검정 슬랙스 5만원 이하 secretword');

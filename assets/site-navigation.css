@@ -8,3 +8,20 @@
 .beta-notice p{margin:0}.beta-notice p+p{margin-top:6px}.beta-notice .beta-notice-title{color:#526643;font-size:11px;letter-spacing:.08em;font-weight:600}
 @media(max-width:700px){body>.a1-site-header{height:auto;min-height:78px;padding:14px 5%;gap:14px;flex-wrap:nowrap}.site-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 9px;padding:12px 5%;font-size:9px}.site-navigation a{min-height:38px;line-height:1.6}.site-navigation a:last-child{grid-column:2}}
 @media(min-width:701px) and (max-width:1000px){.site-navigation{gap:8px 18px;font-size:9px}}
+
+/* The integrated home has one short route through discovery and fitting.
+   Other service pages retain their existing navigation and notice layout. */
+body.a1-harmonized .site-navigation{display:flex;justify-content:center;gap:8px 16px;padding:12px clamp(20px,4vw,64px);border-color:#dce2d5;background:#f7f8f2;font-size:1rem;letter-spacing:0;line-height:1.5}
+body.a1-harmonized .site-navigation a{min-height:44px;padding:10px 20px;border:1px solid transparent;border-radius:999px;color:#334d3e;font-weight:650;white-space:normal;overflow-wrap:normal}
+body.a1-harmonized .site-navigation a:hover{background:#e9efdf}
+body.a1-harmonized .site-navigation a[aria-current=page]{background:#e4ebda;border-color:#cad7bc;color:#213e2e}
+body.a1-harmonized .site-navigation a:focus-visible,body.a1-harmonized .beta-notice summary:focus-visible{outline:3px solid #31533d;outline-offset:3px}
+body.a1-harmonized .beta-notice{max-width:1160px;margin:12px auto 0;padding:0 24px;border:0;border-radius:14px;color:#465a4b;font-size:.9375rem;line-height:1.65}
+body.a1-harmonized .beta-notice summary{width:fit-content;max-width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;list-style:none;overflow-wrap:anywhere;font-size:.875rem;font-weight:600}
+body.a1-harmonized .beta-notice summary::-webkit-details-marker{display:none}
+body.a1-harmonized .beta-notice summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;height:20px;border:1px solid #b7c4af;border-radius:50%;font-size:1rem;line-height:1}
+body.a1-harmonized .beta-notice[open] summary::before{content:'−'}
+body.a1-harmonized .beta-notice-content{padding:8px 0 16px}
+body.a1-harmonized .beta-notice .beta-notice-title{font-size:.875rem;color:#31533d;letter-spacing:.035em}
+body.a1-harmonized .beta-notice .preview-notice{margin:12px 0 0;padding:12px 16px;border-radius:10px;background:#e9efdf;color:#334d3e;font-size:.9375rem}
+@media(max-width:700px){body.a1-harmonized .site-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px 12px;font-size:.875rem}body.a1-harmonized .site-navigation a{min-height:48px;padding:8px 6px;line-height:1.35}body.a1-harmonized .site-navigation a:last-child{grid-column:auto}body.a1-harmonized .beta-notice{margin-top:6px;padding:0 20px}body.a1-harmonized .beta-notice summary{font-size:.875rem}}
