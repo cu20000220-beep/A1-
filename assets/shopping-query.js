@@ -36,8 +36,8 @@
   const type=types.find(x=>x[1].test(normalized)) || (/반팔/.test(normalized) ? types[0] : null);
   const category=type?.[4] || categories.find(x=>x[1].test(normalized))?.[0] || 'all';
   const color=colors.find(x=>x[1].test(normalized));
-  // Do not silently widen a known but unsupported red request to any color.
-  if(/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|(?:^|\s)레드(?=$|\s)|\bred\b/i.test(normalized))throw TypeError('unsupported_color');
+  // Do not silently widen red or brown requests, even when a supported color is also named.
+  if(/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|(?:^|\s)레드(?=$|\s)|\bred\b|브라운|갈색|\bbrown\b/i.test(normalized))throw TypeError('unsupported_color');
   const gender=/공용|유니섹스|\bunisex\b/i.test(normalized)?'all':/여성|여자|\bwomen\b|\bfemale\b/i.test(normalized)?'women':/남성|남자|\bmen\b|\bmale\b/i.test(normalized)?'men':'all';
   if(/원\s*(?:이상|초과|부터|대|정도|내외|안팎)|\d[\d,.]*\s*(?:만|천)?\s*원?\s*(?:~|〜|～|–|-|부터)\s*\d|(?:^|\s)-\s*\d[\d,.]*\s*(?:만|천)?\s*원/.test(normalized))throw TypeError('unsupported_budget');
   const amounts=[...normalized.matchAll(/\d[\d,]*(?:\.\d+)?\s*만\s*(?:\d+\s*천\s*)?원|\d[\d,]*\s*천\s*원|\d[\d,]*\s*원/g)];if(amounts.length>1)throw TypeError('unsupported_budget');

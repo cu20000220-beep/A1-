@@ -179,3 +179,12 @@ test('unsupported red intent cannot silently become an any-color product search'
  assert.equal(Q.parse('티셔츠').color,'any');
  assert.equal(Q.parse('redwood t-shirt').color,'any');
 });
+
+test('explicit brown requests never become generic or another color in search or stylist chat',()=>{
+ for(const q of ['브라운 재킷','갈색 자켓','brown jacket','brown or black jacket','검정 또는 브라운 재킷']){
+  assert.throws(()=>Q.parse(q),{message:'unsupported_color'},q);
+  assert.throws(()=>Chat.refine(q,Q.parse('의류')),{message:'unsupported_color'},q);
+ }
+ assert.equal(Q.parse('Brownfield jacket').color,'any');
+ assert.equal(Q.parse('검정 재킷').color,'black');
+});
