@@ -13,6 +13,7 @@
     '여러 판매처의 옷을 내 취향과 체형에 맞춰 살펴보세요. A1은 옷을 직접 판매하지 않아요. 구매는 원래 판매처에서 진행합니다.': 'Explore clothing from different retailers with your style and proportions in mind. A1 helps you choose; purchases take place with the original retailer.',
     '내 스타일로 옷 찾기': 'Find my style',
     '내 사진으로 시작하기': 'Start with my photo',
+    '가상 피팅 스튜디오 열기': 'Open the fitting studio',
     '사진 없이도 시작할 수 있어요. 가격 조건은 원할 때만 추가하세요.': 'Start without a photo. Add a budget only when you want one.',
     'A1 스타일 연구를 위한 가상 모델': 'Fictional model for an A1 style study',
     '가상 모델 연구 이미지 · 판매 상품의 피팅 결과 아님': 'Fictional model study · not a retailer-product fitting result',
