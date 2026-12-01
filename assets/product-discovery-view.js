@@ -117,6 +117,7 @@
   '전체 코디를 만들기 위한 상품 정보가 부족합니다.':'There are too few product listings to build a complete outfit.',
   '전체 코디 추천':'Complete outfit recommendations','코디 표시 가격 합계 {amount}':'Listed outfit total · {amount}',
   '이 가격의 사이즈 옵션 {size}':'Size option at this price · {size}',
+  '판매처 표기 옵션 {size}':'Retailer-listed option {size}',
   '통화가 다르거나 가격이 미확인이라 합계를 계산할 수 없습니다.':'A total requires known prices in one currency.',
   '상품 교체':'Replace item','선택한 상품을 현재 조건의 코디에 넣을 수 없습니다.':'This item cannot be combined under the current outfit filters.',
   '코디 의류 함께 피팅하기 · 로컬 2D':'Try these outfit garments together · local 2D',
@@ -416,12 +417,13 @@
     outfitGroup.append(node('h4',I.t('전체 코디 추천')),list,node('p',total));
     if(reasons.length)outfitGroup.append(node('p',reasons.join(' · ')));
     const layers=outfit.items.filter(({slot})=>['tops','bottoms','outerwear'].includes(slot));
+    const expectedLayers=layers.map(({product})=>C.fittingProduct(catalog,product.id));
     if(layers.some(item=>item.slot==='tops')&&layers.some(item=>item.slot==='bottoms')&&document.querySelector('#ai-form')&&window.A1CatalogFitting?.openOutfit
-     &&layers.every(({product})=>C.fittingProduct(catalog,product.id))){
+     &&expectedLayers.every(Boolean)){
      const fit=node('button',I.t('코디 의류 함께 피팅하기 · 로컬 2D'));fit.type='button';fit.dataset.outfitFit='';
      fit.addEventListener('click',async event=>{
       if(!event.isTrusted||disposed||token!==revision)return;
-      fit.disabled=true;try{await window.A1CatalogFitting.openOutfit(layers.map(({product})=>product.id));}finally{if(fit.isConnected)fit.disabled=false;}
+      fit.disabled=true;try{await window.A1CatalogFitting.openOutfit(expectedLayers.map(product=>product.id),expectedLayers);}finally{if(fit.isConnected)fit.disabled=false;}
      });outfitGroup.append(fit);
     }
     outfitGroup.append(feedback);
@@ -439,7 +441,8 @@
    const checked=new Date(product.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    content.append(seller,node('h4',product.name));appendProductTags(content,product);
    if(!harmonized)content.append(price,date,node('p',I.t('표시 가격 · 배송과 최종 결제 금액은 판매처에서 확인하세요.')));
-   if(product.offerSize)content.append(node('p',I.t('이 가격의 사이즈 옵션 {size}',{size:product.offerSize})));
+   const option=[product.color,product.offerSize,product.offerSize?product.sizeSystem:null].filter(Boolean).join(' · ');
+   if(option)content.append(node('p',I.t('판매처 표기 옵션 {size}',{size:option})));
    if(product.material)content.append(node('p',I.t('소재 {material}',{material:product.material})));
    appendProportionEvidence(row,article,content);
    appendSuitability(content,row.suitability,{compact:harmonized});
@@ -460,13 +463,14 @@
    const current=()=>!disposed&&token===revision&&target.isConnected;
    actions.append(approvedLink(product,data,token,'productUrl','판매처에서 상품 보기','discoveryApprovedBuy'),approvedLink(product,data,token,'sourceUrl','출처 상품 페이지','discoveryApprovedSource'));
    const feedback=node('p');feedback.setAttribute('role','status');
-   if(C.fittingProduct(data,product.id)){
+   const expected=C.fittingProduct(data,product.id);
+   if(expected){
     const fit=node('button',I.t('내 사진에 이 상품 2D 배치'));fit.type='button';fit.dataset.discoveryApprovedFit=product.id;
     fit.addEventListener('click',async event=>{
      if(!event.isTrusted||!current())return;
      const fitting=window.A1CatalogFitting;
      if(!C.fittingProduct(data,product.id)||!fitting){I.setText(feedback,'상품 정보 또는 이미지 이용 조건이 변경되었습니다. 상품 정보를 다시 불러오세요.');return;}
-     fit.disabled=true;try{await fitting.open(product.id);}finally{if(current())fit.disabled=!C.fittingProduct(data,product.id);}
+     fit.disabled=true;try{await fitting.open(product.id,expected);}finally{if(current())fit.disabled=!C.fittingProduct(data,product.id);}
     });actions.append(fit);
    }else I.setText(feedback,'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.');
    content.append(actions,feedback);article.append(image,content);return article;
@@ -571,7 +575,7 @@
       if(!P.fittingProduct(manifest,data,id)){action.disabled=true;setFitState(note,'rights-unconfirmed');return;}
       if(!window.A1CatalogFitting?.openObserved){setFitState(note,'image-unavailable');return;}
       action.disabled=true;
-      try{await window.A1CatalogFitting.openObserved(id);}
+      try{await window.A1CatalogFitting.openObserved(id,fitting);}
       finally{if(!disposed&&token===revision&&image.naturalWidth>0)action.disabled=!P.fittingProduct(manifest,data,id);}
      });
      media.append(image,caption);image.src=product.imageUrl;article.prepend(media);

@@ -25,7 +25,7 @@
   if(a===null&&manifest.products.length===0)return {entries:Object.freeze([]),validUntil:null};
   fields(a,['basis','reference','recordedAt','validUntil','display','local2DFitting','externalProcessing']);
   if(a.basis!=='operator-attestation'||typeof a.reference!=='string'||!/^[a-z0-9-]{1,100}$/.test(a.reference)||a.display!==true||a.local2DFitting!==true||a.externalProcessing!==false)fail('product_image_authorization');
-  time(a.recordedAt,now);if(!Number.isSafeInteger(a.validUntil)||a.validUntil<=a.recordedAt||a.validUntil-a.recordedAt>7*86400000)fail('product_image_authorization_expired');
+  time(a.recordedAt,now);if(!Number.isSafeInteger(a.validUntil)||a.validUntil<=a.recordedAt)fail('product_image_authorization_expired');
   const entries=Object.freeze(manifest.products.map(entry=>{
    fields(entry,['id','productUrl','sourceImageUrl','imageUrl','delivery','sha256','bytes','width','height','imageKind','checkedAt']);
    const p=products.find(p=>p.id===entry.id);if(!p||ids.has(entry.id)||p.productUrl!==entry.productUrl||!safeRemoteImageUrl(entry.sourceImageUrl))fail('product_image_identity');
@@ -46,7 +46,8 @@
  }
  function displayProduct(manifest,observations,id,{now=Date.now()}={}){
   try{const images=validateManifest(manifest,observations,{now}),image=images.find(e=>e.id===id),product=D.validateSnapshot(observations,{now}).find(p=>p.id===id);if(!image||!product)return null;
-   return Object.freeze({...product,imageUrl:image.imageUrl,imageKind:image.imageKind,delivery:image.delivery,expiresAt:manifest.authorization.validUntil,sourceKind:'operator-authorized-observation',authorizationBasis:'operator-attestation'});
+   return Object.freeze({...product,sourceImageUrl:image.sourceImageUrl,imageUrl:image.imageUrl,imageKind:image.imageKind,delivery:image.delivery,
+    sha256:image.sha256,bytes:image.bytes,width:image.width,height:image.height,expiresAt:manifest.authorization.validUntil,sourceKind:'operator-authorized-observation',authorizationBasis:'operator-attestation'});
   }catch{return null;}
  }
  function fittingProduct(manifest,observations,id,{now=Date.now()}={}){

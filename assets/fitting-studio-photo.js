@@ -33,7 +33,8 @@
   function productHandoff() {
     const fragment = new URLSearchParams(location.hash.slice(1));
     const observed = fragment.get('fit-observed-product'), id = observed || fragment.get('fit-product');
-    return /^[A-Za-z0-9_.:-]{1,160}$/.test(id || '') ? { id, observed: Boolean(observed) } : null;
+    return /^[A-Za-z0-9_.:-]{1,160}$/.test(id || '')
+      ? { id, observed: Boolean(observed), key: fragment.get('fit-key') ?? undefined } : null;
   }
   let pending = null, mounted = false, revision = 0, lastTarget = 'fitting', needsReload = false, reloadReason = 'init';
   const scripts = new Map();
@@ -167,7 +168,7 @@
       if (handoff) {
         history.replaceState(null, '', location.pathname + location.search);
         const catalog = window.A1CatalogFitting;
-        await (handoff.observed ? catalog.openObserved(handoff.id) : catalog.open(handoff.id));
+        await (handoff.observed ? catalog.openObserved(handoff.id, handoff.key) : catalog.open(handoff.id, handoff.key));
         if (!catalog.current()) reveal(document.querySelector('#catalog-fitting-status'));
       }
       return true;

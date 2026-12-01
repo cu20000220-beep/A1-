@@ -237,6 +237,52 @@ test('fitting selection requires an intact current catalog row and a safe rights
  const absent=compile(approved());assert.equal(BrowserCatalog.fittingProduct(absent,product.id,now),null);assert.equal(BrowserCatalog.fittingProduct({version:1,generatedAt:null,products:[]},product.id,now),null);assert.equal(BrowserCatalog.fittingProduct(null,product.id,now),null);
 });
 
+test('approved variant and original image evidence survive import, review hashes and browser fitting',()=>{
+ const evidence={sourceProductId:'gid://shopify/Product/731',variantId:'gid://shopify/ProductVariant/663',
+  imageSha256:'a'.repeat(64),imageWidth:800,imageHeight:1200,
+  fittingImageSha256:'b'.repeat(64),fittingImageWidth:700,fittingImageHeight:1100};
+ const purchaseUrl='https://seller.example.test/items/fixture?variant=663';
+ const fittingImageUrl='https://images.example.test/approved-cutout.png';
+ const reviewed=approved([{...product,...evidence,purchaseUrl,offerSize:'M',sizeSystem:'KR',fittingImageUrl}],{fittingUseApproved:true});
+ const snapshot=compile(reviewed),row=BrowserCatalog.fittingProduct(snapshot,product.id,now);
+ assert.equal(row.productUrl,purchaseUrl);
+ assert.equal(row.offerSize,'M');
+ assert.equal(row.fittingImageUrl,fittingImageUrl);
+ for(const [field,value] of Object.entries(evidence))assert.equal(row[field],value);
+ assert.equal(C.validateSnapshot(snapshot,reviewed.manifest,now),snapshot);
+ const changed=structuredClone(snapshot);
+ changed.products[0].fittingImageSha256='c'.repeat(64);
+ assert.throws(()=>C.validateSnapshot(changed,reviewed.manifest,now),/snapshot_hash_mismatch/);
+ const csv='id,sourceProductId,variantId,imageSha256,imageWidth,imageHeight\n'+
+  `item,${evidence.sourceProductId},${evidence.variantId},${evidence.imageSha256},800,1200`;
+ assert.deepEqual(C.parseCsv(csv).products,[{id:'item',...Object.fromEntries(Object.entries(evidence).slice(0,5))}]);
+ assert.throws(()=>C.parseCsv('id,imageWidth\nitem,0x800'),/invalid_csv_image_dimension/);
+});
+
+test('partially verified images and mixed seller options are rejected before publication and fitting',()=>{
+ const sourceProductId='merchant-style-1',variantId='small-navy';
+ const imageSha256='a'.repeat(64),fittingImageUrl='https://images.example.test/approved-cutout.png';
+ const listing={...product,sourceProductId,variantId,imageSha256,imageWidth:800,imageHeight:1200,
+  fittingImageSha256:imageSha256,fittingImageUrl};
+ for(const patch of [
+  {sourceProductId:undefined}, {variantId:null}, {purchaseUrl:product.purchaseUrl+'?variant=large-red'},
+  {purchaseUrl:product.purchaseUrl+'?variant=small-navy&variation_id=small-navy'}, {imageWidth:undefined},
+  {imageWidth:1e9}, {fittingImageUrl:null}, {fittingImageWidth:800},
+  {fittingImageUrl:product.imageUrl,fittingImageSha256:'b'.repeat(64)}
+ ])assert.throws(()=>approved([{...listing,...patch}],{fittingUseApproved:true}),/catalog_product_evidence_invalid/);
+ const second={...listing,id:'offline-fixture-alt',variantId:'large-red',color:'red'};
+ assert.throws(()=>approved([listing,second],{fittingUseApproved:true}),/catalog_product_variant_conflict/);
+ const reviewed=approved([listing,{...second,purchaseUrl:product.purchaseUrl+'?variant=large-red'}],{fittingUseApproved:true});
+ const snapshot=compile(reviewed);
+ assert.equal(BrowserCatalog.validateSnapshot(snapshot,now).length,2);
+ const swapped=structuredClone(snapshot);
+ swapped.products[0].productUrl=product.purchaseUrl+'?variant=large-red';
+ assert.equal(BrowserCatalog.fittingProduct(swapped,product.id,now),null);
+ const conflicting=structuredClone(snapshot);
+ conflicting.products[1].productUrl=product.purchaseUrl;
+ assert.throws(()=>BrowserCatalog.validateSnapshot(conflicting,now),/catalog_product_variant_conflict/);
+});
+
 test('missing or blank seller-file stock can be recorded without collecting inventory',()=>{
  const listing={...product};delete listing.stock;
  const reviewed=approved([listing]),snapshot=compile(reviewed);

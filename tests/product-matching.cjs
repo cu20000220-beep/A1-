@@ -33,6 +33,17 @@ test('stock metadata never changes condition matching or ranking',()=>{
  assert.equal(new Set(result.matches.map(row=>row.score)).size,1);
  assert.deepEqual(result.excluded,[]);
 });
+test('approved listings without a price compete on garment evidence when there is no budget filter',()=>{
+ const approved={...product,fixture:false,sourceVerified:true};
+ const unknown={...approved,id:'approved-unknown-price',price:null};
+ const priced={...approved,id:'approved-priced',styles:['casual']};
+ const result=M.rank([priced,unknown],prefs,{now,allowUnknownPrice:true});
+ assert.deepEqual(result.matches.map(row=>row.product.id),[unknown.id,priced.id]);
+ assert.ok(result.matches[0].warnings.includes('price_unknown'));
+ assert.equal(result.matches.some(row=>row.reasons.includes('within_budget')),false);
+ assert.equal(M.rank([unknown],prefs,{now}).matches.length,0);
+ assert.equal(M.rank([{...unknown,fixture:true}],prefs,{now,mode:'fixture',allowUnknownPrice:true}).matches.length,0);
+});
 test('server composition defaults off and never treats a client-style truthy string as approval',async()=>{
  const {rankApprovedCatalog}=await import('../server/product-matching.mjs');
  const db={prepare(){throw new Error('no DB read without approval');}};

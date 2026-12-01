@@ -156,7 +156,7 @@
       return { core, items, price: priceSummary(items), reasons: coordination(items, conditions), score: score(core), rank: rank(core) };
     }).filter(candidate => compatible(candidate.items) && withinBudget(candidate.price));
     complete.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.reasons.length - a.reasons.length ||
-      Number(b.price.total !== null) - Number(a.price.total !== null) || a.rank - b.rank);
+      a.rank - b.rank);
     const winner = complete[0];
     if (!winner) return empty(Object.keys(retained).length ? 'invalid_selection' : 'empty');
 

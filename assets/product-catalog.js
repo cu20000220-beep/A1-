@@ -9,6 +9,41 @@
  const text=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
  const safeUrl=s=>{try{if(typeof s!=='string'||s.length>2048||/[\u0000-\u0020\u007f]/u.test(s)||/%(?:0a|0d)/i.test(s))return false;const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.hash&&!['localhost','127.0.0.1','[::1]'].includes(u.hostname)&&!/(?:^|\/)(?:apikey|api_key|access_token|token|secret)(?:\/|$)/i.test(decodeURIComponent(u.pathname))&&![...u.searchParams.keys()].some(k=>/redirect|return|url|callback|token|secret|key|email|session|auth|signature/i.test(k));}catch{return false;}};
  const safeBuyerUrl=s=>{if(!safeUrl(s))return false;try{const u=new URL(s),pathname=decodeURIComponent(u.pathname);return !/^\/*$/.test(pathname)&&!/(?:^|\/)(?:search|sch)(?:\/|$)/i.test(pathname)&&![...u.searchParams.keys()].some(k=>/^(?:q|query|keyword|_nkw)$/i.test(k));}catch{return false;}};
+ const sourceId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}$/.test(value);
+ const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+ const dimensions=(width,height)=>Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0&&width*height<=30_000_000;
+ function validProductEvidence(product){
+  const has=field=>Object.hasOwn(product,field);
+  if(has('sourceProductId')&&!sourceId(product.sourceProductId))return false;
+  if(has('variantId')){
+   if(!sourceId(product.variantId)||!has('sourceProductId')||!safeBuyerUrl(product.productUrl))return false;
+   const params=new URL(product.productUrl).searchParams;
+   const options=[...params.getAll('variant'),...params.getAll('variation_id')];
+   const storefrontOption=product.variantId.match(/^gid:\/\/shopify\/ProductVariant\/(\d+)$/)?.[1];
+   if(options.length>1||options.length===1&&options[0]!==product.variantId&&options[0]!==storefrontOption)return false;
+  }
+  if(['imageSha256','imageWidth','imageHeight'].some(has)&&
+   (!digest(product.imageSha256)||!dimensions(product.imageWidth,product.imageHeight)))return false;
+  if(['fittingImageSha256','fittingImageWidth','fittingImageHeight'].some(has)&&
+   (!digest(product.fittingImageSha256)||product.fittingRightsVerified!==true||!safeUrl(product.fittingImageUrl)))return false;
+  if(['fittingImageWidth','fittingImageHeight'].some(has)&&!dimensions(product.fittingImageWidth,product.fittingImageHeight))return false;
+  if(has('imageSha256')&&has('fittingImageSha256')&&product.imageUrl===product.fittingImageUrl){
+   if(product.imageSha256!==product.fittingImageSha256)return false;
+   if(has('fittingImageWidth')&&(product.imageWidth!==product.fittingImageWidth||product.imageHeight!==product.fittingImageHeight))return false;
+  }
+  return true;
+ }
+ function unambiguousVariants(products){
+  const variantsByUrl=new Map();
+  for(const product of products){
+   if(!product.variantId)continue;
+   const key=JSON.stringify([product.retailerName,product.productUrl]);
+   const value=JSON.stringify([product.sourceProductId,product.variantId]);
+   if(variantsByUrl.has(key)&&variantsByUrl.get(key)!==value)return false;
+   variantsByUrl.set(key,value);
+  }
+  return true;
+ }
  function validateSnapshot(snapshot,now=Date.now()){
   if(!Number.isSafeInteger(now)||now<=0||!snapshot||snapshot.version!==1||!Array.isArray(snapshot.products)||snapshot.products.length>100||snapshot.products.length&&(!Number.isSafeInteger(snapshot.generatedAt)||snapshot.generatedAt<=0||snapshot.generatedAt>now))throw TypeError('catalog_invalid');
   const ids=new Set();for(const p of snapshot.products){
@@ -33,10 +68,13 @@
    if(Object.hasOwn(p,'fittingImageUrl')||Object.hasOwn(p,'fittingRightsVerified')){
     if(!Object.hasOwn(p,'fittingImageUrl')||typeof p.fittingRightsVerified!=='boolean'||(p.fittingImageUrl===null?p.fittingRightsVerified!==false:!safeUrl(p.fittingImageUrl)||p.fittingRightsVerified!==true))throw TypeError('catalog_fitting_invalid');
    }
+   if(!validProductEvidence(p))throw TypeError('catalog_product_evidence_invalid');
    if(p.purchaseConditions!=null&&!text(p.purchaseConditions,300))throw TypeError('catalog_conditions_invalid');
    if(p.commercial&&(!p.commercial||typeof p.commercial.sponsored!=='boolean'||typeof p.commercial.affiliate!=='boolean'||(p.commercial.sponsored||p.commercial.affiliate)&&!text(p.commercial.label,160)))throw TypeError('catalog_commercial_invalid');
    ids.add(p.id);
-  }return O.deduplicate(snapshot.products).products.filter(p=>p.expiresAt>now);
+  }
+  if(!unambiguousVariants(snapshot.products))throw TypeError('catalog_product_variant_conflict');
+  return O.deduplicate(snapshot.products).products.filter(p=>p.expiresAt>now);
  }
  function fittingProduct(snapshot,id,now=Date.now()){
   if(typeof id!=='string')return null;
@@ -64,12 +102,12 @@
   const requestedSize=fold(selectedSize);
   const matchesSize=p=>!requestedSize||((!p.sizes.length||p.sizes.some(value=>fold(value)===requestedSize))&&(!p.offerSize||fold(p.offerSize)===requestedSize));
   const filtered=candidates.filter(matchesSize);
-  // Separate unknown prices before the legacy numeric scoring/comparison flow.
-  const priced=filtered.filter(p=>p.price!==null);
-  const organic=priced.filter(p=>!p.commercial?.sponsored),sponsored=priced.filter(p=>p.commercial?.sponsored);
+  const allowUnknownPrice=conditions.budget===null;
+  const eligible=allowUnknownPrice?filtered:filtered.filter(p=>p.price!==null);
+  const organic=eligible.filter(p=>!p.commercial?.sponsored),sponsored=eligible.filter(p=>p.commercial?.sponsored);
   const options={style:conditions.style,gender:conditions.gender,currency:conditions.currency,budget:conditions.budget===null?1e9:conditions.budget,size:selectedSize.length>20?'':selectedSize,color:conditions.color==='grey'?'any':conditions.color,occasion:conditions.occasion,avoid:[],bodyConsent,...(bodyConsent?{metrics}:{})};
   const suitability={conditions:{...conditions,size:selectedSize},preferences};
-  const ranking={now,mode:'approved',profile,suitability};
+  const ranking={now,mode:'approved',profile,suitability,allowUnknownPrice};
   const result=M.rank(organic,options,ranking);
   result.sponsored=M.rank(sponsored,options,ranking).matches;
   for(const match of [...result.matches,...result.sponsored]){
@@ -82,7 +120,7 @@
     &&currencyAndGender(product)&&!product.commercial?.sponsored)result.excluded.push({id:product.id,reason:'size_unavailable'});
   }
   const wardrobe=getSuitability();
-  result.priceUnconfirmed=filtered.filter(product=>{
+  result.priceUnconfirmed=allowUnknownPrice?[]:filtered.filter(product=>{
    if(product.price!==null||product.commercial?.sponsored||!currencyAndGender(product))return false;
    const reviewed=wardrobe?.assess(product,{...suitability,profile});
    if(!reviewed?.excluded)return true;
@@ -97,5 +135,5 @@
   const fields=Object.keys(input).filter(key=>key==='inseam'||product.sizeChart.circumferenceFields?.includes(key));
   return {status:product.sizeChart.kind,rows:product.sizeChart.rows.filter(r=>!size||r.size.toLowerCase()===size.trim().toLowerCase()).map(r=>({size:r.size,comparisons:fields.filter(k=>Number.isFinite(r[k])).map(k=>({field:k,user:input[k],seller:r[k],difference:r[k]-input[k]}))}))};
  }
- return Object.freeze({validateSnapshot,search,chartComparison,safeUrl,safeBuyerUrl,fittingProduct});
+ return Object.freeze({validateSnapshot,search,chartComparison,safeUrl,safeBuyerUrl,fittingProduct,validProductEvidence,unambiguousVariants});
 });

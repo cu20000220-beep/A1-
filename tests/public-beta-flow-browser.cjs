@@ -23,6 +23,7 @@ sources.push('fitting-studio.html','gltf-proof.html','assets/fitting-studio-view
 sources.push('assets/product-discovery.js','assets/product-images.js');
 sources.push('assets/studio-personal-model.js','assets/studio/male-sheet.png','assets/studio/female-sheet.png');
 sources.push('assets/product-catalog.js','assets/product-matching.js','assets/wardrobe-suitability.js','assets/wardrobe-preferences.js','assets/wardrobe-outfits.js');
+sources.push('assets/fitting-studio.js','assets/studio/look-study-model.webp','assets/studio/look-study-jacket.webp','assets/studio/look-study-result.webp','scripts/lib/product-catalog.cjs');
 function instrumentPage({realPose}){
  const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);window.__betaUrls=new Set();window.__betaSelections=0;window.__betaReady=0;window.__localReady=0;window.__betaFetches=[];window.__betaPolicyResponses=[];
  URL.createObjectURL=blob=>{const url=create(blob);__betaUrls.add(url);return url;};URL.revokeObjectURL=url=>{__betaUrls.delete(url);revoke(url);};
@@ -70,9 +71,15 @@ function privateApprovedFixture({fallback=false,weighted=false,outfit=false}={})
    const i=(y*png.width+x)*4,value=Math.floor(x/7)%2?65:125;
    png.data[i]=value;png.data[i+1]=value;png.data[i+2]=market==='us'?value+25:value-15;png.data[i+3]=255;
   }
-  rasters.set(imageUrl,PNG.sync.write(png));
+  const raster=PNG.sync.write(png),imageSha256=sha(raster);
+  rasters.set(imageUrl,raster);
+  Object.assign(products.at(-1),{sourceProductId:item,variantId:market+'-m',imageSha256,imageWidth:png.width,imageHeight:png.height,
+   fittingImageSha256:imageSha256,fittingImageWidth:png.width,fittingImageHeight:png.height});
  }
- const {snapshot}=compileCatalog({version:1,products},{version:1,sources},{now,inspect:true});
+ const payload={version:1,products},inputSha256=sha(JSON.stringify(payload));
+ const {digests}=compileCatalog(payload,{version:1,sources},{now,inputSha256,inspect:true});
+ const approvals={version:1,sources:sources.map(source=>({...source,inputSha256,productsSha256:digests[source.id]}))};
+ const {snapshot}=compileCatalog(payload,approvals,{now,inputSha256});
  return {snapshot,rasters};
 }
 function environment(flag,stats){
@@ -519,7 +526,9 @@ async function verifyRecommendedProduct2D(trial,imageFixture){
  await action.click();
  await lab.locator('#lab-garment-photo-figure:not([hidden])').waitFor();
  const original=lab.locator('#lab-retailer-original-image');
- assert.equal(await original.evaluate(image=>image.currentSrc),new URL(imageFixture.imageUrl,trial.host).href);
+ const renderedOriginal=await original.evaluate(image=>({url:image.currentSrc,source:image.dataset.sourceUrl}));
+ assert.equal(renderedOriginal.source,new URL(imageFixture.imageUrl,trial.host).href);
+ assert.match(renderedOriginal.url,/^blob:/,'the verified same-origin bytes provide the fitted raster');
  const selected=await page.evaluate(()=>A1CatalogFitting.current());
  assert.equal(selected.id,id);
  assert.equal(selected.stock,'unknown');
@@ -576,7 +585,7 @@ async function verifyApprovedJourney(trial,fixture){
   assert.equal(await card(product).locator('[data-discovery-approved-buy]').getAttribute('href'),product.productUrl);
   assert.equal(await card(product).locator('[data-discovery-approved-source]').getAttribute('href'),product.sourceUrl);
   assert.equal(await card(product).locator('img').getAttribute('src'),product.imageUrl);
-  assert.match(await card(product).innerText(),/사이즈 옵션 M/);
+  assert.ok((await card(product).innerText()).includes(`판매처 표기 옵션 ${product.color} · ${product.offerSize} · ${product.sizeSystem}`));
   assert.match(await card(product).innerText(),new RegExp(product.currency));
   assert.equal(await card(product).locator('[data-avatar-sample]').count(),0);
  }
@@ -638,7 +647,7 @@ async function verifyApprovedJourney(trial,fixture){
  const fitTarget=lab.locator('#lab-local-fit-target'),fitConsent=lab.locator('#lab-local-photo-consent'),fit=lab.locator('#lab-local-photo-fit');
  const canvas=lab.locator('#lab-local-photo-canvas'),sourceImage=lab.locator('#lab-retailer-original-image');
  const selectedPanel=lab.locator('#lab-selected-catalog'),buy=result.locator('[data-result-catalog-buy="'+us.id+'"]');
- const identityKeys=['id','offerSize','sizeSystem','imageUrl','fittingImageUrl','productUrl'];
+ const identityKeys=['id','sourceProductId','variantId','offerSize','sizeSystem','color','imageUrl','fittingImageUrl','imageSha256','fittingImageSha256','productUrl'];
  const identity=Object.fromEntries(identityKeys.map(key=>[key,us[key]]));
  const evidencePrefix=trial.host===origin?'PRIVATE-approved':'PRIVATE-preview-approved';
  async function assertSameProduct(){
@@ -913,6 +922,23 @@ async function verifyOutfitComposition(trial,fixture){
   {const trial=await prepare(browser,handlers,{entry:'/fitting-studio',policyMode:'false'});
    await verifyOfficialStudio(trial);
    report.cases.push({name:'production-studio-loads-real-default-nova-after-trusted-local-capability',serverFreeBeta:false,passed:true});
+   await trial.context.close();}
+  {const profile={width:744,height:1133,touch:true,dpr:2};
+   const trial=await prepare(browser,handlers,{...profile,host:previewOrigin,entry:'/fitting-studio'}),{page}=trial;
+   const study=page.locator('#look-benchmark');
+   await study.scrollIntoViewIfNeeded();
+   const sizes=await study.locator('img').evaluateAll(images=>Promise.all(images.map(async image=>{
+    await image.decode();return [image.naturalWidth,image.naturalHeight];
+   })));
+   assert.deepEqual(sizes,[[800,1000],[800,1000],[800,1000]]);
+   assert.match(await study.innerText(),/실험용 이미지.*데님 질감도 달라져/s);
+   assert.equal(await study.locator('[data-discovery-buy],[data-catalog-fit]').count(),0);
+   await study.screenshot({path:path.join(out,'studio-jacket-study.png')});
+   await study.getByRole('link',{name:'내 체형 분석과 상품 추천 열기'}).click();
+   assert.equal(new URL(page.url()).hash,'#studio-photo-flow');
+   assert.equal(await page.evaluate(()=>window.A1CatalogFitting?.current()??null),null);
+   networkClean(trial);
+   report.cases.push({name:'studio-loads-three-etamong-study-images-and-links-to-analysis-without-selecting-a-product',profile,researchImages:sizes.length,precomputed:true,actualRetailProduct:false,passed:true});
    await trial.context.close();}
   for(const policyMode of['failed','mime','timeout']){
    const trial=await prepare(browser,handlers,{policyMode,tamper:true}),{page}=trial;await trial.seen;

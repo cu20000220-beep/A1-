@@ -294,6 +294,12 @@ test('approved search preserves missing fields and separates unconfirmed prices 
   const unconfirmed = data.products.find(row => row.id === missing.id);
   for (const key of ['price', 'color', 'material', 'fit', 'seasons', 'sizeChart']) assert.equal(unconfirmed[key], null, key);
 
+  const withoutBudget = ApprovedCatalog.search(data, Query.parse('코트'), { now });
+  assert.deepEqual(withoutBudget.matches.map(row => row.product.id).sort(), [missing.id, quoted.id].sort());
+  assert.deepEqual(withoutBudget.priceUnconfirmed, []);
+  assert.equal(withoutBudget.matches.find(row => row.product.id === missing.id).product.price, null);
+  assert.ok(withoutBudget.matches.every(row => !row.reasons.includes('within_budget')));
+
   const broad = ApprovedCatalog.search(data, Query.parse('코트 6만원 이하'), { now });
   assert.deepEqual(broad.matches.map(row => row.product.id), [quoted.id]);
   assert.deepEqual(broad.priceUnconfirmed.map(row => row.id), [missing.id]);
