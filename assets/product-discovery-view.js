@@ -9,6 +9,7 @@
   '의류 추천 후보':'Clothing recommendations',
   '공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 옵션은 판매처에서 확인하세요.':'Recommendations are based on official product pages. Check current prices and options at the retailer.',
   '실제 상품사진 · 운영자 이용 승인':'Actual product photo · operator-authorized use',
+  '상품 사진 · 판매처 이용 범위 확인':'Product image · retailer usage scope reviewed',
   '이 상품 2D 피팅':'Try this product in 2D',
   '추천 상품 {count}개':'Recommended products ({count})',
   '이용 승인 상품':'Authorized product listings',
@@ -22,7 +23,7 @@
   '상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.':'Permission to use the original product image for 2D fitting could not be verified.',
   '2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.':'No product images have verified permission for 2D fitting.',
   '상품 원본 이미지 확인 중입니다.':'Checking the original product image.',
-  '상품 원본을 이용해 내 사진에서 2D로 비교합니다.':'Compare this garment on your photo in 2D using the original product image.',
+  '상품 원본으로 2D 피팅을 이용할 수 있습니다.':'You can try this item in 2D using the original product image.',
   '상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.':'The product photo could not load. The seller link remains available.',
   '상품 이미지 자료를 준비하지 못했습니다. 상품 정보와 판매처 링크는 계속 사용할 수 있습니다.':'Product-image information could not load. Product facts and seller links remain available.',
   '사진을 선택하고 분석한 뒤 내 사진 사용에 별도로 동의해주세요.':'Choose and analyze a photo, then separately consent to use your photo.',
@@ -308,7 +309,7 @@
   target.replaceChildren(heading,notice,guide,status,sourceStatus,fallback,imageStatus,retry,excludedStatus,approvedGroup,officialGroup,outfitGroup,unknown);target.hidden=true;
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
-   available:'상품 원본을 이용해 내 사진에서 2D로 비교합니다.',
+   available:'상품 원본으로 2D 피팅을 이용할 수 있습니다.',
    'rights-unconfirmed':'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.',
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
@@ -557,7 +558,7 @@
      if(!product)continue;
      const media=node('div');media.className='product-discovery-media';
      const image=node('img');image.className='product-discovery-photo';image.alt=product.name;image.referrerPolicy='no-referrer';image.loading='lazy';image.decoding='async';
-     const caption=node('p',I.t('실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
+     const caption=node('p',I.t(product.authorizationBasis==='supplier-reviewed'?'상품 사진 · 판매처 이용 범위 확인':'실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
      const action=node('button',I.t('이 상품 2D 피팅'));action.type='button';action.dataset.discoveryFit=id;action.disabled=true;
      image.addEventListener('load',()=>{
       if(disposed||token!==revision||!fitting||!image.naturalWidth)return;

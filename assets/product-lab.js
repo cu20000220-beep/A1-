@@ -497,6 +497,7 @@ function initializeProductLab(){
  I.register({
   '선택한 상품':'Selected product',
   '상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.':'Product-image permission reviewed · using your photo requires separate consent.',
+  '판매처의 이미지 이용 범위를 확인했습니다. 내 사진 사용에는 별도 동의가 필요합니다.':'The retailer’s image usage scope has been reviewed. Using your photo requires separate consent.',
   '판매처 상품 이미지를 확인하는 중입니다.':'Checking the seller product image.',
   '상품 이미지 준비 완료':'Product image ready',
   '판매처 이미지를 열지 못했습니다. 판매처 응답 또는 브라우저의 교차 출처 제한으로 이 상품은 피팅할 수 없습니다.':'The product image could not load. Seller delivery or the browser’s cross-origin restrictions prevented fitting.',
@@ -854,7 +855,9 @@ function initializeProductLab(){
   photoRights.checked=true;photoRights.closest('label').hidden=true;localFile.closest('label').hidden=true;
   photoFitButton.disabled=true;
   const observed=product.sourceKind==='operator-authorized-observation';
-  catalogPanel.hidden=false;catalogPanel.append(node('h4',t('선택한 상품')+': '+product.name),node('p',product.brand+' · '+product.retailerName),node('p',t(observed?'운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.')));
+  const permissionCopy=product.authorizationBasis==='supplier-reviewed'?'판매처의 이미지 이용 범위를 확인했습니다. 내 사진 사용에는 별도 동의가 필요합니다.':
+   observed?'운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.';
+  catalogPanel.hidden=false;catalogPanel.append(node('h4',t('선택한 상품')+': '+product.name),node('p',product.brand+' · '+product.retailerName),node('p',t(permissionCopy)));
   appendCatalogOption(catalogPanel,product);
   if(observed&&product.delivery==='remote-reference')catalogPanel.append(node('p',t('판매처 원격 상품사진 · 브라우저에서 이미지 처리가 허용되는 경우에만 배치할 수 있습니다.')));
   if(observed)catalogPanel.append(node('p',t('사이즈와 최종 가격은 판매처에서 확인하세요.')),node('p',t('의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.')));

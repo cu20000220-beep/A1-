@@ -97,3 +97,68 @@ test('an explicitly empty published manifest needs no current authorization and 
  assert.throws(()=>validateManifest({...empty,products:raw().products},facts,{now}));
  assert.throws(()=>validateManifest(auditedManifest,facts,{now}),{message:'product_image_authorization_expired'});
 });
+function supplierFixture(){
+ const now=Date.now(),day=86400000,privateCopies=raw().products.filter(row=>['musinsa-1168906','29cm-3423465'].includes(row.id));
+ const facts=observations();facts.observedAt=now;
+ const products=privateCopies.map(row=>{
+  facts.products.find(product=>product.id===row.id).checkedAt=now-1000;
+  return {...row,productCheckedAt:now-1000,productValidUntil:now+day,cacheValidUntil:null,supplierGrant:{
+   basis:'supplier-reviewed',sourceId:row.id.split('-')[0],reference:'private-synthetic-grant',productUrl:row.productUrl,
+   sourceImageUrl:row.sourceImageUrl,sourceImageSha256:null,recordedAt:now-30*day,validUntil:null,revokedAt:null,
+   display:true,local2DFitting:true,storage:false,externalProcessing:false
+  }};
+ });
+ return {now,day,manifest:{version:2,products},facts};
+}
+test('per-product reviewed grants outlive a legacy operator deadline but respect their own explicit expiry, revocation and display/fit scopes',()=>{
+ const {manifest,facts,now}=supplierFixture(),[first,second]=manifest.products;
+ const bothIds=manifest.products.map(row=>row.id);
+ assert.deepEqual(M.publicManifest(manifest,facts,{now}).products.map(row=>row.id),bothIds);
+ assert.equal(fittingProduct(manifest,facts,first.id,{now}).authorizationBasis,'supplier-reviewed');
+ assert.equal(fittingProduct(manifest,facts,first.id,{now}).expiresAt,first.productValidUntil);
+ assert.equal(fittingProduct(manifest,facts,first.id,{now}).productUrl,first.productUrl);
+ const legacy=published();assert.equal(M.publicManifest(legacy,facts,{now:Math.max(now,legacy.authorization.validUntil)}).products.length,0);
+ for(const change of [{validUntil:now},{revokedAt:now-1},{display:false}]){
+  const mixed=structuredClone(manifest);Object.assign(mixed.products[0].supplierGrant,change);
+  assert.deepEqual(M.publicManifest(mixed,facts,{now}).products.map(row=>row.id),[second.id]);
+  assert.equal(fittingProduct(mixed,facts,first.id,{now}),null);
+  assert.equal(fittingProduct(mixed,facts,second.id,{now}).imageUrl,second.sourceImageUrl);
+ }
+ first.supplierGrant.local2DFitting=false;
+ assert.equal(displayProduct(manifest,facts,first.id,{now}).imageUrl,first.sourceImageUrl);
+ assert.equal(fittingProduct(manifest,facts,first.id,{now}),null);
+});
+test('supplier evidence does not renew stale product details or an independently expiring cache',()=>{
+ const {manifest,facts,now}=supplierFixture(),[first,second]=manifest.products;
+ const updated=structuredClone(facts);updated.products.find(row=>row.id===first.id).checkedAt=now;
+ assert.deepEqual(M.publicManifest(manifest,updated,{now}).products.map(row=>row.id),[second.id]);
+ updated.products=updated.products.filter(row=>row.id!==first.id);
+ assert.deepEqual(M.publicManifest(manifest,updated,{now}).products.map(row=>row.id),[second.id]);
+ const stale=structuredClone(manifest);stale.products[0].productValidUntil=now;
+ assert.deepEqual(M.validateManifest(stale,facts,{now}).map(row=>row.id),[second.id]);
+ const copy=structuredClone(manifest),local=copy.products[0],sha='a'.repeat(64);
+ Object.assign(local,{delivery:'local-copy',imageUrl:'/assets/catalog-images/'+local.id+'.jpg',sha256:sha,bytes:10000,width:100,height:200,checkedAt:now-1000,cacheValidUntil:now});
+ Object.assign(local.supplierGrant,{storage:true,sourceImageSha256:sha});
+ assert.deepEqual(M.publicManifest(copy,facts,{now}).products.map(row=>row.id),[second.id]);
+ assert.equal(M.intakeProduct(copy,facts,local.id,{now}).sha256,sha,'an active grant may recache an expired local copy');
+ local.cacheValidUntil=now+1000;
+ assert.equal(fittingProduct(copy,facts,local.id,{now}).expiresAt,now+1000);
+ local.supplierGrant.validUntil=now;
+ assert.deepEqual(M.publicManifest(copy,facts,{now}).products.map(row=>row.id),[second.id],'shortening the supplier deadline does not invalidate another row');
+ local.supplierGrant.validUntil=null;
+ local.supplierGrant.storage=false;
+ assert.equal(displayProduct(copy,facts,local.id,{now}),null);
+ assert.throws(()=>M.intakeProduct(copy,facts,local.id,{now}),/product_image_storage_permission/);
+});
+test('a reviewed grant can never be assigned to a different original or permit caching unreviewed bytes',()=>{
+ const {manifest,facts,now}=supplierFixture(),[first]=manifest.products;
+ assert.throws(()=>M.intakeProduct(manifest,facts,first.id,{now}),/product_image_storage_permission/);
+ first.supplierGrant.storage=true;
+ assert.throws(()=>M.intakeProduct(manifest,facts,first.id,{now}),/product_image_source_bytes_required/);
+ for(const change of [{productUrl:'https://www.musinsa.com/products/9999999'},{sourceImageUrl:manifest.products[1].sourceImageUrl},{sourceId:'29cm'},{externalProcessing:true},{basis:'operator-attestation'},{validUntil:undefined}]){
+  const bad=structuredClone(manifest);Object.assign(bad.products[0].supplierGrant,change);
+  assert.throws(()=>M.publicManifest(bad,facts,{now}));
+ }
+ const other=structuredClone(manifest);const row=other.products[0];row.productUrl=row.supplierGrant.productUrl='https://www.musinsa.com/products/9999999';
+ assert.throws(()=>M.publicManifest(other,facts,{now}),/product_image_identity/);
+});

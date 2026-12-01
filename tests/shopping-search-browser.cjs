@@ -283,6 +283,7 @@ function privateProductPilot() {
 }
 
 async function verifyProductPilot(page, pilot, width, lang, requests) {
+  const screenshotStyle = 'header,.a1-skip-link{visibility:hidden!important}';
   await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').tap();
   await waitForRecommendations(page);
   assert.equal(await page.locator('#shopping-budget').inputValue(), '');
@@ -302,7 +303,7 @@ async function verifyProductPilot(page, pilot, width, lang, requests) {
   const fitButton = card.locator('[data-catalog-fit]');
   assert.equal(await fitButton.getAttribute('data-catalog-fit'), pilot.id);
   assert.equal((await fitButton.boundingBox()).height >= 44, true, 'touch fitting action has at least a 44px target');
-  await card.screenshot({ path: path.join(out, `private-pilot-recommendation-${lang}-${width}.png`) });
+  await card.screenshot({ path: path.join(out, `private-pilot-recommendation-${lang}-${width}.png`), style: screenshotStyle });
   await fitButton.tap();
   await page.locator('#lab-selected-catalog[data-image-state="ready"]').waitFor();
   assert.equal(await page.locator('#ai-result').isVisible(), false);
@@ -336,7 +337,7 @@ async function verifyProductPilot(page, pilot, width, lang, requests) {
   assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), []);
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['a1-fashion:language']);
   assert.equal(requests.some(url => /mediapipe|\/api\/|\.glb(?:$|\?)/i.test(url)), false);
-  await result.screenshot({ path: path.join(out, `private-pilot-headless-fit-${lang}-${width}.png`) });
+  await result.screenshot({ path: path.join(out, `private-pilot-headless-fit-${lang}-${width}.png`), style: screenshotStyle });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const buy = result.locator(`[data-result-catalog-buy="${pilot.id}"]`);
   assert.equal(await buy.getAttribute('href'), pilot.productUrl);

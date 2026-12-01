@@ -24,15 +24,27 @@ function privateObservations(stockMode,isolatedImage){
  if(isolatedImage)Object.assign(row,{name:'Private synthetic test top',type:'shirt',category:'tops',observedFeatures:[]});
  return facts;
 }
-function privateLocalCopy(){
+function privateLocalCopy({supplier=false}={}){
  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'a1-image-browser-PRIVATE-'));privateRoots.add(temporary);fs.mkdirSync(path.join(temporary,'assets'));
- fs.writeFileSync(path.join(temporary,'assets/product-images.json'),JSON.stringify(manifest()));
- const observations=privateObservations();fs.writeFileSync(path.join(temporary,'assets/observed-products.json'),JSON.stringify(observations));
- const receipt=require('../scripts/cache-product-image.cjs').intake({root:temporary,id,file:path.join(root,'assets/photos/coat.jpg'),write:true});
+ const observations=privateObservations(),input=path.join(root,'assets/photos/coat.jpg'),now=Date.now(),entry=manifest().products[0];
+ const cacheValidUntil=now+1800000;
+ let images=manifest();
+ if(supplier){
+  fs.mkdirSync(path.join(temporary,'catalog'));
+  fs.copyFileSync(path.join(root,'catalog/operator-collection-policy.json'),path.join(temporary,'catalog/operator-collection-policy.json'));
+  images={version:2,products:[{...entry,
+   supplierGrant:{basis:'supplier-reviewed',sourceId:'musinsa',reference:'private-browser-fixture-only',recordedAt:now-30*86400000,
+    validUntil:null,revokedAt:null,display:true,local2DFitting:true,storage:true,externalProcessing:false,
+    productUrl:entry.productUrl,sourceImageUrl:entry.sourceImageUrl,sourceImageSha256:sha(fs.readFileSync(input))},
+   productCheckedAt:observations.products.find(product=>product.id===id).checkedAt,productValidUntil:now+3600000,cacheValidUntil:null}]};
+ }
+ fs.writeFileSync(path.join(temporary,'assets/product-images.json'),JSON.stringify(images));
+ fs.writeFileSync(path.join(temporary,'assets/observed-products.json'),JSON.stringify(observations));
+ const receipt=require('../scripts/cache-product-image.cjs').intake({root:temporary,id,file:input,write:true,...(supplier?{cacheValidUntil}:{})});
  assert.equal(receipt.written,true);assert.equal(receipt.networkRequests,0);assert.equal(receipt.merchantDownloadVerified,false);
- const data=JSON.parse(fs.readFileSync(path.join(temporary,'assets/product-images.json'),'utf8')),entry=data.products[0],file=path.join(temporary,entry.imageUrl.slice(1));
- assert.equal(entry.delivery,'local-copy');assert.equal(sha(fs.readFileSync(file)),receipt.image.sha256);
- return{root:temporary,manifest:data,observations,entry,file,receipt};
+ const data=JSON.parse(fs.readFileSync(path.join(temporary,'assets/product-images.json'),'utf8')),cached=data.products[0],file=path.join(temporary,cached.imageUrl.slice(1));
+ assert.equal(cached.delivery,'local-copy');assert.equal(sha(fs.readFileSync(file)),receipt.image.sha256);
+ return{root:temporary,manifest:data,observations,entry:cached,file,receipt,cacheValidUntil};
 }
 function mockPose(){
  const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);window.__imageFlowUrls=new Set();window.__imageFlowSelections=0;
@@ -186,6 +198,24 @@ async function isolatedGarmentFitting(browser){
    for(const canvas of['#ai-clean-canvas','#lab-local-photo-canvas','#lab-garment-photo-preview'])assert.equal(await page.locator(canvas).evaluate(c=>c.width*c.height),1);assert.equal(await page.evaluate(()=>__imageFlowUrls.size),0);
    assert.equal(sha(fs.readFileSync(copy.file)),copy.receipt.image.sha256,'clearing consumer data does not mutate the public garment copy');assert.ok(trial.calls.some(request=>new URL(request.url).pathname===copy.entry.imageUrl));assert.equal(trial.calls.filter(request=>new URL(request.url).origin!==origin).length,0,'local-copy preview and fitting require no CDN/CORS request');cleanNetwork(trial);assert.deepEqual(trial.consoleErrors,[]);
    report.cases.push({name:'offline-intake-to-same-origin-local-2d',actualTemporaryIntake:true,localCopySha256:copy.receipt.image.sha256,changedPixels:changes,outsideOriginRequests:0,separateConsent:true,noReselection:true,privateFixtureOnly:true,passed:true});await trial.context.close();}
+  {const copy=privateLocalCopy({supplier:true}),trial=await prepare(browser,{width:744,lang:'ko',localCopy:copy}),{page}=trial;
+   await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').tap();
+   const resultCard=page.locator('#shopping-discovery [data-discovery-id="'+id+'"]');
+   const fit=resultCard.locator('[data-discovery-fit="'+id+'"]');await fit.waitFor({state:'visible'});
+   assert.match(await resultCard.innerText(),/판매처 이용 범위 확인/);
+   assert.equal(await resultCard.locator('[data-discovery-buy]').getAttribute('href'),merchant);
+   await fit.tap();await page.waitForFunction(()=>document.querySelector('#lab-local-fit-target')?.value==='portrait-headless');
+   const selected=await page.evaluate(()=>A1CatalogFitting.current());
+   assert.equal(selected.authorizationBasis,'supplier-reviewed');assert.equal(selected.id,id);assert.equal(selected.productUrl,merchant);
+   assert.equal(selected.sha256,copy.receipt.image.sha256);assert.equal(selected.expiresAt,copy.cacheValidUntil);
+   assert.equal(await page.locator('#ai-result').isVisible(),false);
+   await selectOutline(page);await page.locator('#lab-local-photo-consent').check();await page.locator('#lab-local-photo-fit').tap();
+   const rendered=page.locator('#lab-local-photo-result');await rendered.waitFor({state:'visible'});
+   assert.equal(await rendered.getAttribute('data-fit-target'),'portrait-headless');
+   assert.equal(await rendered.locator('[data-result-catalog-buy="'+id+'"]').getAttribute('href'),merchant);
+   assert.equal(trial.calls.filter(request=>new URL(request.url).origin!==origin).length,0);
+   await rendered.screenshot({path:path.join(out,'PRIVATE-supplier-grant-intake-headless.png')});
+   cleanNetwork(trial);report.cases.push({name:'indefinite-supplier-evidence-intake-and-no-photo-fit-with-independent-cache-deadline',privateFixtureOnly:true,passed:true});await trial.context.close();}
   for(const imageMode of ['error','corrupt']){
    const trial=await prepare(browser,{imageMode}),{page}=trial;
    await analyze(page);await card(page).scrollIntoViewIfNeeded();await card(page).locator('[data-discovery-fit-state="image-unavailable"]').waitFor();
