@@ -15,11 +15,9 @@
   '상품 또는 이미지의 확인 기간이 만료되었습니다.':'The product or image verification has expired.',
   '이 상품을 스튜디오에서 열기':'Open this product in the studio',
   '선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.':'The selected product could not be prepared. Select it again.',
-  '선택한 상품은 유지했습니다. 먼저 사진을 선택하고 분석한 뒤 이미지 사용에 동의해주세요.':'Your product is selected. Choose and analyze a photo, then consent to image use.',
   '판매처에서 이 상품 구매하기':'Buy this product at the seller',
   '상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.':'Product-image permission reviewed · using your photo requires separate consent.',
-  '코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.':'Outfit fitting supports one approved top, one approved bottom and an optional outer layer.',
-  '선택한 코디는 유지했습니다. 사진 분석 후 피팅 대상과 동의를 선택해주세요.':'Your outfit is selected. After photo analysis, choose the fitting target and consent to use it.'
+  '코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.':'Outfit fitting supports one approved top, one approved bottom and an optional outer layer.'
  });
  const reasons={rights:'선택한 상품의 이미지 미리보기 이용 권한이 확인되지 않았습니다.',missing:'현재 확인 가능한 상품 자료에 이 상품이 없습니다.',changed:'상품 옵션 또는 원본 이미지가 변경되었습니다. 추천 목록을 다시 불러와 선택해주세요.',expired:'상품 또는 이미지의 확인 기간이 만료되었습니다.',outfit:'코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.'};
  function status(message){let target=document.querySelector('#catalog-fitting-status');if(!target){target=document.createElement('p');target.id='catalog-fitting-status';target.setAttribute('role','status');(document.querySelector('#studio-photo-status')||document.querySelector('#shopping-query-status')||document.querySelector('#stylist-status')||document.querySelector('#ai-status')||document.querySelector('main')).after(target);}I.setText(target,message);return target;}
@@ -67,7 +65,7 @@
   if(token!==revision)return;
   // The public item ID and a digest of its public variant/image fields survive navigation.
   if(window.A1StudioPhotoFitting){
-   if(window.A1StudioPhotoFitting.snapshot().state!=='ready'&&!await window.A1StudioPhotoFitting.open('analysis'))return;
+   if(window.A1StudioPhotoFitting.snapshot().state!=='ready'&&!await window.A1StudioPhotoFitting.open('fitting'))return;
    if(token!==revision)return;
   }else if(!document.querySelector('#ai-form')){
    if(outfit)throw Error('outfit');
@@ -94,10 +92,11 @@
   checkExpiry();
   if(token!==revision)return;
   document.dispatchEvent(new CustomEvent('a1:catalog-fitting-selected',{detail:outfit?{ids:outfit.map(item=>item.id)}:{id}}));
-  const ready=Boolean(document.querySelector('#ai-result')&&!document.querySelector('#ai-result').hidden),target=document.querySelector(ready?'#lab-local-photo-fitting':'#ai-form');target?.scrollIntoView({block:'start'});
-  if(ready&&window.A1LabNavigation)await window.A1LabNavigation.open('#lab-local-photo-fitting');
+  const target='#lab-local-photo-fitting';
+  if(window.A1LabNavigation)await window.A1LabNavigation.open(target);
+  else document.querySelector(target)?.scrollIntoView({block:'start'});
   if(token!==revision)return;
-  status(ready?'':outfit?'선택한 코디는 유지했습니다. 사진 분석 후 피팅 대상과 동의를 선택해주세요.':'선택한 상품은 유지했습니다. 먼저 사진을 선택하고 분석한 뒤 이미지 사용에 동의해주세요.');
+  status('');
   const studioLink=document.querySelector('#catalog-fitting-studio-link');
   if(studioLink&&!outfit){
    const fragment=await fragmentFor(kind,product);

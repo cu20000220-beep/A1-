@@ -32,7 +32,7 @@
   '선택한 신체 비율을 반영했습니다. 상의를 바꿔 핏을 비교해보세요.': 'The selected body proportions are applied. Change the top to compare how it fits.',
   '3D 아바타를 준비하고 있습니다.': 'Preparing the 3D avatar.',
   '내 체형으로 의류 추천과 가상 피팅': 'Clothing recommendations and fitting for my proportions',
-  '사진을 분석하고 추천 상품을 찾아보세요. 이용 허락이 확인된 상품은 원본 이미지로 2D 피팅할 수 있습니다.': 'Analyze your photo to find clothing. Items with confirmed image permission can be tried in 2D.',
+  '이용 허락이 확인된 상품은 기본 가상 인물이나 분석한 사진에 원본 이미지로 2D 피팅할 수 있습니다.': 'Items with confirmed image permission can be fitted in 2D on a default studio character or an analyzed photo.',
   '분석 결과로 옷 찾기': 'Find clothes from my analysis',
   '맞춤형 실사 스타일 모델 · 2D': 'Personalized photoreal model · 2D',
   '기본 인물 선택': 'Choose the base model',
@@ -41,6 +41,9 @@
   '기존 스튜디오 정면 이미지의 체형을 사진상 비율과 입력 치수로 보정합니다. 얼굴에는 기준 인물의 원본을 사용합니다.': 'The existing front-facing studio image is reshaped using estimated proportions and entered measurements. The model retains its original face.',
   '맞춤 2D 모델을 만드는 중입니다.': 'Creating your personalized 2D model.',
   '맞춤 2D 모델을 표시했습니다.': 'Your personalized 2D model is ready.',
+  '기본 실사 스타일 모델 · 2D': 'Default photoreal model · 2D',
+  '기본 2D 모델을 준비하고 있습니다.': 'Preparing the default 2D model.',
+  '기본 2D 모델을 표시했습니다.': 'The default 2D model is ready.',
   '2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.': 'The 2D model could not load. Clothing recommendations and fitting on your photo are available.',
   '맞춤 2D 모델 다시 불러오기': 'Reload personalized 2D model',
   '사진상 비율을 사용하려면 사진 분석 화면에서 동의해 주세요. 현재는 상품 조건으로 추천합니다.': 'Allow proportion use in the photo analysis form to get tailored recommendations. These results use clothing preferences.',
@@ -50,7 +53,7 @@
  });
  if(workbench){
   I.setText(workbench.querySelector('#main-fitting-title'),'내 체형으로 의류 추천과 가상 피팅');
-  I.setText(workbench.querySelector('#main-fitting-intro'),'사진을 분석하고 추천 상품을 찾아보세요. 이용 허락이 확인된 상품은 원본 이미지로 2D 피팅할 수 있습니다.');
+  I.setText(workbench.querySelector('#main-fitting-intro'),'이용 허락이 확인된 상품은 기본 가상 인물이나 분석한 사진에 원본 이미지로 2D 피팅할 수 있습니다.');
  }
  I.setText(button, '내 체형으로 3D 피팅하기');
  const label = document.createElement('label'); label.className = 'avatar-reference-consent';
@@ -72,7 +75,8 @@
  let metrics = null, photoProportions = null, pending = null, revision = 0, navigation = 0, activeRequest = null, viewerObserver = null;
  let resumePersonalizedViewer = false;
  let studioMeasurements, studioConsent, recommendations, recommendedButton, conversation, chatTarget, personal, profileGuidance, wardrobePreferences;
- let portrait, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
+ let portrait, portraitTitle, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
+ let defaultPortraitRequested=false;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
  let avatarConditions = clothingConditions;
  const valid = value => value && Object.keys(value).sort().join(',') === 'legTorsoRatio,shoulderHipRatio'
@@ -98,25 +102,27 @@
   portraitOutput.replaceChildren(); portraitChanged();
  }
  async function updatePortrait(profile) {
-  const available=Boolean(profile&&Object.keys(profile).length);
-  portrait.hidden=!available;
-  if(!available){resetPortrait();portrait.dataset.state='idle';return;}
-  const model=portraitSelect.value,key=JSON.stringify([model,profile]);
+  const personalized=Boolean(profile&&Object.keys(profile).length);
+  portrait.hidden=!personalized&&!defaultPortraitRequested;
+  if(portrait.hidden){resetPortrait();portrait.dataset.state='idle';return;}
+  const title=personalized?'맞춤형 실사 스타일 모델 · 2D':'기본 실사 스타일 모델 · 2D';
+  I.setText(portraitTitle,title);
+  const model=portraitSelect.value,proportions=personalized?profile:{},key=JSON.stringify([model,proportions]);
   if(key===portraitKey)return;
   resetPortrait(); portraitKey=key;
   const request=new AbortController();portraitAbort=request;
   portrait.dataset.state='loading';portraitRetry.hidden=true;
-  I.setText(portraitStatus,'맞춤 2D 모델을 만드는 중입니다.');
+  I.setText(portraitStatus,personalized?'맞춤 2D 모델을 만드는 중입니다.':'기본 2D 모델을 준비하고 있습니다.');
   try{
    const renderer=portraitModule??=await import('./studio-personal-model.js');
    if(request.signal.aborted)return;
-   const rendered=await renderer.renderStudioModel(model,profile,{signal:request.signal});
+   const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal});
    if(request.signal.aborted){renderer.releaseStudioModel(rendered);return;}
    rendered.canvas.fittingLandmarks=rendered.landmarks;
    rendered.canvas.setAttribute('role','img');
-   rendered.canvas.setAttribute('aria-label',I.t('맞춤형 실사 스타일 모델 · 2D'));
+   rendered.canvas.setAttribute('aria-label',I.t(title));
    portraitResult=rendered;portraitOutput.replaceChildren(rendered.canvas);portrait.dataset.state='ready';
-   I.setText(portraitStatus,'맞춤 2D 모델을 표시했습니다.');portraitChanged();
+   I.setText(portraitStatus,personalized?'맞춤 2D 모델을 표시했습니다.':'기본 2D 모델을 표시했습니다.');portraitChanged();
   }catch{
    if(request.signal.aborted)return;
    portraitKey=null;portrait.dataset.state='error';portraitRetry.hidden=false;
@@ -168,6 +174,7 @@
   if(focus)reveal(personal);
  }
  function clearStudioInputs() {
+  defaultPortraitRequested=false;
   studioMeasurements?.clear();
   resetPortrait();
   if(portrait){portrait.hidden=true;portrait.dataset.state='idle';}
@@ -223,8 +230,8 @@
   profileGuidance=element('p','사진상 비율을 사용하려면 사진 분석 화면에서 동의해 주세요. 현재는 상품 조건으로 추천합니다.');
   const gallery=element('div');gallery.className='studio-personal-grid';
   portrait=element('section');portrait.id='studio-personal-model';portrait.dataset.state='idle';portrait.hidden=true;
-  const modelTitle=element('h4','맞춤형 실사 스타일 모델 · 2D');modelTitle.id='studio-personal-model-title';
-  portrait.setAttribute('aria-labelledby',modelTitle.id);
+  portraitTitle=element('h4','맞춤형 실사 스타일 모델 · 2D');portraitTitle.id='studio-personal-model-title';
+  portrait.setAttribute('aria-labelledby',portraitTitle.id);
   const modelLabel=element('label','기본 인물 선택');modelLabel.htmlFor='studio-personal-model-select';
   portraitSelect=element('select');portraitSelect.id=modelLabel.htmlFor;
   for(const [value,copy] of [['male','MODEL A · 기존 스튜디오 인물'],['female','MODEL B · 기존 스튜디오 인물']]){
@@ -235,7 +242,7 @@
   portraitRetry=element('button','맞춤 2D 모델 다시 불러오기');portraitRetry.type='button';portraitRetry.hidden=true;
   const renderPortrait=()=>void updatePortrait(studioMeasurements?.current());
   portraitRetry.addEventListener('click',renderPortrait);portraitSelect.addEventListener('change',renderPortrait);
-  portrait.append(modelTitle,modelLabel,portraitSelect,portraitOutput,portraitStatus,portraitRetry,
+  portrait.append(portraitTitle,modelLabel,portraitSelect,portraitOutput,portraitStatus,portraitRetry,
    element('p','기존 스튜디오 정면 이미지의 체형을 사진상 비율과 입력 치수로 보정합니다. 얼굴에는 기준 인물의 원본을 사용합니다.'));
   const manual = document.createElement('section'); manual.id = 'avatar-proportion-input';
   const manualLabel = document.createElement('label'); manualLabel.className = 'check';
@@ -247,6 +254,7 @@
    manual.prepend(manualLabel);
    studioConsent.addEventListener('change', () => {
     if(studioConsent.checked){applyStudioFit();return;}
+    if(defaultPortraitRequested){studioMeasurements.clear();applyStudioFit();return;}
     revoke();
    });
   }
@@ -378,7 +386,14 @@
   signal('a1:gltf-suspend');
  }
  mountPersonal();
- window.A1StudioPortrait=Object.freeze({fittingTarget:()=>personal.hidden||portrait.hidden||portrait.dataset.state!=='ready'?null:portraitResult?.canvas||null});
+ window.A1StudioPortrait=Object.freeze({
+  fittingTarget:()=>personal.hidden||portrait.hidden||portrait.dataset.state!=='ready'?null:portraitResult?.canvas||null,
+  prepareDefault(){
+   if(!result.hidden||defaultPortraitRequested)return;
+   defaultPortraitRequested=true;
+   showPersonal(false);
+  }
+ });
  document.addEventListener('a1:analysis-ready', event => {
   const autoFit=consent.checked,reopen=resumePersonalizedViewer||Boolean(activeRequest?.useReference);
   clear();

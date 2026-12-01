@@ -72,6 +72,45 @@ async function prepare(context,snapshot,calls,{lang='ko',cors=true}={}){
  await routeContext(context,snapshot,calls,{cors});await context.addInitScript(pose);const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(lang=>A1I18n.setLanguage(lang),lang);await page.locator('#shopping-query').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#shopping-search-form button').click();await page.waitForSelector('[data-catalog-id="'+itemId+'"]');return {page,errors};
 }
 async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
+async function verifyOptionalManualProfile(browser){
+ const context=await browser.newContext({viewport:{width:744,height:1133},hasTouch:true,isMobile:true}),calls=[];
+ const {page,errors}=await prepare(context,fixture(),calls);
+ try{
+  await page.locator('[data-catalog-fit="'+itemId+'"]').click();
+  const portrait=page.locator('#studio-personal-model[data-state="ready"]');
+  const fittingTarget=page.locator('#lab-local-fit-target'),result=page.locator('#lab-local-photo-result');
+  const originalCanvas=async()=>portrait.locator('canvas').evaluate(canvas=>canvas.toDataURL());
+  await portrait.waitFor();
+  const defaultShape=await originalCanvas();
+  const measurements=page.locator('#avatar-proportion-input');
+  await measurements.locator('summary').click();
+  await measurements.locator('[data-proportion-field="shoulderWidthCm"]').fill('50');
+  await measurements.locator('[data-proportion-field="hipWidthCm"]').fill('33');
+  await measurements.locator('#avatar-proportion-apply').click();
+  assert.equal(await originalCanvas(),defaultShape,'unconsented measurements cannot change the default portrait');
+  const consent=measurements.locator('#avatar-proportion-consent');
+  await consent.check();
+  await portrait.waitFor();
+  assert.notEqual(await originalCanvas(),defaultShape);
+  assert.equal(await fittingTarget.inputValue(),'portrait-headless');
+  await page.locator('#lab-local-photo-consent').check();
+  await page.locator('#lab-local-photo-fit').click();
+  await result.waitFor();
+  assert.equal(await result.getAttribute('data-product-id'),itemId);
+  assert.equal(await result.locator('[data-result-catalog-buy]').getAttribute('href'),purchase);
+  assert.equal(await page.locator('#ai-photo').inputValue(),'');
+  assert.equal(await page.locator('#ai-result').isVisible(),false);
+  await consent.uncheck();
+  await portrait.waitFor();
+  assert.equal(await originalCanvas(),defaultShape);
+  assert.equal(await result.isVisible(),false);
+  assert.equal(await page.locator('#lab-local-photo-canvas').evaluate(c=>c.width*c.height),1);
+  assert.equal(await measurements.locator('[data-proportion-field="shoulderWidthCm"]').inputValue(),'');
+  assert.ok(!calls.some(call=>/shoulderWidth|hipWidth|mediapipe\/|\.glb(?:\?|$)/i.test(call.url)));
+  assert.deepEqual(errors,[]);
+  console.log('Optional manual profile: MODEL A/B works without photo analysis, opt-in changes the default proportions, and revocation erases fitting pixels and measurements.');
+ }finally{await context.close();}
+}
 async function verifyRefreshedSelection(browser){
  const context=await browser.newContext({viewport:{width:820,height:1180}}),calls=[],snapshot=fixture();
  const product={...snapshot.products[0],sourceProductId:'TEST-STYLE',variantId:'TEST-BLACK-M'};
@@ -83,6 +122,8 @@ async function verifyRefreshedSelection(browser){
   const studio=page.locator('#catalog-fitting-studio-link:not([hidden])');await studio.waitFor();
   const studioUrl=new URL(await studio.getAttribute('href'),origin);
   assert.match(studioUrl.hash,/fit-key=[a-f0-9]{64}$/);
+  await page.locator('#lab-selected-catalog[data-image-state="ready"]').waitFor();
+  assert.equal(calls.filter(row=>row.url.endsWith('/fitting.jpg')).length,1,'the current approved item is fetched without a photo');
   for(const [products,message] of [
    [[{...product,variantId:'TEST-NAVY-M'}],/옵션 또는 원본 이미지/],
    [[{...product,fittingImageUrl:null,fittingRightsVerified:false}],/권한/],
@@ -100,7 +141,7 @@ async function verifyRefreshedSelection(browser){
   await reopened.locator('#catalog-fitting-status').filter({hasText:/옵션 또는 원본 이미지/}).waitFor();
   assert.equal(await reopened.evaluate(()=>A1CatalogFitting.current()),null);
   assert.equal(new URL(reopened.url()).hash,'');
-  assert.equal(calls.filter(row=>row.url.endsWith('/fitting.jpg')).length,0,'stale selections must never fetch a wrong garment');
+  assert.equal(calls.filter(row=>row.url.endsWith('/fitting.jpg')).length,1,'stale selections must never fetch another garment');
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
  console.log('Fresh selection rejects changed variants, rights revocation and deleted products, including a stale studio handoff.');
@@ -218,8 +259,8 @@ async function verifyLayeredOutfit(browser){
   const snapshot=fixture(true,Date.now(),[],stock),context=await browser.newContext({viewport:{width,height:1180},hasTouch:true,isMobile:true,locale:lang==='ko'?'ko-KR':'en-US'}),calls=[];const {page,errors}=await prepare(context,snapshot,calls,{lang});
   const buy=page.locator('[data-catalog-id="'+itemId+'"] [data-catalog-buy]');assert.equal(await buy.getAttribute('href'),purchase);await buy.evaluate(a=>{a.href='https://www.musinsa.com/products/UNREVIEWED-ITEM';});await buy.click();assert.equal(new URL(page.url()).origin,origin,'tampered known-merchant item URL must not navigate');await buy.evaluate((a,url)=>{a.href=url;},purchase);
   if(width===390){
-   // The stylist transfers only a public ID, then the main page requires a new
-   // local analysis and separate personal-photo consent. No private handoff.
+   // The stylist transfers only a public ID. Choosing the visitor-photo target
+   // then requires new local analysis and separate consent. No private handoff.
    await page.goto(origin+'/stylist',{waitUntil:'networkidle'});await page.evaluate(()=>A1I18n.setLanguage('en'));await page.locator('#stylist-message').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#stylist-send').click();await page.waitForSelector('[data-stylist-catalog-fitting="'+itemId+'"]');await page.locator('[data-stylist-catalog-fitting="'+itemId+'"]').click();await page.waitForURL(origin+'/');await page.waitForFunction(id=>window.A1CatalogFitting?.current()?.id===id,itemId);assert.equal(new URL(page.url()).hash,'','public handoff fragment is removed');assert.equal(await page.locator('#ai-result').isVisible(),false);await analyze(page);
   }else{
    await page.locator('[data-catalog-fit="'+itemId+'"]').click();
@@ -246,6 +287,7 @@ async function verifyLayeredOutfit(browser){
  // fulfill responses do not consistently enforce native CORS headers. An image
  // denial must show a local fallback, never trigger a proxy/bypass retry.
  {const context=await browser.newContext({viewport:{width:820,height:1180}}),calls=[];const {page,errors}=await prepare(context,fixture(),calls,{cors:false});await analyze(page);await page.locator('[data-catalog-fit="'+itemId+'"]').click();await page.waitForFunction(()=>document.querySelector('#lab-local-photo-status')?.textContent.includes('판매처 이미지'));assert.equal(await page.locator('#lab-local-photo-result').isVisible(),false);assert.equal(await page.locator('#lab-garment-photo').isVisible(),true,'safe local-file alternative remains usable');assert.equal(await page.locator('#lab-garment-photo-rights').isChecked(),false);assert.deepEqual(errors,[]);assert.equal(calls.filter(r=>r.url.includes('/fitting.jpg')).length,1,'no proxy or automatic bypass retry');await context.close();console.log('Simulated cross-origin response block: visible explanation, no pixels/proxy/retry, local garment-photo fallback remains.');}
+ await verifyOptionalManualProfile(browser);
  await verifyRefreshedSelection(browser);
  await verifyLocalImagePin(browser);
  await verifyLayeredOutfit(browser);

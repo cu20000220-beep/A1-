@@ -9,7 +9,7 @@
   '의류 추천 후보':'Clothing recommendations',
   '공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 옵션은 판매처에서 확인하세요.':'Recommendations are based on official product pages. Check current prices and options at the retailer.',
   '실제 상품사진 · 운영자 이용 승인':'Actual product photo · operator-authorized use',
-  '내 사진에 이 상품 2D 배치':'Place this product on my photo in 2D',
+  '이 상품 2D 피팅':'Try this product in 2D',
   '추천 상품 {count}개':'Recommended products ({count})',
   '이용 승인 상품':'Authorized product listings',
   '이용 승인 상품 · 체형 맞춤 추천':'Authorized listings for your proportions',
@@ -465,7 +465,7 @@
    const feedback=node('p');feedback.setAttribute('role','status');
    const expected=C.fittingProduct(data,product.id);
    if(expected){
-    const fit=node('button',I.t('내 사진에 이 상품 2D 배치'));fit.type='button';fit.dataset.discoveryApprovedFit=product.id;
+    const fit=node('button',I.t('이 상품 2D 피팅'));fit.type='button';fit.dataset.discoveryApprovedFit=product.id;
     fit.addEventListener('click',async event=>{
      if(!event.isTrusted||!current())return;
      const fitting=window.A1CatalogFitting;
@@ -558,7 +558,7 @@
      const media=node('div');media.className='product-discovery-media';
      const image=node('img');image.className='product-discovery-photo';image.alt=product.name;image.referrerPolicy='no-referrer';image.loading='lazy';image.decoding='async';
      const caption=node('p',I.t('실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
-     const action=node('button',I.t('내 사진에 이 상품 2D 배치'));action.type='button';action.dataset.discoveryFit=id;action.disabled=true;
+     const action=node('button',I.t('이 상품 2D 피팅'));action.type='button';action.dataset.discoveryFit=id;action.disabled=true;
      image.addEventListener('load',()=>{
       if(disposed||token!==revision||!fitting||!image.naturalWidth)return;
       const valid=P.fittingProduct(manifest,data,id);

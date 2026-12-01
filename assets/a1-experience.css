@@ -60,6 +60,8 @@ body.a1-harmonized #shopping-interpreted h2 { font-size: 1rem; }
 body.a1-harmonized #shopping-interpreted dt { font-size: .875rem; }
 body.a1-harmonized #shopping-interpreted dd { font-size: .9375rem; }
 body.a1-harmonized #shopping-style-advice:empty { padding: 0; border: 0; }
+body.a1-harmonized #shopping-search .catalog-card [data-catalog-option] { font-weight: 600; }
+body.a1-harmonized #shopping-search .catalog-card [data-catalog-fit] { min-height: 44px; }
 body.a1-harmonized #shopping-search > p { font-size: .9375rem; color: var(--muted); }
 body.a1-harmonized #shopping-search > details:not([class]) { font-size: .875rem; }
 body.a1-harmonized #main-fitting-studio { max-width: 1300px; padding: 46px 0; border-top: 1px solid var(--line); }
