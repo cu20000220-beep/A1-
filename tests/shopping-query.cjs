@@ -169,3 +169,13 @@ test('explicit seasonal preferences carry across local conversation in both lang
  assert.throws(()=>Q.parse('봄 가을 셔츠'),/unsupported_season/);
  for(const row of Q.links(summer))assert.match(row.searchTerm,/여름용/);
 });
+
+test('unsupported red intent cannot silently become an any-color product search',()=>{
+ for(const q of ['빨간 티셔츠','빨간색 셔츠','빨강 티셔츠','붉은 재킷','적색 바지','레드 티셔츠','red t-shirt','red and black shirt']){
+  assert.throws(()=>Q.parse(q),{message:'unsupported_color'},q);
+ }
+ assert.equal(Q.parse('검정 슬랙스').color,'black');
+ assert.equal(Q.parse('흰 셔츠').color,'white');
+ assert.equal(Q.parse('티셔츠').color,'any');
+ assert.equal(Q.parse('redwood t-shirt').color,'any');
+});

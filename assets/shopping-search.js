@@ -17,6 +17,7 @@
  '해석한 검색 조건':'Interpreted search conditions','의류 종류':'Clothing type','색상':'Color','핏':'Fit','용도':'Purpose','컬렉션':'Collection',
  '예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'Enter one upper budget, such as “50,000원 이하”.',
  '제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':'Exclusion conditions are not supported yet. Enter the color and fit you want.',
+ '빨간색 검색은 아직 지원하지 않습니다. 색상 조건을 빼거나 다른 색으로 검색해 주세요.':'Red is not supported yet. Remove the color condition or try another color.',
  '비교표를 가로로 밀면 사이즈·확인 시각·구매 조건·출처를 볼 수 있습니다.':'Swipe the comparison table sideways to see sizes, verification times, purchase conditions and sources.',
  'A1 FASHION은 의류 검색·비교·추천 플랫폼입니다. 주문·결제·배송·반품은 해당 판매처에서 진행합니다.':'A1 FASHION helps you search, compare and choose clothing. Orders, payment, delivery and returns are handled by the external seller.',
  '배송지':'Delivery destination','광고 상품':'Sponsored products','배송 국가':'Delivery country','대한민국':'South Korea','미국':'United States','일본':'Japan','영국':'United Kingdom','독일':'Germany','프랑스':'France',
@@ -327,7 +328,7 @@
    render();renderCatalog();return true;
   }catch(error){
    conditions=null;invalidQuery=true;render();renderCatalog();
-   tx('#shopping-query-status',error.message==='unsupported_season'?'한 번에 계절 하나를 선택하세요.':error.message==='unsupported_exclusion'?'제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':error.message==='currency'?'원화 예산은 KRW에서 검색해주세요. 통화를 바꿀 때 임의 환산하지 않습니다.':/budget/.test(error.message)?'예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.');
+   tx('#shopping-query-status',error.message==='unsupported_color'?'빨간색 검색은 아직 지원하지 않습니다. 색상 조건을 빼거나 다른 색으로 검색해 주세요.':error.message==='unsupported_season'?'한 번에 계절 하나를 선택하세요.':error.message==='unsupported_exclusion'?'제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':error.message==='currency'?'원화 예산은 KRW에서 검색해주세요. 통화를 바꿀 때 임의 환산하지 않습니다.':/budget/.test(error.message)?'예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.');
    return false;
   }
  }
