@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1796125958051,
+  "observedAt": 1796187558332,
   "products": [
     {
       "id": "musinsa-996498",
@@ -398,6 +398,39 @@
       "material": "폴리에스터 100%",
       "variantId": "P00000RO000F",
       "offerSize": "Free(95~105)"
+    },
+    {
+      "id": "wikimedia-144573623-330289193",
+      "name": "Globe black t-shirt (Unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "black",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2600,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "Small"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289193",
+      "sourceUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289193",
+      "checkedAt": 1796187558332,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 상품 144573623 · Black / Small · SKU 76647-21-S.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "330289193",
+      "offerSize": "Small"
     }
   ]
 }

@@ -169,7 +169,8 @@
   };
   target.append(credit.author,' · ',link(credit.sourcePage,'Wikimedia Commons'),' · ',
    link(credit.licenseUrl,'CC BY-SA 3.0'),' · ',
-   I.t(modified?'의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'원본 사진 · 변형 없음'));
+   I.t(modified?'의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'원본 사진 · 변형 없음'),' · ',
+   I.t('2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.'));
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.

@@ -509,6 +509,7 @@ function initializeProductLab(){
   '상품 이미지를 2D 피팅에 사용할 수 없습니다.':'The product image could not be used for 2D fitting.',
   '이 상품의 공식 페이지를 확인하거나 이용 권한이 있는 의류 사진을 직접 선택하세요.':'Visit the official product page or choose a garment image you have permission to use.',
   '상품 원본 이미지':'Original product image',
+  '2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.':'Design reference using the 2013 public photograph. The purchase link selects the current Black/Small option. Check actual dimensions and fit with the seller.',
   '원본 사진 · 변형 없음':'Original photo · unmodified',
   '의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'Local 2D composite with the garment photo cropped, resized and positioned',
   '공개 라이선스 상품 사진 · 내 사진 사용에는 별도 동의가 필요합니다.':'Publicly licensed product photograph · using your own photo requires separate consent.',

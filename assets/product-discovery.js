@@ -131,12 +131,13 @@
    ids.add(product.id);urls.add(product.productUrl);return Object.freeze(product);
   }));
  }
+ const priceAmount=product=>product.id===wikimediaPilot.id&&product.currency==='USD'&&product.priceKind==='page-observation'?product.price/100:product.price;
  function conditions(value){
   if(typeof value==='string')value=Q.parse(value);
   record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size']);
   const out={type:value.type??'clothing',category:value.category??'all',color:value.color??'any',gender:value.gender??'all',fit:value.fit??'any',budget:value.budget??null,currency:value.currency??'KRW',style:value.style??'all',purpose:value.purpose??'any',season:value.season??'any',occasion:value.occasion??'all',size:value.size??''};
   if(!types.includes(out.type)||!['all',...categories].includes(out.category)||!colors.includes(out.color)||!['all','men','women'].includes(out.gender)||!fits.includes(out.fit)
-   ||out.currency!=='KRW'||out.budget!==null&&(!Number.isSafeInteger(out.budget)||out.budget<0||out.budget>1e9)||!['all','minimal','casual','classic','streetwear'].includes(out.style)
+   ||!['KRW','USD'].includes(out.currency)||out.budget!==null&&(!Number.isFinite(out.budget)||out.currency==='KRW'&&!Number.isSafeInteger(out.budget)||out.budget<0||out.budget>1e9)||!['all','minimal','casual','classic','streetwear'].includes(out.style)
    ||!['any','work','event','sport','daily'].includes(out.purpose)||!['any',...Q.SEASONS].includes(out.season)||!['all','work','event','casual'].includes(out.occasion)||typeof out.size!=='string'||out.size.length>30)fail('discovery_conditions_invalid');
   out.size=out.size.trim();
   return out;
@@ -179,19 +180,21 @@
    ||b.seasonConfidence-a.seasonConfidence
    ||b.priceFreshness-a.priceFreshness
    ||Number(b.row.product.price!==null)-Number(a.row.product.price!==null)||b.row.product.checkedAt-a.row.product.checkedAt;
+  const normalizeSize=getSuitability()?.normalizeSize;
   for(const product of products){
+   if(p.currency==='USD'&&p.budget===null&&product.currency!=='USD')continue;
    let reason=null;
    const observedText=[product.name,...product.observedFeatures].join(' · ');
    const suitability=purposeMatch(product,purpose,observedText);
    const seasonEvidence=seasonMatch(product,p.season);
    const stale=now-product.checkedAt>24*3600000;
-   const comparablePrice=product.currency===p.currency?product.price:null;
+   const comparablePrice=product.currency===p.currency&&product.price!==null?priceAmount(product):null;
    if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
    else if(!typeMatches(product,p.type))reason='type_mismatch';
    else if(p.color!=='any'&&knownChoice(product.color)&&product.color!==p.color)reason='color_mismatch';
    else if(p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
    else if(p.fit!=='any'&&knownChoice(product.fit)&&product.fit!==p.fit)reason='fit_mismatch';
-   else if(p.size&&product.sizes.length&&!product.sizes.some(s=>s.toLowerCase()===p.size.toLowerCase()))reason='size_mismatch';
+   else if(p.size&&product.sizes.length&&!product.sizes.some(s=>(normalizeSize?.(s)??s.toLowerCase())===(normalizeSize?.(p.size)??p.size.toLowerCase())))reason='size_mismatch';
    else if(p.budget!==null&&comparablePrice!==null&&comparablePrice>p.budget)reason='over_observed_budget';
    else if(suitability<0)reason='purpose_not_supported';
    else if(p.season!=='any'&&!seasonEvidence)reason=product.seasons?'season_mismatch':'season_unconfirmed';
@@ -239,5 +242,5 @@
   return Number.isSafeInteger(now)&&product?.stock==='in_stock'&&Number.isSafeInteger(product.checkedAt)
    &&product.checkedAt>0&&product.checkedAt<=now&&now-product.checkedAt<24*3600000;
  }
- return Object.freeze({wikimediaPilot,validateSnapshot,search,safeProductUrl,currentlyAvailable});
+ return Object.freeze({wikimediaPilot,priceAmount,validateSnapshot,search,safeProductUrl,currentlyAvailable});
 });

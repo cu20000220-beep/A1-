@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const M=require('../assets/product-images.js'),D=require('../assets/product-discovery.js');
 const {validateLocalCopies}=require('../scripts/lib/product-image-store.cjs');
-const published=()=>JSON.parse(fs.readFileSync(require.resolve('../assets/product-images.json'),'utf8'));
+const published=()=>structuredClone(require('./fixtures/legacy-product-images.json'));
 // Mutation fixtures explicitly model unverified remote references, regardless
 // of whether the real catalog has subsequently cached authorized local files.
 const raw=()=>{const data=published();data.products=data.products.map(entry=>({...entry,imageUrl:entry.sourceImageUrl,delivery:'remote-reference',sha256:null,bytes:null,width:null,height:null,imageKind:'unverified'}));return data;};
@@ -195,4 +195,23 @@ test('Wikimedia public photo review is bound to an exact USD listing and same-si
  assert.equal(query.candidates.length,0);
  assert.ok(query.budgetUnconfirmed[0].warnings.includes('budget_currency_unconfirmed'));
  assert.equal(D.search(facts,'검정 티셔츠',{now}).candidates[0].product.id,row.id);
+});
+
+test('published Wikimedia bytes and listed size support USD without reinterpreting approved prices',()=>{
+ const facts=require('../assets/observed-products.json'),manifest=require('../assets/product-images.json');
+ const entry=manifest.products.find(row=>row.id===D.wikimediaPilot.id),now=entry.checkedAt;
+ const ready=M.fittingProduct(manifest,facts,entry.id,{now});
+ assert.equal(ready.variantId,'330289193');
+ assert.equal(D.priceAmount(ready),26);
+ assert.equal(D.priceAmount({id:'approved-example',currency:'USD',price:49}),49);
+ assert.equal(validateLocalCopies(path.resolve(__dirname,'..'),[entry])[0].inspection.sha256,entry.sha256);
+ const base={type:'tshirt',currency:'USD',size:'S',budget:26};
+ const preferences={size:'S'};
+ const find=changes=>D.search(facts,{...base,...changes},{now,preferences});
+ assert.equal(find({}).candidates.find(row=>row.product.id===entry.id).product.offerSize,'Small');
+ assert.equal(find({size:'Small'}).candidates.find(row=>row.product.id===entry.id).product.currency,'USD');
+ assert.ok(find({budget:25.99}).excluded.some(row=>row.product.id===entry.id&&row.reason==='over_observed_budget'));
+ const won=find({budget:50000,currency:'KRW'});
+ assert.ok(won.budgetUnconfirmed.some(row=>row.product.id===entry.id));
+ assert.ok(!won.candidates.some(row=>row.product.id===entry.id));
 });

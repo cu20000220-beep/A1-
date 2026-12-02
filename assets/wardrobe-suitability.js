@@ -15,7 +15,7 @@
     white: ['white', '흰색', '화이트'], beige: ['beige', '베이지'], grey: ['grey', 'gray', '그레이', '회색', '차콜']
   };
   const fold = value => typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/gu, ' ') : '';
-  const listedSize = value => fold(value);
+  const listedSize = value => { const size = fold(value); return size === 'small' ? 's' : size; };
   const dimension = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 300;
   const requested = value => Boolean(value && value !== 'all' && value !== 'any');
 
@@ -163,5 +163,5 @@
       (b?.harmonyStrength ?? 0) - (a?.harmonyStrength ?? 0);
   }
 
-  return Object.freeze({ weights, assess, compare });
+  return Object.freeze({ weights, assess, compare, normalizeSize: listedSize });
 });

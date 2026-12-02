@@ -178,7 +178,7 @@ test('reloading a dated catalog observation does not refresh the price or confir
 
   const noQuote = Discovery.search(observations, '검정 티셔츠 5만원 이하', { now: refreshAt });
   assert.ok(noQuote.budgetUnconfirmed.some(row => row.product.id === 'musinsa-996498'));
-  assert.ok(noQuote.budgetUnconfirmed.every(row => row.product.price === null && row.warnings.includes('price_unconfirmed')));
+  assert.ok(noQuote.budgetUnconfirmed.filter(row => row.product.currency === 'KRW').every(row => row.product.price === null && row.warnings.includes('price_unconfirmed')));
   assert.ok(noQuote.candidates.every(row => row.product.price !== null));
 });
 
