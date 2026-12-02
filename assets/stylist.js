@@ -20,6 +20,7 @@
   // Preview needs are bounded parser fields in page memory, never raw history
   // concatenated into search terms. Only real control edits replace a prior turn.
   const previewControlEdits = new Set();
+  const seenProductUrls = new Set();
   let previewNeeds = null;
   let generation = 0, busy = false, configuration = { mode: 'DEMO', liveEnabled: false }, accessUntil = 0, expiryTimer;
   const node = (tag, text, className) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element; };
@@ -52,7 +53,7 @@
   function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
     for(const view of discoveryViews)view.dispose();discoveryViews.clear();
     publicDiscoveryPending.clear();
-    previewAnswer = null; previewNeeds = null; previewControlEdits.clear();clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
+    previewAnswer = null; previewNeeds = null; previewControlEdits.clear(); seenProductUrls.clear();clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
     generation++;
     clearTimeout(expiryTimer); expiryTimer = undefined; accessUntil = 0;
     for (const controller of pending) controller.abort();
@@ -160,6 +161,18 @@
   }
   function catalogAnswer(request){
     if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
+    const conversation = window.A1ShoppingConversation;
+    const more = conversation?.requestIntent(request.message) === 'more';
+    if(more){
+      try {
+        const conditions = request.previewPreviousNeeds;
+        if(!meaningfulConditions(conditions || {}))return {previewLocal:true,reply:t('찾는 옷의 종류나 용도를 알려주세요.'),products:[],searchLinks:[]};
+        conversation.moreConditions(request.message,conditions);
+        return {previewLocal:true,catalogRequested:true,moreProducts:true,clothingConditions:conditions,reply:t('같은 조건의 다른 상품을 찾습니다.'),products:[],searchLinks:[]};
+      } catch {
+        return {previewLocal:true,needsClarification:true,reply:t('새 색상이나 품목을 원하면 새 검색을 요청해 주세요.'),products:[],searchLinks:[]};
+      }
+    }
     let conditions;try{conditions=resolvePreviewNeeds(request);}catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
       return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
@@ -172,7 +185,7 @@
     // Default form values and a generic greeting must never list arbitrary clothes.
     if(!base.catalogRequested)return base;
     base.bodySearchSuggestions=request.consents?.analysis===true?Query.bodySuggestions(conditions,{metrics:request.metrics,consent:true}):[];
-    base.catalogSearchRows=Query.links(conditions);base.searchLinks=base.catalogSearchRows.map(row=>({label:row.name,url:row.searchUrl}));
+
     return base;
   }
   function catalogProductLink(product,label,{purchase=false}={}){
@@ -358,7 +371,10 @@
   }
   function queuePublicDiscovery(bubble,result,request){
     if(!result.catalogRequested||!result.clothingConditions||result.needsClarification)return;
-    publicDiscoveryPending.set(bubble,{conditions:Object.freeze({...result.clothingConditions}),profile:discoveryProfile(request),generation});
+    if(result.moreProducts){
+      for(const view of discoveryViews)for(const url of view.summary()?.productUrls||[])seenProductUrls.add(url);
+    }else seenProductUrls.clear();
+    publicDiscoveryPending.set(bubble,{excludeProductUrls:[...seenProductUrls],conditions:Object.freeze({...result.clothingConditions}),profile:discoveryProfile(request),generation});
     attachPublicDiscoveries();
   }
   function attachPublicDiscoveries(){
@@ -367,8 +383,8 @@
       if(!window.A1ProductDiscoveryView?.create)continue;
       if(bubble.querySelector('[data-stylist-discovery]')){publicDiscoveryPending.delete(bubble);continue;}
       const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);
-      const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(record.profile),includeApproved:true});
-      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile,requested:true});bubble.querySelector('[data-stylist-catalog-pending]')?.remove();publicDiscoveryPending.delete(bubble);}else section.remove();
+      const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(record.profile),includeApproved:true,cardOnly:true,pageSize:2});
+      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile,requested:true,excludeProductUrls:record.excludeProductUrls});bubble.querySelector('[data-stylist-catalog-pending]')?.remove();publicDiscoveryPending.delete(bubble);}else section.remove();
     }
   }
   document.addEventListener('a1:public-beta-ready',()=>queueMicrotask(attachPublicDiscoveries));

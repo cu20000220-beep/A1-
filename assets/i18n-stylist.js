@@ -1,5 +1,8 @@
 'use strict';
 window.A1I18n.register({
+  '찾는 옷의 종류나 용도를 알려주세요.': 'Tell us the type of clothing or occasion.',
+  '같은 조건의 다른 상품을 찾습니다.': 'Searching for more products under the same conditions.',
+  '새 색상이나 품목을 원하면 새 검색을 요청해 주세요.': 'Start a new search to change the color or clothing type.',
   "구독 확인 기간이 끝나 이전 상담을 지웠습니다. 상담을 다시 요청해 권한을 확인해주세요.": "The verified subscription period ended and the previous chat was cleared. Request a new consultation to verify access.",
   "상담을 다시 요청해 현재 계정과 구독 권한을 확인해주세요. 이전 대화는 지웠습니다.": "Request a new consultation to verify the current account and subscription. The previous chat was cleared.",
   '취향과 예산으로 대화하는 A1 AI 스타일리스트. 검증된 상품 정보와 별도 동의로 이용합니다.': 'Talk about your style and budget with the A1 AI Stylist, using verified product information and separate consent.',

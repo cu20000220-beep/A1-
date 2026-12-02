@@ -12,6 +12,7 @@
   let photograph = null;
   let pendingPhoto = null;
   let analysis = null;
+  let photoSilhouette = null;
   let photoReference = false;
   let referencePanel = null;
   let referenceCrop, referenceConsent, referenceApply, referenceContinue, referenceCanvas;
@@ -24,15 +25,23 @@
   let fileSource = '사진은 외부 서버로 전송하거나 저장하지 않습니다.';
   let fileParams = {};
 
-  window.A1PhotoProportions = Object.freeze({ proportions: () => analysis?.photoProportions || null });
+  window.A1PhotoProportions = Object.freeze({
+    proportions: () => analysis?.photoProportions || null,
+    silhouette: () => photoSilhouette
+  });
   const analysisStages = Object.freeze({
     library: 'AI 분석 실행 파일을 불러오지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     runtime: 'AI 모델 또는 WASM을 시작하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
-    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
+    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
+    result: '기준점은 찾았지만 분석 화면을 표시하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
   });
   window.A1I18n?.register({
     [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
     [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
+    '분석 취소': 'Cancel analysis',
+    '분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.': 'Analysis canceled. Retry with this photo or choose a different one.',
+    '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.': 'Retake the photo in good light with one person facing forward and space around the shoulders and both ankles. You can also use the manual 2D preview without body landmarks.',
+    [analysisStages.result]: 'Landmarks were found, but the analysis could not be displayed. Retry or use the photo-only 2D preview.',
     [analysisStages.inference]: 'AI could not process the photo landmarks. Try another photo or use the photo-only 2D preview.',
     'AI 분석에는 인터넷 연결과 WebGL이 필요합니다. 사진 선택 후 AI 분석 없이 내 사진으로 2D 미리보기도 사용할 수 있습니다.': 'AI analysis requires an internet connection and WebGL. After choosing a photo, you can also use the photo-only 2D preview without AI analysis.',
     'AI 분석 없이 내 사진으로 2D 미리보기': 'Preview my photo in 2D without AI analysis',
@@ -104,7 +113,24 @@
     $('#ai-status').classList.toggle('is-error', error);
   }
 
+  const cancelAnalysis = document.createElement('button');
+  cancelAnalysis.id = 'ai-analysis-cancel';
+  cancelAnalysis.type = 'button';
+  cancelAnalysis.hidden = true;
+  text(cancelAnalysis, '분석 취소');
+  $('#ai-clear').before(cancelAnalysis);
+  cancelAnalysis.addEventListener('click', () => {
+    if (!activeRun) return;
+    revision++;
+    activeRun.cancel();
+    activeRun = null;
+    busy = false;
+    status('분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.');
+    controls();
+  });
+
   function controls() {
+    cancelAnalysis.hidden = !busy;
     $('#ai-analyze').disabled = busy || !photograph;
     const fit = $('#ai-analyze-fit');
     if (fit) fit.disabled = $('#ai-analyze').disabled;
@@ -131,6 +157,7 @@
     eraseCanvas(photograph);
     photograph = null;
     analysis = null;
+    photoSilhouette = null;
     photoReference = false;
     if (referencePanel) { referencePanel.open = false; referencePanel.hidden = true; referenceCrop.value = '22'; referenceConsent.checked = false; }
     if (referenceContinue) referenceContinue.hidden = true;
@@ -236,9 +263,9 @@
     })]).finally(() => clearTimeout(timer));
   }
 
-  function createPose() {
+  function createPose({ segmentation = false } = {}) {
     const pose = new window.Pose({ locateFile: file => new URL(file, vendor).href });
-    pose.setOptions({ modelComplexity: 0, smoothLandmarks: false, enableSegmentation: false, minDetectionConfidence: .6, minTrackingConfidence: .6 });
+    pose.setOptions({ modelComplexity: 0, smoothLandmarks: false, enableSegmentation: segmentation, minDetectionConfidence: .6, minTrackingConfidence: .6 });
     return pose;
   }
 
@@ -252,6 +279,93 @@
       if (point) points[index] = { x:point.x, y:point.y, z:point.z, visibility:point.visibility };
     }
     return points;
+  }
+
+  // Only coarse clothed silhouette widths are retained. The mask is sampled
+  // below the shoulders and discarded in this callback; it never leaves the page.
+  function silhouetteWidths(mask, points, source) {
+    if (!mask || !points) return null;
+    const shoulders = [points[11], points[12]], hips = [points[23], points[24]];
+    const knees = [points[25], points[26]], ankles = [points[27], points[28]];
+    if (![...shoulders, ...hips, ...knees, ...ankles].every(p =>
+      p && [p.x, p.y, p.visibility].every(Number.isFinite) && p.visibility >= .65)) return null;
+
+    const scale = Math.min(1, 192 / Math.max(source.width, source.height));
+    const width = Math.round(source.width * scale), height = Math.round(source.height * scale);
+    const mid = (pair, axis) => (pair[0][axis] + pair[1][axis]) / 2;
+    const top = Math.ceil(Math.max(...shoulders.map(point => point.y)) * height);
+    const bottom = Math.min(height, Math.ceil(Math.max(...ankles.map(point => point.y)) * height));
+    const standingHeight = (mid(ankles, 'y') - mid(shoulders, 'y')) * height * 1.18;
+    const shoulderSpan = Math.abs(shoulders[0].x - shoulders[1].x) * width;
+    if (top < 0 || bottom - top < 30 || standingHeight < 35 || shoulderSpan < 7) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = bottom - top;
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(mask, 0, -top, width, height);
+      const pixels = ctx.getImageData(0, 0, width, canvas.height).data;
+      // MediaPipe texture output can carry mask probability as alpha or red.
+      // Prefer alpha when the outer background is transparent.
+      const corner = [0, width - 1, (canvas.height - 1) * width, canvas.height * width - 1];
+      const channel = corner.some(index => pixels[index * 4 + 3] < 128) ? 3 : 0;
+      const rowAt = (x, y) => {
+        const row = Math.round(y * height) - top, center = Math.round(x * width);
+        if (row < 0 || row >= canvas.height || center < 1 || center >= width - 1) return null;
+        const hit = column => pixels[(row * width + column) * 4 + channel] >= 153;
+        if (!hit(center)) return null;
+        let left = center, right = center;
+        while (left > 0 && hit(left - 1)) left--;
+        while (right < width - 1 && hit(right + 1)) right++;
+        if (left === 0 || right === width - 1) return null;
+        return { left, right, span: right - left + 1 };
+      };
+      const interpolate = (a, b, axis, position) => a[axis] + (b[axis] - a[axis]) * position;
+      const pairCenter = pair => ({ x: mid(pair, 'x'), y: mid(pair, 'y') });
+      const samples = [-.025, 0, .025];
+      const median = values => {
+        if (values.length < 2) return undefined;
+        values.sort((a, b) => a - b);
+        const span = values[Math.floor(values.length / 2)] / standingHeight;
+        return span >= .02 && span <= .65 ? Math.round(span * 1000) / 1000 : undefined;
+      };
+      const torso = position => {
+        const a = pairCenter(shoulders), b = pairCenter(hips);
+        return median(samples.flatMap(offset => {
+          const fraction = position + offset;
+          const row = rowAt(interpolate(a, b, 'x', fraction), interpolate(a, b, 'y', fraction));
+          // Arms that merge into the silhouette can produce a false torso width.
+          if (!row || row.span < shoulderSpan * .45 || row.span > shoulderSpan * 1.35) return [];
+          return [row.span];
+        }));
+      };
+      const leg = (upper, lower, position) => median(samples.flatMap(offset => {
+        const fraction = position + offset;
+        const rows = upper.map((point, index) =>
+          rowAt(interpolate(point, lower[index], 'x', fraction),
+            interpolate(point, lower[index], 'y', fraction)));
+        // Two distinct foreground runs are required before naming either a leg width.
+        if (rows.some(row => !row || row.span > shoulderSpan * .8)) return [];
+        if (rows[0].left <= rows[1].right && rows[1].left <= rows[0].right) return [];
+        return [(rows[0].span + rows[1].span) / 2];
+      }));
+      const widths = {
+        shoulders: torso(.18),
+        chest: torso(.34),
+        waist: torso(.72),
+        hips: torso(.96),
+        thigh: leg(hips, knees, .34),
+        calf: leg(knees, ankles, .38)
+      };
+      for (const name of Object.keys(widths)) if (widths[name] === undefined) delete widths[name];
+      return Object.keys(widths).length ? Object.freeze(widths) : null;
+    } catch {
+      // A missing/unreadable mask cannot prevent ordinary landmark analysis.
+      return null;
+    } finally {
+      eraseCanvas(canvas);
+    }
   }
 
   // A separate short-lived inference for a seller photograph already loaded
@@ -379,6 +493,7 @@
     referencePanel.className = 'ai-guide';
     const summary = element('summary', 'AI 분석 없이 내 사진으로 2D 미리보기');
     summary.style.cursor = 'pointer'; summary.style.minHeight = '44px';
+    const retake = element('p', '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.');
     const description = element('p', 'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.');
     const cropLabel = element('label', '사진 위쪽에서 잘라낼 범위');
     referenceCrop = element('input'); referenceCrop.id = 'ai-reference-crop'; referenceCrop.type = 'range';
@@ -394,7 +509,7 @@
     consentLabel.append(referenceConsent, element('span', '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.'));
     referenceApply = element('button', '이 사진을 2D 미리보기에 사용'); referenceApply.id = 'ai-reference-apply';
     referenceApply.type = 'button'; referenceApply.className = 'dark-button'; referenceApply.disabled = true;
-    referencePanel.append(summary, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
+    referencePanel.append(summary, retake, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
     $('#ai-clear').before(referencePanel);
     referenceCrop.addEventListener('input', () => { referenceConsent.checked = false; renderReferenceCrop(); controls(); });
     referenceConsent.addEventListener('change', controls);
@@ -407,7 +522,7 @@
       const { output, clean } = croppedPhoto(source, crop);
       clean.dataset.referenceMode = 'manual';
       output.setAttribute('aria-label', t('얼굴을 제외한 직접 준비 사진 · AI 분석 아님'));
-      analysis = null; photoReference = true;
+      analysis = null; photoSilhouette = null; photoReference = true;
       $('#ai-result').dataset.photoMode = 'manual';
       const resultLabel = $('#ai-result .eyebrow');
       if (resultLabel) resultLabel.textContent = 'LOCAL PHOTO REFERENCE · 2D';
@@ -484,9 +599,13 @@
       await Promise.race([loadLibrary(), run.cancellation]);
       if (token !== revision) return;
       stage = 'runtime';
-      pose = createPose();
-      let points;
-      pose.onResults(result => { points = bodyLandmarks(result.poseLandmarks); });
+      pose = createPose({ segmentation: true });
+      let points, widths;
+      pose.onResults(result => {
+        if (token !== revision) return;
+        points = bodyLandmarks(result.poseLandmarks);
+        widths = silhouetteWidths(result.segmentationMask, points, source);
+      });
       run.work = pose.initialize();
       await wait(run.work, 90000, analysisStages.runtime);
       if (token !== revision) return;
@@ -502,6 +621,7 @@
       if (!result.ok) { resultError = result.error; throw new Error(resultError); }
       drawResult(source, points);
       analysis = result;
+      photoSilhouette = widths || null;
       photoReference = false;
       renderAnalysisCopy();
       $('#ai-photo-preview').hidden = true;
@@ -516,6 +636,12 @@
     } catch (error) {
       if (token === revision) {
         eraseCanvas($('#ai-clean-canvas'));
+        eraseCanvas($('#ai-canvas'));
+        $('#ai-result').hidden = true;
+        delete $('#ai-result').dataset.photoMode;
+        analysis = null;
+        photoSilhouette = null;
+        $('#ai-metrics').replaceChildren();
         const message = stage === 'validation' ? error.message : resultError || analysisStages[stage];
         status(message || analysisStages.inference, true);
         if (photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }

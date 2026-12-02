@@ -628,3 +628,14 @@ body.a1-harmonized #shopping-discovery .product-discovery-image-caption {
 @media (max-width: 480px) {
   body.a1-harmonized #shopping-discovery .product-discovery-card { padding: 18px; }
 }
+
+#studio-estimated-avatar { margin-top: 24px; border-top: 1px solid #d7e2dc; padding-top: 16px; }
+#studio-estimated-avatar h4 { margin: 0 0 8px; }
+.studio-estimated-avatar-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 620px; }
+.studio-estimated-avatar-views figure { margin: 0; min-width: 0; align-self: start; }
+.studio-estimated-avatar-views figcaption { min-height: 2.6em; font-size: .875rem; }
+.studio-estimated-avatar-views canvas { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain; object-position: top; background: #f3f6f5; }
+#studio-estimated-avatar input[type=file] { display: block; max-width: 100%; margin: 8px 0; }
+#studio-estimated-avatar details { margin-top: 12px; }
+#studio-estimated-avatar dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 6px 12px; font-size: .875rem; }
+#studio-estimated-avatar dd { margin: 0; }

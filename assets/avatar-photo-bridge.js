@@ -46,6 +46,7 @@
   '기본 2D 모델을 표시했습니다.': 'The default 2D model is ready.',
   '2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.': 'The 2D model could not load. Clothing recommendations and fitting on your photo are available.',
   '맞춤 2D 모델 다시 불러오기': 'Reload personalized 2D model',
+  '추정 체형 아바타를 열 수 없습니다. 사진 분석과 상품 피팅은 계속 사용할 수 있습니다.': 'Estimated body avatar could not load. Photo analysis and product fitting are still available.',
   '사진상 비율을 사용하려면 사진 분석 화면에서 동의해 주세요. 현재는 상품 조건으로 추천합니다.': 'Allow proportion use in the photo analysis form to get tailored recommendations. These results use clothing preferences.',
   '비율을 적용하지 못해 기본 3D 아바타를 표시합니다.': 'The proportions could not be applied. The default 3D avatar is displayed.',
   '3D 모델을 표시하지 못했습니다. 3D 화면의 안내로 재시도하거나 로컬 2D 피팅을 이용하세요.': 'The 3D model could not be displayed. Follow its recovery instructions or use local 2D fitting.',
@@ -77,7 +78,9 @@
  let studioMeasurements, studioConsent, recommendations, recommendedButton, conversation, chatTarget, personal, profileGuidance, wardrobePreferences;
  let portrait, portraitTitle, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
  let defaultPortraitRequested=false;
+ let estimatedMount, estimatedView, estimatedRevision=0;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
+ const seenAvatarUrls = new Set();
  let avatarConditions = clothingConditions, avatarRequested = false;
  const valid = value => value && Object.keys(value).sort().join(',') === 'legTorsoRatio,shoulderHipRatio'
   && Number.isFinite(value.shoulderHipRatio) && value.shoulderHipRatio >= .45 && value.shoulderHipRatio <= 2.5
@@ -144,10 +147,13 @@
  async function recommend(filters = avatarConditions, options = {}) {
   const profile=studioMeasurements?.current();
   if(!recommendations||personal.hidden||!filters)return {state:'empty',count:0,unconfirmed:0};
+  if(options.more){
+   for(const url of recommendations.summary()?.productUrls||[])seenAvatarUrls.add(url);
+  }else if(options.requested&&Object.keys(filters).some(key=>avatarConditions[key]!==filters[key]))seenAvatarUrls.clear();
   if(options.requested){avatarConditions=filters;avatarRequested=Boolean(window.A1ProductDiscoveryView.hasRequestedConditions(filters));}
   if(!avatarRequested){recommendations.clear();return {state:'idle',count:0,unconfirmed:0};}
   avatarConditions=filters;
-  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true});
+  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true,excludeProductUrls:[...seenAvatarUrls]});
   return recommendations.summary();
  }
  function setViewerFit(sample) {
@@ -155,12 +161,33 @@
   const legacy = activeRequest?.useReference && consent.checked && studioConsent?.checked ? metrics : null;
   window.A1GltfProof?.setBodyFit(legacy, {profile:activeRequest?.useReference||!metrics?profile:null, sample});
  }
+ async function syncEstimatedAvatar(){
+  const request=++estimatedRevision, source=document.querySelector('#ai-clean-canvas');
+  if(!consent.checked||!studioConsent?.checked||!valid(metrics)||source?.dataset.referenceMode!=='ai'){
+   estimatedView?.clear();
+   return;
+  }
+  try{
+   const module=await import('./estimated-body-avatar.js');
+   if(request!==estimatedRevision)return;
+   if(!estimatedView){
+    estimatedMount.replaceChildren();
+    estimatedView=module.mountEstimatedAvatar(estimatedMount,I);
+   }
+   estimatedView.show(source,window.A1PhotoProportions?.silhouette?.());
+  }catch{
+   if(request!==estimatedRevision)return;
+   estimatedView?.clear();
+   if(!estimatedView)I.setText(estimatedMount,'추정 체형 아바타를 열 수 없습니다. 사진 분석과 상품 피팅은 계속 사용할 수 있습니다.');
+  }
+ }
  function applyStudioFit() {
   const profile=studioMeasurements?.current()||null;
   setViewerFit();
   if(!personal||personal.hidden)return;
   profileGuidance.hidden=Boolean(profile)||!metrics;
   if(portrait)void updatePortrait(profile);
+  void syncEstimatedAvatar();
   if(recommendedButton){recommendedButton.hidden=!recommendations;I.setText(recommendedButton,profile?'체형 맞춤 의류 추천 보기':'의류 추천 보기');}
   if(chatTarget)chatTarget.hidden=!conversation;
   void recommend();
@@ -177,6 +204,8 @@
  }
  function clearStudioInputs() {
   defaultPortraitRequested=false;
+  estimatedRevision++;estimatedView?.clear();
+  if(!estimatedView)estimatedMount?.replaceChildren();
   studioMeasurements?.clear();
   resetPortrait();
   if(portrait){portrait.hidden=true;portrait.dataset.state='idle';}
@@ -187,6 +216,7 @@
   if(chatTarget)chatTarget.hidden=true;
   avatarConditions=clothingConditions;
   avatarRequested=false;
+  seenAvatarUrls.clear();
   if (recommendedButton) recommendedButton.hidden = true;
   clearReference();
  }
@@ -264,12 +294,12 @@
   const target = document.createElement('section'); target.id = 'avatar-recommendation-results';
   const wardrobeControls=element('section');
   wardrobePreferences=window.A1WardrobePreferences?.create(wardrobeControls,()=>void recommend(),{prefix:'avatar',includeMeasurements:true});
-  recommendations = window.A1ProductDiscoveryView?.create(target, {requireProportionEvidence:true,includeApproved:true});
+  recommendations = window.A1ProductDiscoveryView?.create(target, {requireProportionEvidence:true,includeApproved:true,cardOnly:true,pageSize:2});
   if (recommendations) {
    chatTarget=document.createElement('section');chatTarget.id='avatar-conversation';chatTarget.hidden=true;
    conversation=window.A1ShoppingConversation?.create(chatTarget,{
     prefix:'avatar',getConditions:()=>avatarConditions,getProfile:()=>studioMeasurements?.current(),
-    search:filters=>recommend(filters,{requested:true}),resultId:target.id
+    search:(filters,{more=false}={})=>recommend(filters,{requested:true,more}),resultId:target.id
    });
    recommendedButton = document.createElement('button'); recommendedButton.type = 'button'; recommendedButton.id = 'avatar-recommended-clothes'; recommendedButton.hidden = true;
    recommendedButton.addEventListener('click',()=>reveal(avatarRequested?target:chatTarget));
@@ -279,7 +309,8 @@
   personal.append(heading,profileGuidance);
   if(recommendedButton)personal.append(recommendedButton);
   if(wardrobePreferences)personal.append(wardrobeControls);
-  personal.append(gallery);
+  estimatedMount=element('div');estimatedMount.id='studio-estimated-avatar-mount';
+  personal.append(gallery,estimatedMount);
   if(chatTarget)personal.append(chatTarget,target);
   const lab=workbench?.querySelector('#main-fitting-lab');
   if(lab)lab.before(personal);
