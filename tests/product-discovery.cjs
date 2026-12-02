@@ -127,7 +127,7 @@ test('cardigan queries keep the exact garment type even when old observations gr
 test('search never applies body measurements or sends private query text anywhere',()=>{
  const before=snapshot(),serialized=JSON.stringify(before);
  for(const query of ['person@example.test 슬랙스','https://evil.test 셔츠','010-1234-5678 슬랙스'])assert.throws(()=>D.search(before,query,{now}));
- for(const options of [{...Q.parse('슬랙스'),bodyMetrics:{legTorsoRatio:1.7}},{...Q.parse('슬랙스'),imageUrl:'data:PRIVATE'},{...Q.parse('슬랙스'),currency:'USD'}])assert.throws(()=>D.search(before,options,{now}));
+ for(const options of [{...Q.parse('슬랙스'),bodyMetrics:{legTorsoRatio:1.7}},{...Q.parse('슬랙스'),imageUrl:'data:PRIVATE'},{...Q.parse('슬랙스'),currency:'EUR'}])assert.throws(()=>D.search(before,options,{now}));
  const result=D.search(before,'슬랙스 신체수치1.428571 PRIVATE_ORDER_987654321',{now});assert.equal(result.candidates.length,1);
  assert.doesNotMatch(JSON.stringify(result),/1\.428571|PRIVATE_ORDER_987654321|legTorsoRatio|shoulderHipRatio/);assert.equal(JSON.stringify(before),serialized);
 });

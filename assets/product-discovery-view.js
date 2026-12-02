@@ -47,10 +47,14 @@
   '공식 쇼핑몰 검색 보기':'Browse official retailer searches',
   '판매처에서 검색하고 현재 가격과 배송을 확인하세요.':'Search the retailer’s site and check current prices and delivery there.',
   '가슴':'Chest','허리':'Waist','엉덩이':'Hips','안쪽 다리':'Inseam','어깨':'Shoulders','총장':'Length',
+  '예산 충족 여부 미확정':'Budget match unconfirmed',
+  '통화가 달라 예산과 비교하지 않았습니다.':'This price uses a different currency from your budget.',
+  '2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.':'Design reference using the 2013 public photograph. The purchase link selects the current Black/Small option. Check actual dimensions and fit with the seller.',
+  '원본 사진 · 변형 없음':'Original photo · unmodified',
   '가격 미확인 · 예산 충족 여부 미확정':'Price unknown · budget match unconfirmed',
   '상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.':'Product information could not load. Try again or use the retailer searches.',
   '상품 정보 다시 불러오기':'Reload product information',
-  '추천 상품의 가격은 원화로 확인했습니다. KRW를 선택하거나 판매처 검색을 이용하세요.':'Recommendation prices were checked in Korean won. Choose KRW or use the retailer searches.',
+  '추천 상품은 KRW 또는 USD를 선택하거나 판매처 검색을 이용하세요.':'Select KRW or USD for recommendations, or use retailer search.',
   '판매처에서 상품 확인':'Check the product at the seller',
   '앱에서 접속이 제한되면 Safari에서 열기':'If the in-app browser is restricted, open in Safari',
   '상품 링크 복사':'Copy product link',
@@ -154,8 +158,8 @@
  const visibleWarnings=new Set(['color_unconfirmed','collection_unconfirmed','fit_unconfirmed','size_unconfirmed']);
  const fitLabels={semiwide:'세미와이드',oversized:'오버사이즈',relaxed:'여유핏',wide:'와이드핏',straight:'일자 실루엣',slim:'슬림핏',regular:'레귤러핏'};
  function summarize(row){
-  const {name,retailerName,price,currency,fit,material,checkedAt}=row.product;
-  return Object.freeze({name,retailerName,price,currency,fit:fitLabels[fit],material,checkedAt,proportionReasons:row.proportionReasons||[]});
+  const {name,retailerName,currency,fit,material,checkedAt}=row.product;
+  return Object.freeze({name,retailerName,price:D.priceAmount(row.product),currency,fit:fitLabels[fit],material,checkedAt,proportionReasons:row.proportionReasons||[]});
  }
  const proportionLabels={
   ratio:{
@@ -494,12 +498,12 @@
    content.append(brand,node('h4',p.name));appendProductTags(content,p);
    const price=node('p');price.className='product-discovery-price';
    if(p.price===null){price.dataset.unknown='true';price.textContent=I.t('가격 미확인');}
-   else price.append(node('strong',p.price.toLocaleString(I.locale)+' '+p.currency),node('span',I.t('확인 당시 가격')));
+   else price.append(node('strong',(p.currency==='USD'?D.priceAmount(p).toLocaleString(I.locale,{minimumFractionDigits:2,maximumFractionDigits:2}):p.price.toLocaleString(I.locale))+' '+p.currency),node('span',I.t('확인 당시 가격')));
    const checked=new Date(p.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    const sizes=node('p',p.sizes.length?I.t('표시 사이즈 {sizes}',{sizes:p.sizes.join(', ')}):I.t('사이즈 정보 미확인'));sizes.className='product-discovery-sizes';
    if(!harmonized)content.append(price,sizes,date);
-   if(last.budget!=null&&p.price===null){
-    const note=node('p',I.t('가격 미확인 · 예산 충족 여부 미확정'));note.dataset.discoveryBudgetUnconfirmed='';content.append(note);
+   if(last.budget!=null&&(p.price===null||p.currency!==(last.currency??'KRW'))){
+    const note=node('p',I.t(p.price===null?'가격 미확인 · 예산 충족 여부 미확정':'통화가 달라 예산과 비교하지 않았습니다.'));note.dataset.discoveryBudgetUnconfirmed='';content.append(note);
    }
    const reasons=node('ul');reasons.className='product-discovery-reasons';reasons.setAttribute('aria-label',I.t('추천 이유'));
    for(const code of row.reasons)if(reasonLabels[code])reasons.append(node('li',I.t(reasonLabels[code])));
@@ -615,7 +619,8 @@
      if(!product)continue;
      const media=node('div');media.className='product-discovery-media';
      const image=node('img');image.className='product-discovery-photo';image.alt=product.name;image.referrerPolicy='no-referrer';image.loading='lazy';image.decoding='async';
-     const caption=node('p',I.t(product.authorizationBasis==='supplier-reviewed'?'상품 사진 · 판매처 이용 범위 확인':'실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
+     const caption=node('p',product.credit?undefined:I.t(product.authorizationBasis==='supplier-reviewed'?'상품 사진 · 판매처 이용 범위 확인':'실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
+     if(product.credit)P.appendCredit(caption,product.credit,I);
      const action=node('button',I.t('이 상품 2D 피팅'));action.type='button';action.dataset.discoveryFit=id;action.disabled=true;
      image.addEventListener('load',()=>{
       if(disposed||token!==revision||!fitting||!image.naturalWidth)return;
@@ -658,8 +663,8 @@
    delete target.dataset.count;delete target.dataset.snapshotCount;delete target.dataset.imageCount;
    imageStatus.textContent='';sourceStatus.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;retry.hidden=true;resetFallback();I.setText(status,'상품 정보를 불러오는 중입니다.');
    showGuide();
-   const usesObservations=!last.currency||last.currency==='KRW';
-   if(!usesObservations&&!includeApproved){target.dataset.state='unsupported';fallback.hidden=false;I.setText(status,'추천 상품의 가격은 원화로 확인했습니다. KRW를 선택하거나 판매처 검색을 이용하세요.');return false;}
+   const usesObservations=!last.currency||['KRW','USD'].includes(last.currency);
+   if(!usesObservations&&!includeApproved){target.dataset.state='unsupported';fallback.hidden=false;I.setText(status,'추천 상품은 KRW 또는 USD를 선택하거나 판매처 검색을 이용하세요.');return false;}
    try{
     const [observed,registered]=await Promise.allSettled([usesObservations?load(refresh):null,includeApproved?loadApproved(refresh):null]);
     if(disposed||token!==revision||!target.isConnected)return false;
@@ -697,7 +702,7 @@
      section.append(node('h4',I.t(title)),list);
     }
     renderGroup(officialGroup,'공식 상품 페이지 기반 추천',candidates);
-    renderGroup(unknown,'가격 미확인 · 예산 충족 여부 미확정',budgetUnconfirmed);
+    renderGroup(unknown,'예산 충족 여부 미확정',budgetUnconfirmed);
     renderComparison(token);
     try{renderOutfit(catalog,token,now);}catch{renderOutfit(null,token,now);}
     if(showImages&&(candidates.length||budgetUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);

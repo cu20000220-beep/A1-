@@ -1,0 +1,40 @@
+{
+  "fetch": {
+    "fetched_at_utc": "2026-12-02T04:59:18.332965+00:00",
+    "source_url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+    "response_url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+    "http_status": 200,
+    "content_type": "text/javascript; charset=utf-8",
+    "sha256": "8565a0fc9337ee3c1717055dad01ca42c4075c43be83a78cc17a592f81e3bdff",
+    "bytes": 7611
+  },
+  "product": {
+    "id": 144573623,
+    "title": "Globe black t-shirt (Unisex)",
+    "variantId": 330289193,
+    "sku": "76647-21-S",
+    "size": "Small",
+    "color": "Black",
+    "priceMinorUSD": 2600,
+    "available": true,
+    "url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289193"
+  },
+  "photo": {
+    "date": "2013-06-15",
+    "source": "https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg",
+    "original": "https://upload.wikimedia.org/wikipedia/commons/e/e0/GlobeTeeBlack.jpg",
+    "author": "Daniel Furon under contract for the Wikimedia Foundation",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "sha1": "d13ad7c07d8297cf4d871032b76cdaa40daf78d6",
+    "sha256": "fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6",
+    "width": 402,
+    "height": 388,
+    "bytes": 29239
+  },
+  "review": {
+    "matchedAt": "2026-12-02T05:13:47.082000+00:00",
+    "comparisonImage": "GlobeBlack__1.jpg",
+    "basis": "Manual comparison of the licensed 2013 photograph and the current store photograph supplied with the intake. Both depict a black crewneck short-sleeve shirt with a centered white Wikipedia puzzle globe.",
+    "limitations": "Different photographs. Current production dimensions, print size and physical fit were not verified. The comparison photograph is excluded from the repository and published assets."
+  }
+}

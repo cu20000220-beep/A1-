@@ -11,7 +11,7 @@ const assets = path.join(__dirname, '../assets');
 const read = name => fs.readFileSync(path.join(assets, name), 'utf8');
 
 test('studio fits authorized observed items regardless of stock and clears selections when verification fails', async () => {
- const manifest = JSON.parse(read('product-images.json'));
+ const manifest = structuredClone(require('./fixtures/legacy-product-images.json'));
  const now = manifest.authorization.validUntil - 1000;
  const observations = require('./helpers/observations-at.cjs')(JSON.parse(read('observed-products.json')), now);
  const image = manifest.products.find(item => item.id === 'musinsa-1168906');

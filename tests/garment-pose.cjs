@@ -193,3 +193,51 @@ test('an opaque, short-sleeved, or overlapped photo cannot silently enable isola
   for (const shape of [{opaque:true},{short:true},{merged:true}]) assert.equal(isolatedGarmentPose(isolatedJacket(shape),'outerwear'),null);
   assert.equal(isolatedGarmentPose(isolatedJacket(),'bottoms'),null);
 });
+
+test('optional garment inference checks WebGL before loading or starting MediaPipe', async () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../assets/ai-studio.js'), 'utf8');
+  for (const support of ['none', 'throws', 'webgl', 'webgl2']) {
+    const events = [], probes = [], garment = {width: 402, height: 388};
+    let released = 0;
+    const gl = {getExtension: () => ({loseContext() { released++; }})};
+    const window = {
+      addEventListener() {},
+      Pose: class {
+        constructor() { events.push('construct'); }
+        setOptions() {}
+        onResults(callback) { this.callback = callback; }
+        async initialize() { events.push('initialize'); }
+        async send({image}) { assert.equal(image, garment); events.push('send'); this.callback({}); }
+        async close() { events.push('close'); }
+      }
+    };
+    // Cover both an unloaded library and one already loaded by photo analysis.
+    if (support === 'none') delete window.Pose;
+    const document = {
+      currentScript: {src: 'https://a1.example/assets/ai-studio.js'},
+      querySelector: () => ({addEventListener() {}}),
+      addEventListener() {},
+      head: {append() { throw new Error('Model download must not start without WebGL'); }},
+      createElement(tag) {
+        assert.equal(tag, 'canvas');
+        return {getContext(type) {
+          probes.push(type);
+          if (support === 'throws') throw new Error('WebGL disabled');
+          return type === support ? gl : null;
+        }};
+      }
+    };
+    vm.runInNewContext(source, {window, document, URL, DOMException, setTimeout, clearTimeout});
+    assert.equal(await window.A1GarmentPose.estimate(garment), null);
+    if (['none', 'throws'].includes(support)) {
+      assert.deepEqual(events, [], 'unsupported browsers must never initialize the optional model');
+      assert.equal(released, 0);
+    } else {
+      assert.deepEqual(events, ['construct', 'initialize', 'send', 'close']);
+      assert.equal(released, 1, 'the temporary capability probe releases its WebGL context');
+    }
+    assert.ok(probes.includes('webgl2'));
+    if (support === 'webgl') assert.ok(probes.includes('webgl'));
+  }
+});
