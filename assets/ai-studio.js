@@ -209,6 +209,9 @@
     const abortReason = () => signal.reason ?? new DOMException('Garment pose cancelled', 'AbortError');
     if (signal?.aborted) throw abortReason();
     if (!canvas || canvas.width < 2 || canvas.height < 2) return null;
+    // Garment landmarks are optional: keep manual 2D placement available
+    // without starting a runtime that can show a blocking WebGL error.
+    try { checkWebGL(); } catch { return null; }
     let abort;
     const cancellation = new Promise((_, reject) => {
       abort = () => reject(abortReason());
