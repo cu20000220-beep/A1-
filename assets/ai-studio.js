@@ -57,6 +57,8 @@
     '공개 예시 사진을 불러오고 있습니다.': 'Loading the public example photo.',
     '공개 예시 사진을 불러오지 못했습니다. 인터넷 연결을 확인하거나 직접 사진을 선택해주세요.': 'The public example photo could not load. Check your connection or choose a photo yourself.',
     '공개 예시 사진 · AI 작동 확인용': 'Public example photo · AI function check',
+    '옷 윤곽 없이 같은 사진의 신체 기준점을 다시 찾습니다.': 'Retrying the same photo with body landmarks only.',
+    '옷 윤곽은 적용하지 않았습니다. 사진의 신체 기준점과 기본 추정 비율을 사용합니다.': 'The clothing outline was not used. This result uses photo landmarks and estimated default proportions.',
     '분석 취소': 'Cancel analysis',
     '분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.': 'Analysis canceled. Retry with this photo or choose a different one.',
     [referenceAdvice.capability]: 'This browser cannot run AI with its available graphics. Open the page in an updated Safari or Chrome, or on another device. You can also use this photo in the manual 2D preview.',
@@ -122,7 +124,9 @@
     }
     // Retain the original analysis data; only its visible copy changes language.
     $('#ai-notes').textContent = analysis.notes.map(note => t(window.A1PublicLocal && note === '의류 추천과 판매처 연결은 구독 이용권 확인 후 별도로 제공합니다.'
-      ? '3D 아바타와 의류 추천에 사진상 체형 비율을 사용할 수 있습니다.' : note)).join(' ');
+      ? '3D 아바타와 의류 추천에 사진상 체형 비율을 사용할 수 있습니다.' : note)).concat(
+      analysis.withoutOutline ? [t('옷 윤곽은 적용하지 않았습니다. 사진의 신체 기준점과 기본 추정 비율을 사용합니다.')] : []
+    ).join(' ');
   }
 
   function status(message, error = false) {
@@ -704,32 +708,60 @@
       status('무료 AI 모델을 불러오는 중입니다. 첫 실행에는 시간이 걸릴 수 있어요.');
       await Promise.race([loadLibrary(), run.cancellation]);
       if (token !== revision) return;
-      stage = 'runtime';
-      pose = createPose({ segmentation: true });
-      let points, widths;
-      pose.onResults(result => {
+      let points, widths, withoutOutline = false, rejectedSend = false;
+      const infer = async segmentation => {
+        stage = 'runtime';
+        const operation = (callback, milliseconds, trackSend = false) => {
+          // Track real failures separately from cancellation/deadlines. A
+          // timeout may leave native work alive; never start a second graph
+          // while the first one is still running.
+          run.work = Promise.resolve().then(callback).catch(error => {
+            if (trackSend) rejectedSend = true;
+            throw error;
+          });
+          return wait(run.work, milliseconds, analysisStages[stage]);
+        };
+        pose = createPose({ segmentation });
+        const current = pose;
+        current.onResults(result => {
+          if (token !== revision || current !== pose) return;
+          points = bodyLandmarks(result.poseLandmarks);
+          if (segmentation) widths = silhouetteWidths(result.segmentationMask, points, source);
+        });
+        if (runtimeInitialization) status('이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.');
+        await operation(() => initializePose(current, () => run.current && token === revision,
+          () => {
+            if (segmentation) status('AI 모델과 기기 실행기를 준비하고 있습니다.');
+          }), 90000);
         if (token !== revision) return;
-        points = bodyLandmarks(result.poseLandmarks);
-        widths = silhouetteWidths(result.segmentationMask, points, source);
-      });
-      if (runtimeInitialization) status('이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.');
-      run.work = initializePose(pose, () => run.current && token === revision,
-        () => status('AI 모델과 기기 실행기를 준비하고 있습니다.'));
-      await wait(run.work, 90000, analysisStages.runtime);
-      if (token !== revision) return;
-      stage = 'inference';
-      status('AI가 사진 속 어깨·골반·다리 기준점을 찾고 있습니다.');
-      run.work = pose.reset();
-      await wait(run.work, 10000, analysisStages.inference);
-      if (token !== revision) return;
-      run.work = pose.send({image: source});
-      await wait(run.work, 45000, analysisStages.inference);
+        stage = 'inference';
+        if (segmentation) status('AI가 사진 속 어깨·골반·다리 기준점을 찾고 있습니다.');
+        await operation(() => current.reset(), 10000);
+        if (token !== revision) return;
+        await operation(() => current.send({ image: source }), 45000, segmentation);
+      };
+      try {
+        await infer(true);
+      } catch (error) {
+        if (token !== revision || !rejectedSend) throw error;
+        const failed = pose;
+        pose = null;
+        if (failed) {
+          run.work = Promise.resolve().then(() => failed.close());
+          await wait(run.work, 5000, analysisStages[stage]);
+        }
+        if (token !== revision) return;
+        points = widths = null;
+        withoutOutline = true;
+        status('옷 윤곽 없이 같은 사진의 신체 기준점을 다시 찾습니다.');
+        await infer(false);
+      }
       if (token !== revision) return;
       stage = 'result';
       const result = advisor.analyzePose(points, source.width, source.height);
       if (!result.ok) { resultError = result.error; throw new Error(resultError); }
       drawResult(source, points);
-      analysis = result;
+      analysis = withoutOutline ? { ...result, withoutOutline: true } : result;
       photoSilhouette = widths || null;
       photoReference = false;
       renderAnalysisCopy();

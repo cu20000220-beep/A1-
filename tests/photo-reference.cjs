@@ -35,7 +35,8 @@ function fixture({ webgl = false, Pose, fetchPhoto } = {}) {
     removeAttribute(name) { delete this.attributes[name]; }
     getContext(kind) {
       if (kind !== '2d') return webgl ? { getExtension: () => ({ loseContext() {} }) } : null;
-      return { drawImage: (...args) => this.draws.push(args), clearRect() {} };
+      return { drawImage: (...args) => this.draws.push(args), clearRect() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {} };
     }
     focus() {} scrollIntoView() {}
   }
@@ -266,9 +267,9 @@ test('retry waits for a cancelled runtime initialization before starting another
   finishFirst();
   await retry;
   await flush();
-  assert.deepEqual(initialized, [1, 2]);
-  assert.deepEqual(sent, [2], 'the cancelled runtime never sees the photo');
-  assert.deepEqual(closed, [1, 2]);
+  assert.deepEqual(initialized, [1, 2, 3]);
+  assert.deepEqual(sent, [2, 3], 'only the new photo run and its joints-only fallback see a photo');
+  assert.deepEqual(closed, [1, 2, 3]);
   assert.equal(f.get('ai-analyze').disabled, false);
   assert.equal(f.timers.size, 0);
 });
@@ -435,4 +436,59 @@ test('only a rejected photo pose recommends retaking; runtime and display failur
     assert.equal(help.hidden, true, 'the old diagnosis does not follow a replacement photo');
     assert.equal(help.dataset.failure, undefined);
   }
+});
+
+test('a settled segmentation error retries once with joints only, never claiming an outline', async () => {
+  const calls = [];
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions(options) { this.mask = options.enableSegmentation; calls.push(['start', this.mask]); }
+    onResults(callback) { this.callback = callback; }
+    async initialize() {}
+    async reset() {}
+    async send() {
+      if (this.mask) throw Error('Simulated optional mask pipeline error');
+      this.callback({poseLandmarks: Array.from({ length: 33 }, (_, id) =>
+        ({x: id % 2 ? .37 : .63, y: .20 + .04 * (id - 11), visibility: .95}))});
+    }
+    async close() { calls.push(['close', this.mask]); }
+  }});
+  f.window.A1BodyAnalysis.analyzePose = points => {
+    assert.equal(points.length, 29, 'fallback still requires landmarks from the model, not defaults');
+    return {ok: true, summary: 'Analyzed', notes: [], metrics: {shoulderHipRatio: 1.2, legTorsoRatio: 1.8}};
+  };
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  await flush();
+  assert.deepEqual(calls, [['start',true],['close',true],['start',false],['close',false]]);
+  assert.equal(f.get('ai-result').dataset.photoMode, 'ai');
+  assert.match(f.get('ai-notes').textContent, /옷 윤곽은 적용하지 않았습니다/);
+  assert.equal(f.window.A1PhotoProportions.silhouette(), null);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 1);
+  assert.equal(f.urls.size, 0);
+});
+
+test('a timed out segmentation graph does not launch another model alongside still-running work', async () => {
+  let count = 0, finish, closed = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    constructor() { count++; }
+    setOptions() {} onResults() {}
+    async initialize() {}
+    async reset() {}
+    send() { return new Promise(resolve => { finish = resolve; }); }
+    async close() { closed++; }
+  }});
+  await f.choose(jpg);
+  const run = f.get('ai-form').emit('submit');
+  for (let i = 0; i < 10 && !finish; i++) await flush();
+  assert.equal(typeof finish, 'function');
+  const deadline = [...f.timers.values()].find(item => item.delay === 45000);
+  deadline.callback();
+  await run;
+  assert.equal(count, 1);
+  assert.equal(closed, 0, 'do not free WASM memory while it is in use');
+  assert.equal(f.get('ai-photo-reference').open, true);
+  assert.equal(f.get('ai-result').hidden, true);
+  finish(); await flush();
+  assert.equal(closed, 1);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });
