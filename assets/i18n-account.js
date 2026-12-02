@@ -32,7 +32,7 @@ window.A1I18n.register({
   "로그인으로 돌아가기": "Back to sign in",
   "MY A1 / 로그인됨": "MY A1 / SIGNED IN",
   "회원가입과 구독은 별개예요.": "An account is separate from a subscription.",
-  "사진 분석은 계속 무료입니다. 의류 추천과 판매처 연결에는 별도의 유효한 구독이 필요하며, 현재 구독 가입·결제는 준비 중입니다.": "Photo analysis remains free. Clothing recommendations and retailer links require a separate active subscription. Subscription signup and payments are not available yet.",
+  "사진 분석과 공개 의류 추천은 무료입니다. 이 계정으로 찜과 설정을 저장할 수 있습니다.": "Photo analysis and public clothing recommendations are free. Use this account to save favorites and settings.",
   "사이트로 돌아가기": "Return to the site",
   "로그아웃": "Sign out",
   "회원 탈퇴": "Delete account",

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "decision": "allowed",
+  "recordedAt": "2026-12-01T07:21:19Z",
+  "evidenceRef": "https://github.com/cu20000220-beep/A1-/pull/12#issuecomment-7303956246",
+  "validUntil": null,
+  "revokedAt": null,
+  "scopes": [
+    "product-collection",
+    "catalog-preparation",
+    "recommendation-development"
+  ],
+  "supplierRightsGranted": false,
+  "consumerPhotoProcessing": "local-only",
+  "paidServicesAllowed": false
+}

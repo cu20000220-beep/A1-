@@ -110,6 +110,9 @@ async function noPrivateStorage(page) {
     context.on('page', page => { page.on('pageerror', error => errors.push(error.message)); page.on('request', request => requests.push({ url: request.url(), method: request.method() })); });
     const page = await context.newPage();
     await page.goto(origin, { waitUntil: 'networkidle' });
+    const additionalServices = page.locator('#a1-extra-services');
+    assert.equal(await additionalServices.evaluate(node => node.open), false);
+    await additionalServices.locator(':scope > summary').click();
     await assertEnglish(page, 'main');
     assert.equal(await page.locator('select[data-language-select]').first().inputValue(), 'en');
     assert.equal(await page.locator('#premium-lock').isVisible(), true);

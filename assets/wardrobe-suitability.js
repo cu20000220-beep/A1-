@@ -136,9 +136,9 @@
     const checks = new Set();
     const proportionRules = getProportions();
     const harmony = profile ? proportionReasons || proportionRules?.evidence(product, profile) || [] : [];
-    const size = sizeEvidence(product, preferences.size || conditions.size, measurements || preferences.measurements, checks);
+    const size = sizeEvidence(product, conditions.size || preferences.size, measurements || preferences.measurements, checks);
     const comfort = comfortEvidence(product, conditions, preferences.comfort || conditions.comfort, size.room, checks);
-    const style = requested(preferences.style) ? preferences.style : conditions.style;
+    const style = requested(conditions.style) ? conditions.style : preferences.style;
     const factors = Object.freeze({
       comfort: comfort.factor,
       harmony: factor(harmony.length ? ['proportion_feature_match'] : [], Boolean(profile && Object.keys(profile).length)),

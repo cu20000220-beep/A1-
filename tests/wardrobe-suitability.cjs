@@ -76,3 +76,13 @@ test('a rigid item is excluded only when the selected circumference and garment 
   const sizeNotSelected = assess(rigid, { preferences: { measurements: preferences.measurements } });
   assert.equal(sizeNotSelected.excluded, null, 'missing chart for another available size is not a known conflict');
 });
+
+test('explicit search size and style take precedence over earlier preferences', () => {
+  const product = { ...pants, offerSize: 'M', styles: ['classic'] };
+  const preferences = { size: 'L', style: 'casual' };
+  const result = assess(product, { conditions: { size: 'M', style: 'classic' }, preferences });
+  assert.equal(result.excluded, null);
+  assert.ok(result.checks.includes('listed_size_check'));
+  assert.deepEqual(result.factors.preference.reasons, ['preferred_style']);
+  assert.equal(assess(product, { preferences }).excluded, 'size_unavailable');
+});

@@ -161,7 +161,7 @@ test('existing official observations link a summer hint to an actual sleeve labe
 
 test('reloading a dated catalog observation does not refresh the price or confirm an unknown quote', () => {
   const dated = observations.products.find(row => row.id === 'musinsa-1168906');
-  const refreshAt = dated.checkedAt + 25 * hour;
+  const refreshAt = Math.max(observations.observedAt, dated.checkedAt + 25 * hour);
   const input = '검정 슬랙스 5만원 이하';
   const fresh = Discovery.search(observations, input, { now: observations.observedAt + 1000 })
     .candidates.find(row => row.product.id === dated.id);
@@ -294,6 +294,12 @@ test('approved search preserves missing fields and separates unconfirmed prices 
   const unconfirmed = data.products.find(row => row.id === missing.id);
   for (const key of ['price', 'color', 'material', 'fit', 'seasons', 'sizeChart']) assert.equal(unconfirmed[key], null, key);
 
+  const withoutBudget = ApprovedCatalog.search(data, Query.parse('코트'), { now });
+  assert.deepEqual(withoutBudget.matches.map(row => row.product.id).sort(), [missing.id, quoted.id].sort());
+  assert.deepEqual(withoutBudget.priceUnconfirmed, []);
+  assert.equal(withoutBudget.matches.find(row => row.product.id === missing.id).product.price, null);
+  assert.ok(withoutBudget.matches.every(row => !row.reasons.includes('within_budget')));
+
   const broad = ApprovedCatalog.search(data, Query.parse('코트 6만원 이하'), { now });
   assert.deepEqual(broad.matches.map(row => row.product.id), [quoted.id]);
   assert.deepEqual(broad.priceUnconfirmed.map(row => row.id), [missing.id]);
@@ -328,4 +334,36 @@ test('a fresh approved price requires a newly reviewed source record, never just
   const tampered = structuredClone(refreshedData);
   tampered.products[0].price = 100;
   assert.throws(() => Catalog.validateSnapshot(tampered, refreshed.manifest, refreshAt), /snapshot_hash_mismatch/);
+});
+
+test('GROOVEND jacket has a seller-bound ID and a listed sleeve cue without image permission', () => {
+  const id = 'groovend-456-P00000RO000F';
+  const now = observations.observedAt + 1000;
+  const find = profile => Discovery.search(observations, '재킷', { now, profile })
+    .candidates.find(row => row.product.id === id);
+  const short = find(Profile.build({}, { heightCm: 174, armCm: 53 }));
+  const long = find(Profile.build({}, { heightCm: 174, armCm: 70 }));
+  assert.ok(short && long);
+  assert.ok(!short.proportionReasons?.some(reason => reason.feature === 'long_sleeves'));
+  assert.ok(long.proportionReasons.some(reason => reason.feature === 'long_sleeves'));
+  assert.equal(long.product.imageUrl, null);
+  assert.equal(long.product.fittingRights, 'unverified');
+  const url = long.product.productUrl;
+  assert.equal(Discovery.safeProductUrl(url + '&product_no=999'), false);
+  assert.equal(Discovery.safeProductUrl(url + '&item_code=unchecked'), false);
+  assert.match(url, /\/456\/\?item_code=P00000RO000F$/);
+  assert.equal(new URL(url).hostname, 'groovend.com');
+  assert.equal(long.product.variantId, 'P00000RO000F');
+  assert.equal(long.product.offerSize, 'Free(95~105)');
+  assert.equal(long.product.color, 'black');
+  assert.ok(Discovery.search(observations, '검정 재킷', { now }).candidates.some(row => row.product.id === id));
+  assert.ok(!Discovery.search(observations, '네이비 재킷', { now }).candidates.some(row => row.product.id === id));
+  assert.equal(Discovery.safeProductUrl(url.replace('000F', '000C')), false);
+  for (const patch of [{variantId:'P00000RO000C'},{color:'navy'},{offerSize:'M'}]) {
+    assert.throws(() => Discovery.validateSnapshot({...observations, products:[{...long.product,...patch}]}, { now }), /discovery_product_url_invalid/);
+  }
+  assert.throws(() => Discovery.validateSnapshot({
+    ...observations,
+    products: [{ ...long.product, id: 'groovend-999' }],
+  }, { now }), /discovery_product_url_invalid/);
 });

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1794988280535,
+  "observedAt": 1796125958051,
   "products": [
     {
       "id": "musinsa-996498",
@@ -161,6 +161,27 @@
         "46",
         "48"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "44",
+            "length": 76.5,
+            "shoulders": 52
+          },
+          {
+            "size": "46",
+            "length": 77.5,
+            "shoulders": 53
+          },
+          {
+            "size": "48",
+            "length": 78.5,
+            "shoulders": 54
+          }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/3423465",
       "sourceUrl": "https://www.29cm.co.kr/products/3423465",
       "checkedAt": 1794913605000,
@@ -194,6 +215,24 @@
         "M",
         "L"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "S",
+            "length": 62
+          },
+          {
+            "size": "M",
+            "length": 64
+          },
+          {
+            "size": "L",
+            "length": 66
+          }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/3487996",
       "sourceUrl": "https://www.29cm.co.kr/products/3487996",
       "checkedAt": 1794913605000,
@@ -228,6 +267,27 @@
         "36",
         "38"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "34",
+            "length": 59,
+            "shoulders": 36.75
+          },
+          {
+            "size": "36",
+            "length": 60,
+            "shoulders": 38
+          },
+          {
+            "size": "38",
+            "length": 61,
+            "shoulders": 39.25
+          }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/4358576",
       "sourceUrl": "https://www.29cm.co.kr/products/4358576",
       "checkedAt": 1794913605000,
@@ -301,6 +361,43 @@
         "면 100%",
         "빈티지 스케치"
       ]
+    },
+    {
+      "id": "groovend-456-P00000RO000F",
+      "name": "쉐르파 하이넥 집업 자켓 [블랙]",
+      "brand": "GROOVEND",
+      "retailerName": "GROOVEND",
+      "type": "jacket",
+      "category": "outerwear",
+      "color": "black",
+      "gender": "men",
+      "fit": "oversized",
+      "price": 37500,
+      "currency": "KRW",
+      "priceKind": "page-observation",
+      "priceNote": "상품 상세의 옵션별 표시가입니다. 현재 가격과 재고는 판매처에서 확인하세요.",
+      "sizes": [
+        "Free(95~105)"
+      ],
+      "productUrl": "https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F",
+      "sourceUrl": "https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F",
+      "checkedAt": 1796125958051,
+      "stock": "unknown",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "공식 상품 번호 456. 링크를 열면 블랙·Free(95~105) 옵션이 선택되는 것을 확인했습니다. 다른 색상은 판매처에서 선택할 수 있습니다. 상품 사진의 표시·저장·2D 피팅 이용 범위는 미확인입니다.",
+      "observedFeatures": [
+        "하이넥",
+        "집업",
+        "긴소매",
+        "오버핏",
+        "겨울용",
+        "블랙"
+      ],
+      "material": "폴리에스터 100%",
+      "variantId": "P00000RO000F",
+      "offerSize": "Free(95~105)"
     }
   ]
 }

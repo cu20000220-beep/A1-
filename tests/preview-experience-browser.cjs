@@ -104,6 +104,8 @@ const mime={'.json':'application/json','.html':'text/html','.js':'text/javascrip
   const context=await browser.newContext();const productionCalls=[];
   await context.route('**/*',async route=>{const url=new URL(route.request().url());if(url.pathname.startsWith('/api/')){productionCalls.push(url.pathname);return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({allowed:false,error:'subscription_required'})});}if(await pagesRedirect(route,url))return;const file=path.resolve(root,pagesPath(url));return route.fulfill({body:fs.readFileSync(file),contentType:mime[path.extname(file)]||'application/octet-stream'});});
   const page=await context.newPage();await page.goto('https://a1fashion.pages.dev/',{waitUntil:'networkidle'});
+  const additionalServices=page.locator('#a1-extra-services');
+  assert.equal(await additionalServices.evaluate(node=>node.open),false);await additionalServices.locator(':scope > summary').click();
   assert.equal(await page.evaluate(()=>window.A1Preview),undefined);await page.locator('#premium-check').click();await page.waitForFunction(()=>!document.querySelector('#premium-check').disabled);
   assert.ok(productionCalls.includes('/api/membership'));assert.equal(await page.locator('#premium-controls').isVisible(),false);
   await context.close();console.log('Production retains real server checks; no Preview authorization fallback.');

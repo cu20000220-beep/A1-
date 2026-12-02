@@ -41,6 +41,9 @@ CSV의 배열 필드는 `|`로 구분하며 JSON은 배열을 사용합니다. U
 | `sizeChart` | 아래 표 구조. 모르면 JSON `null` 또는 빈 CSV 셀 |
 | `imageUrl` | 이용 허락된 실제 이미지 HTTPS URL, 별도 승인 imageDomains의 정확한 호스트만 허용 |
 | `fittingImageUrl` | 선택적 피팅용 상품 이미지 HTTPS URL 또는 JSON `null`. URL이 있으면 운영자 `fittingUseApproved:true`와 승인 `imageDomains`의 정확한 호스트가 모두 필요. 일반 상품 표시 이미지를 자동으로 대체 사용하지 않음. CSV 빈 셀은 필드 생략 |
+| `sourceProductId`, `variantId` | 판매처가 제공한 상품 ID와 옵션 ID. 선택 항목이며 옵션 ID를 주면 원본 상품 ID도 필요합니다. 판매처가 제공한 옵션별 상세 URL을 그대로 사용합니다. 같은 판매처 URL에 서로 다른 옵션을 연결하면 거부합니다 |
+| `imageSha256`, `imageWidth`, `imageHeight` | 원본 상품 표시 이미지의 SHA-256(소문자 16진수 64자)와 픽셀 너비·높이. 제공하는 경우 세 값 모두 필요하며 검토 상품 해시에 포함합니다 |
+| `fittingImageSha256`, `fittingImageWidth`, `fittingImageHeight` | 승인된 피팅 이미지의 SHA-256. 픽셀 크기를 제공하면 너비·높이를 모두 입력합니다. 표시·피팅 이미지 URL이 같으면 두 증빙의 해시와 입력된 크기가 일치해야 합니다 |
 | `retailer` | 승인서의 판매자 명칭과 정확히 일치. official-api/affiliate-feed 공급원은 별도로 승인된 retailers 목록의 정확한 명칭만 허용 |
 | `purchaseUrl` | 실제 상품별 HTTPS 구매 URL, 승인 판매 호스트만 허용. 홈페이지(`/`), `search`·`sch` 경로, 검색 매개변수 `q/query/keyword/_nkw`는 거부. 별도 승인·광고 고지 요건을 갖춘 상품별 `pclick`/`deep_link` 제휴 링크는 허용 |
 | `sourceUrl` | 실제 판매자 자료/피드의 공개 가능한 출처 URL, 운영자 승인 sourceUrl과 일치 |

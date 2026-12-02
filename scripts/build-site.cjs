@@ -26,8 +26,14 @@ require('./lib/recommendation-source-review.cjs').validateSourceReview(
 const {readBoundedFile,validateLocalCopies} = require('./lib/product-image-store.cjs');
 const imageManifestBytes = readBoundedFile(path.join(root,'assets/product-images.json'), 1000000);
 const imageManifest = JSON.parse(imageManifestBytes);
-const {entries:imageEntries,validUntil:imageExpiry} = require('../assets/product-images.js').inspectManifest(imageManifest,observations);
-const localImageCopies = validateLocalCopies(root,imageEntries);
+const now = Date.now();
+const productImages = require('../assets/product-images.js').publicManifest(imageManifest,observations,{now});
+const productImageBytes = productImages===imageManifest ? imageManifestBytes : Buffer.from(JSON.stringify(productImages) + '\n');
+// Validate archived legacy copies as before. A v2 copy outside its review or
+// cache period may have been removed and must not be read for publication.
+const imageCopyCandidates = imageManifest.version===1 ? imageManifest.products : productImages.products;
+const localImageCopies = validateLocalCopies(root,imageCopyCandidates);
+const publishableImagePaths = new Set(productImages.products.filter(image=>image.delivery==='local-copy').map(image=>image.imageUrl.slice(1)));
 const files = [];
 
 function collect(relative) {
@@ -50,6 +56,8 @@ function collect(relative) {
 const publicEntries = [
   '_headers',
   'index.html',
+  'assets/a1-experience.css',
+  'assets/a1-experience.js',
   'assets/shopping-query.js',
   'assets/shopping-conversation.js',
   'assets/product-catalog.js',
@@ -150,13 +158,7 @@ const publicEntries = [
   'assets/vendor'
 ];
 for (const entry of publicEntries) collect(entry);
-// Expired authorizations leave factual recommendations available. Neither
-// local image copies nor merchant CDN references are published under them.
-const now = Date.now();
-const imagesExpired = imageExpiry !== null && imageExpiry <= now;
-const productImages = imagesExpired ? {version:1,authorization:null,products:[]} : imageManifest;
-const productImageBytes = imagesExpired ? Buffer.from(JSON.stringify(productImages) + '\n') : imageManifestBytes;
-const reviewedImageCopies = new Map((imagesExpired ? [] : localImageCopies).map(({relative,bytes})=>[relative,bytes]));
+const reviewedImageCopies = new Map(localImageCopies.filter(({relative})=>publishableImagePaths.has(relative)).map(({relative,bytes})=>[relative,bytes]));
 // Never publish an entire intake directory: unrelated/private files in it are
 // not deployment assets. Copy only the exact validated manifest-bound bytes.
 for(const relative of reviewedImageCopies.keys())files.push(relative);

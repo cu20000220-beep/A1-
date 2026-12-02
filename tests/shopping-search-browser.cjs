@@ -4,6 +4,9 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { PNG } = require('pngjs');
+const { compileCatalog } = require('../scripts/lib/product-catalog.cjs');
+const { inspectProductImage } = require('../scripts/lib/product-image-file.cjs');
 
 const root = path.resolve(__dirname, '..');
 const origin = 'https://photo-avatar.a1fashion.pages.dev';
@@ -13,7 +16,7 @@ const observations = require('../assets/observed-products.json');
 const approvedImageUrls = new Set(require('../assets/product-images.json').products.map(product => product.imageUrl));
 const mime = {
   '.json': 'application/json', '.html': 'text/html', '.js': 'text/javascript',
-  '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg',
+  '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png',
   '.webp': 'image/webp', '.wasm': 'application/wasm',
 };
 fs.mkdirSync(out, { recursive: true });
@@ -54,6 +57,35 @@ async function search(page, query) {
 
 async function waitForRecommendations(page) {
   await page.waitForFunction(() => document.querySelector('#shopping-discovery')?.dataset.state === 'ready');
+}
+
+async function verifyQueryValidationRecovery(page, lang) {
+  const status = page.locator('#shopping-query-status');
+  const discovery = page.locator('#shopping-discovery');
+  await page.locator('#shopping-query').fill(lang === 'ko' ? '빨간 셔츠' : 'red shirt');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.match(await status.innerText(), lang === 'ko' ? /색상은 아직 검색 조건으로 지원하지 않습니다/ : /color is not supported/);
+  assert.equal(await discovery.isVisible(), false);
+
+  for (const query of ['여성 흰색 셔츠', '남성 흰색 셔츠', '검정 재킷']) {
+    await search(page, query);
+    assert.equal(await status.innerText(), '', 'a successful search clears the previous color error');
+    assert.equal(await discovery.isVisible(), true);
+  }
+  const language = page.locator('[data-language-select]').first();
+  await language.selectOption(lang === 'ko' ? 'en' : 'ko');
+  await waitForRecommendations(page);
+  assert.equal(await status.innerText(), '', 'changing language cannot restore a cleared validation error');
+  await language.selectOption(lang);
+  await waitForRecommendations(page);
+
+  await page.locator('#shopping-query').fill(lang === 'ko' ? '검정 제외 슬랙스' : 'slacks without black');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.match(await status.innerText(), lang === 'ko' ? /제외 조건은 아직 해석하지 않습니다/ : /Exclusion conditions are not supported/);
+  assert.doesNotMatch(await status.innerText(), lang === 'ko' ? /색상은 아직 검색 조건으로 지원하지 않습니다/ : /color is not supported/);
+  assert.equal(await discovery.isVisible(), false, 'a later invalid query still removes previous results');
+  await search(page, '검정 슬랙스');
+  assert.equal(await status.innerText(), '', 'the next valid query also clears a different validation error');
 }
 
 async function enterProportions(page, measurements) {
@@ -171,10 +203,9 @@ function ids(locator) {
 }
 
 async function showOfficialSearch(page) {
-  await page.locator('#shopping-search-results').evaluate(el => {
-    const details = el.closest('details');
-    if (details) details.open = true;
-  });
+  const details = page.locator('#shopping-search > .a1-retailer-search');
+  if (!await details.evaluate(node => node.open)) await details.locator(':scope > summary').click();
+  assert.equal(await page.locator('#shopping-search-results').isVisible(), true);
 }
 
 async function showFilters(page) {
@@ -201,6 +232,10 @@ function approvedConversationFixture(domesticUrl) {
 }
 
 async function verifyApprovedConversation(page, domesticUrl) {
+  const help = page.locator('#shopping-search > .a1-style-help');
+  assert.equal(await help.evaluate(node => node.open), false, 'conversation help starts collapsed');
+  await help.locator(':scope > summary').click();
+  assert.equal(await page.locator('#shopping-conversation-input').isVisible(), true);
   const replies = page.locator('#shopping-conversation-replies article');
   async function ask(question, expected) {
     await page.locator('#shopping-conversation-input').fill(question);
@@ -241,13 +276,114 @@ async function verifyApprovedConversation(page, domesticUrl) {
   assert.equal(await page.locator('#shopping-products [data-catalog-id="PRIVATE-GB"] [data-catalog-buy]').getAttribute('href'), 'https://retailer.example/products/private-gb');
 }
 
-async function verify(browser, width, height, lang, useApprovedFixture = false) {
+function privateProductPilot() {
+  const now = Date.now();
+  const image = new PNG({ width: 96, height: 144 });
+  const trim = [20, 224, 152];
+  for (let y = 6; y < 138; y++) {
+    for (let x = 16; x < 80; x++) {
+      if (y > 40 && x > 43 && x < 52) continue;
+      const color = x < 23 || x > 72 ? trim : [36, 38, 45];
+      image.data.set([...color, 255], (y * image.width + x) * 4);
+    }
+  }
+  const bytes = PNG.sync.write(image);
+  const { sha256, width, height } = inspectProductImage(bytes);
+  const imagePath = '/assets/pr14-private-test-image.png';
+  const seller = 'Private browser fixture seller';
+  const retailerHost = 'retailer.example';
+  const sourceUrl = `https://${retailerHost}/private-test-feed`;
+  const productUrl = `https://${retailerHost}/products/private-pilot?variant=black-m`;
+  const id = 'PRIVATE-PILOT-BLACK-M';
+  const imageUrl = origin + imagePath;
+  const approvals = { version: 1, sources: [{ id: 'PRIVATE-PILOT', seller, domains: [retailerHost],
+    imageDomains: [new URL(origin).hostname], rightsConfirmed: true, displayApproved: true, fittingUseApproved: true,
+    storageApproved: true, storageEvidenceRef: 'Private browser fixture only',
+    validUntil: new Date(now + 3600000).toISOString(), evidenceRef: 'Private browser fixture only', sourceUrl, retentionHours: 1 }] };
+  const products = [{ id, approvalId: 'PRIVATE-PILOT', name: 'PRIVATE TEST ONLY · Black slacks', brand: 'Test fixture',
+    retailer: seller, sourceUrl, purchaseUrl: productUrl, sourceProductId: 'private-pilot-slacks', variantId: 'black-m',
+    color: 'black', category: 'bottoms', type: 'slacks', fit: 'straight', gender: 'men', price: null, currency: 'KRW',
+    sizes: ['M'], offerSize: 'M', sizeSystem: 'KR', stock: 'unknown',
+    imageUrl, fittingImageUrl: imageUrl, imageSha256: sha256, imageWidth: width, imageHeight: height,
+    fittingImageSha256: sha256, fittingImageWidth: width, fittingImageHeight: height,
+    permissionChecked: true, lastChecked: new Date(now - 1000).toISOString() }];
+  const catalog = compileCatalog({ version: 1, products }, approvals, { now, inspect: true }).snapshot;
+  return { catalog, bytes, imagePath, trim, id, productUrl, imageUrl, sha256 };
+}
+
+async function verifyProductPilot(page, pilot, width, lang, requests) {
+  const screenshotStyle = 'header,.a1-skip-link{visibility:hidden!important}';
+  await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').tap();
+  await waitForRecommendations(page);
+  assert.equal(await page.locator('#shopping-budget').inputValue(), '');
+  assert.equal(await page.locator('#ai-photo').inputValue(), '');
+  const card = page.locator(`[data-catalog-id="${pilot.id}"]`);
+  await card.waitFor();
+  assert.match(await card.innerText(), lang === 'ko' ? /가격 미확인/ : /Price unknown/);
+  assert.match(await card.innerText(), lang === 'ko' ? /추천 이유/ : /Why it matches|Recommendation reasons/i);
+  assert.match(await card.locator('[data-catalog-option]').innerText(), /black.*M.*KR/i);
+  await card.scrollIntoViewIfNeeded();
+  assert.equal(await card.locator('img').getAttribute('src'), pilot.imageUrl);
+  assert.deepEqual(await card.locator('img').evaluate(async img => {
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }), [96, 144]);
+  assert.equal(await card.locator('[data-catalog-buy]').getAttribute('href'), pilot.productUrl);
+  const fitButton = card.locator('[data-catalog-fit]');
+  assert.equal(await fitButton.getAttribute('data-catalog-fit'), pilot.id);
+  assert.equal((await fitButton.boundingBox()).height >= 44, true, 'touch fitting action has at least a 44px target');
+  await card.screenshot({ path: path.join(out, `private-pilot-recommendation-${lang}-${width}.png`), style: screenshotStyle });
+  await fitButton.tap();
+  await page.locator('#lab-selected-catalog[data-image-state="ready"]').waitFor();
+  assert.equal(await page.locator('#ai-result').isVisible(), false);
+  const selected = await page.evaluate(() => window.A1CatalogFitting.current());
+  assert.deepEqual([selected.id, selected.sourceProductId, selected.variantId, selected.color, selected.offerSize,
+    selected.fittingImageUrl, selected.fittingImageSha256, selected.productUrl],
+  [pilot.id, 'private-pilot-slacks', 'black-m', 'black', 'M', pilot.imageUrl, pilot.sha256, pilot.productUrl]);
+  const target = page.locator('#lab-local-fit-target');
+  const consent = page.locator('#lab-local-photo-consent');
+  const result = page.locator('#lab-local-photo-result');
+  const fit = page.locator('#lab-local-photo-fit');
+  await page.waitForFunction(() => document.querySelector('#lab-local-fit-target')?.value === 'portrait-headless');
+  assert.equal(await target.isVisible(), true);
+  assert.equal(await consent.isChecked(), false);
+  await fit.tap();
+  assert.equal(await result.isVisible(), false);
+  await consent.check();
+  await fit.tap();
+  await result.waitFor();
+  assert.equal(await result.getAttribute('data-product-id'), pilot.id);
+  assert.equal(await result.getAttribute('data-fit-target'), 'portrait-headless');
+  const hasSourceTrim = await page.locator('#lab-local-photo-canvas').evaluate((canvas, rgb) => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (rgb.every((channel, offset) => Math.abs(pixels[i + offset] - channel) <= 4)) return true;
+    }
+    return false;
+  }, pilot.trim);
+  assert.equal(hasSourceTrim, true, 'fitting contains pixels from the selected original image');
+  assert.equal(await page.locator('#ai-photo').inputValue(), '');
+  assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), []);
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['a1-fashion:language']);
+  assert.equal(requests.some(url => /mediapipe|\/api\/|\.glb(?:$|\?)/i.test(url)), false);
+  await result.screenshot({ path: path.join(out, `private-pilot-headless-fit-${lang}-${width}.png`), style: screenshotStyle });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const buy = result.locator(`[data-result-catalog-buy="${pilot.id}"]`);
+  assert.equal(await buy.getAttribute('href'), pilot.productUrl);
+  assert.equal(await buy.getAttribute('referrerpolicy'), 'no-referrer');
+  await Promise.all([page.waitForURL(pilot.productUrl), buy.tap()]);
+  assert.equal(page.url(), pilot.productUrl);
+}
+
+async function verify(browser, width, height, lang, fixture) {
   const context = await browser.newContext({ viewport: { width, height },
-    hasTouch: true, isMobile: true, locale: lang === 'ko' ? 'ko-KR' : 'en-US' });
+    hasTouch: true, isMobile: true, deviceScaleFactor: fixture === 'pilot' ? 2 : 1,
+    locale: lang === 'ko' ? 'ko-KR' : 'en-US' });
   const requests = [], pageErrors = [], routeErrors = [];
   const chosenId = 'musinsa-1168906';
-  const chosenUrl = observations.products.find(p => p.id === chosenId).productUrl;
-  const catalog = useApprovedFixture ? approvedConversationFixture(chosenUrl) : null;
+  const pilot = fixture === 'pilot' ? privateProductPilot() : null;
+  const chosenUrl = pilot?.productUrl || observations.products.find(p => p.id === chosenId).productUrl;
+  const catalog = pilot?.catalog || (fixture === 'conversation' ? approvedConversationFixture(chosenUrl) : null);
   try {
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
@@ -269,6 +405,7 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
           }
           assert.equal(request.isNavigationRequest(), true);
           assert.equal(url.href, chosenUrl);
+          assert.equal(request.headers().referer, undefined);
           requests.push(url.href);
           await route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Intercepted official product link</title>' });
           return;
@@ -281,6 +418,10 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
         requests.push(url.pathname);
         if (catalog && url.pathname === '/assets/approved-products.json') {
           await route.fulfill({ contentType: 'application/json', json: catalog });
+          return;
+        }
+        if (pilot && url.pathname === pilot.imagePath) {
+          await route.fulfill({ contentType: 'image/png', body: pilot.bytes });
           return;
         }
         if (await pagesRedirect(route, url)) return;
@@ -311,6 +452,13 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     assert.equal(await page.locator('#main-fitting-studio #ai-photo').count(),1);
     assert.equal(await page.locator('#shopping-search').isVisible(), true);
     assert.equal(await page.locator('#avatar-root').count(), 0);
+    if (pilot) {
+      await verifyProductPilot(page, pilot, width, lang, requests);
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(routeErrors, []);
+      console.log(`Private PR #14 product pilot ${lang} ${width}x${height} DPR 2: no photo or budget, exact variant, pinned source pixels, separate consent and intercepted variant URL passed.`);
+      return;
+    }
     if (catalog) {
       await verifyApprovedConversation(page, chosenUrl);
       assert.deepEqual(pageErrors, []);
@@ -323,7 +471,7 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
       const summer=page.locator('#shopping-discovery [data-discovery-id]');
       assert.deepEqual(await summer.evaluateAll(cards=>cards.map(card=>card.dataset.discoveryId).sort()),['musinsa-3765431','musinsa-996498']);
       assert.match(await summer.first().innerText(),/여름.*반소매/);
-      await summer.first().locator('details summary').click();
+      await summer.first().locator('.product-discovery-details > summary').click();
       assert.match(await summer.first().innerText(),/소재 미확인|소재 면/);
       assert.ok((await summer.first().locator('[data-discovery-source]').getAttribute('href')).startsWith('https://www.musinsa.com/products/'));
       await showFilters(page);
@@ -340,9 +488,11 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
       await search(page,'');
     }
 
+    await verifyQueryValidationRecovery(page, lang);
     const discovery = page.locator('#shopping-discovery');
-    await page.locator('[data-shopping-preset="남성 검정 슬랙스 5만원 이하"]').click();
-    assert.equal(await page.locator('#shopping-query').inputValue(), '남성 검정 슬랙스 5만원 이하');
+    await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').click();
+    assert.equal(await page.locator('#shopping-query').inputValue(), '남성 검정 슬랙스');
+    assert.equal(await page.locator('#shopping-budget').inputValue(), '', 'the style preset does not add a budget');
     await page.waitForFunction(() => document.querySelector('#shopping-discovery')?.dataset.state === 'ready');
     assert.deepEqual((await ids(discovery)).sort(), [chosenId, 'musinsa-4644434']);
     await search(page, '남성 검정 슬랙스 5만원 이하 secretword');
@@ -446,10 +596,14 @@ async function verify(browser, width, height, lang, useApprovedFixture = false) 
     args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   try {
     const one = process.env.A1_SHOPPING_ONE || realPose;
-    for (const [width,height] of (one ? [[390,844]] : [[820,1180],[1180,820],[390,844]])) {
-      for (const lang of (one ? ['ko'] : ['ko','en'])) await verify(browser, width, height, lang);
+    if (!process.env.A1_SHOPPING_PILOT_ONLY) {
+      for (const [width,height] of (one ? [[390,844]] : [[820,1180],[1180,820],[390,844]])) {
+        for (const lang of (one ? ['ko'] : ['ko','en'])) await verify(browser, width, height, lang);
+      }
+      await verify(browser, 820, 1180, 'ko', 'conversation');
     }
-    await verify(browser, 820, 1180, 'ko', true);
+    await verify(browser, 744, 1133, 'ko', 'pilot');
+    await verify(browser, 390, 844, 'en', 'pilot');
   } finally {
     await browser.close();
   }

@@ -107,7 +107,7 @@ const card=(page,id)=>page.locator('[data-lab-catalog-product="'+id+'"]');
   {
    const trial=await prepare(browser,{entry:'/fitting-studio',width:820,mode:'empty'}),{page}=trial;await analyze(page);
    await page.waitForFunction(()=>document.querySelector('#lab-observed-products')?.dataset.state==='ready');
-   assert.equal(await page.locator('#lab-observed-products').getAttribute('data-snapshot-count'),'10');
+   assert.equal(await page.locator('#lab-observed-products').getAttribute('data-snapshot-count'),String(require('../assets/observed-products.json').products.length));
    assert.equal(await page.locator('#lab-observed-products img').count(),0,'public facts never imply product-photo rights');
    assert.equal(await page.locator('#lab-body-reference-ideas').isVisible(),false);
    await page.locator('#lab-body-consent').check();await page.locator('[data-lab-body-idea="trousers"]').click();

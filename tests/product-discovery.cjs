@@ -131,3 +131,21 @@ test('search never applies body measurements or sends private query text anywher
  const result=D.search(before,'슬랙스 신체수치1.428571 PRIVATE_ORDER_987654321',{now});assert.equal(result.candidates.length,1);
  assert.doesNotMatch(JSON.stringify(result),/1\.428571|PRIVATE_ORDER_987654321|legTorsoRatio|shoulderHipRatio/);assert.equal(JSON.stringify(before),serialized);
 });
+
+test('reviewed 29CM shirt measurements stay tied to their exact retailer items without fit or stock claims',()=>{
+ const data=require('../assets/observed-products.json');
+ const expected=[
+  ['남성 흰 셔츠','29cm-3423465','3423465',[['44',76.5,52],['46',77.5,53],['48',78.5,54]]],
+  ['여성 흰 셔츠','29cm-4358576','4358576',[['34',59,36.75],['36',60,38],['38',61,39.25]]]
+ ];
+ for(const [query,id,sellerId,rows] of expected){
+  const match=D.search(data,query,{now:data.observedAt}).candidates.find(({product})=>product.id===id);
+  assert.ok(match,id);
+  assert.equal(match.product.productUrl,'https://www.29cm.co.kr/products/'+sellerId);
+  assert.equal(match.product.sourceUrl,match.product.productUrl);
+  assert.deepEqual(match.product.sizeChart,{unit:'cm',kind:'garment',rows:rows.map(([size,length,shoulders])=>({size,length,shoulders}))});
+  assert.equal(match.product.stock,'unknown');
+  assert.equal(match.product.imageUrl,null);
+  assert.equal(match.canFit,false);
+ }
+});

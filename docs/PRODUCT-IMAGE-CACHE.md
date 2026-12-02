@@ -30,6 +30,22 @@ PNG/JPEG/WebP, 6MB·30MP 범위를 지원한다. 애니메이션·알려진 GPS 
 
 입력 파일이 실제로 해당 상품의 사진인지는 자동 인식하지 않는다. 영수증의 `merchantDownloadVerified:false`, `visualProductMatchVerified:false`는 운영자 선택 파일에 대해 판매처 다운로드·내용 일치를 독립적으로 증명했다고 과장하지 않기 위한 구분이다. 테스트 도형이나 다른 의류 사진을 실제 상품 자료로 공개하지 않는다.
 
+## 판매처 검토 기록을 사용하는 v2
+
+운영자의 지속 승인은 `catalog/operator-collection-policy.json`에 기록한다. 철회 전에는 새 이미지 수집과 저장 준비에 적용된다. v2 저장 도구는 실제 판매처의 저장 허용과 정확한 원본 바이트의 검토 해시를 별도로 확인한다. 운영자 승인으로 판매처 허용 여부를 설정하거나 기존 `operator-attestation`을 갱신할 수 없다.
+
+- `supplierGrant`는 판매처와 검토 근거, 허용된 정확한 상품 URL·원본 이미지 URL·SHA-256, 표시·로컬 피팅·저장 허용 여부, 효력 종료와 철회 시각을 기록한다. 종료 시각이 없는 경우에도 기록된 판매처 이용 조건을 근거로 `validUntil: null`을 사용한다.
+- `productCheckedAt`은 동일 상품 정보의 확인 시각과 정확히 일치해야 하고, `productValidUntil`은 상품 정보의 검토 기한이다. 원본을 저장해도 이 시각은 바꾸지 않는다.
+- `cacheValidUntil`은 원격 참조에는 `null`이다. 로컬 사본은 `--cache-valid-until`로 UTC 종료 시각을 지정한다. 판매처의 명시된 종료 시각과 상품 정보 기한 안에서 정하며, 만료된 사본 갱신에도 유효한 판매처 권한과 일치하는 바이트가 필요하다.
+
+검토한 v2 항목과 원본 파일이 준비된 경우 다음 명령으로 등록한다.
+
+```sh
+node scripts/cache-product-image.cjs --id "$PRODUCT_ID" --file "$REVIEWED_PRODUCT_IMAGE" --cache-valid-until "$CACHE_EXPIRY_ISO_UTC" --write
+```
+
+빌드는 표시 가능한 항목과 해당 항목에서 검증한 사본 바이트만 공개한다. 만료된 캐시, 철회된 판매처 권한, 기한이 지난 상품 정보는 해당 항목만 제외한다. 다른 유효 항목은 계속 공개된다. 판매처 미확인 상태의 과거 상품 정보는 자료와 링크만 남는다. 기존 v1 기록은 당시 명시된 승인 종료 시각을 그대로 따른다.
+
 ## 검증
 
 - 전체 자동 검사 **376개 통과**. 추가된 파일/저장/패키징 검사 21개는 임시 폴더에서 실행한다.

@@ -70,3 +70,16 @@ test('CLI writes only new private candidates and stdout counts, never public ass
  const linked=path.join(dir,'linked-public');fs.symlinkSync(path.resolve(__dirname,'../assets'),linked,'dir');assert.equal(call(path.join(linked,'DO-NOT-WRITE-candidate.json')).status,1);assert.equal(fs.existsSync(publicOutput),false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('standing operator permission is independent of supplier rights and has no seven-day expiry',()=>{
+ const {assertOperatorCollectionPolicy}=require('../scripts/prepare-source-products.cjs');
+ const policy=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../catalog/operator-collection-policy.json'),'utf8'));
+ const after=Date.parse(policy.recordedAt)+365*86400000;
+ assert.equal(assertOperatorCollectionPolicy(policy,{now:after}),true);
+ for(const override of [{decision:'revoked'},{revokedAt:new Date(after).toISOString()},{supplierRightsGranted:true},{paidServicesAllowed:true},{consumerPhotoProcessing:'external'},{scopes:['catalog-preparation']},{validUntil:new Date(after).toISOString()}])assert.throws(()=>assertOperatorCollectionPolicy({...policy,...override},{now:after}),/operator_collection_not_allowed/);
+ assert.throws(()=>assertOperatorCollectionPolicy(policy,{now:Date.parse(policy.recordedAt)-1}),/operator_collection_evidence_invalid/);
+ const result=createSourceAdapter('seller-file',config()).prepare({products:[raw()]});
+ assert.equal(result.candidates.products[0].permissionChecked,false);
+ assert.equal(result.registeredProducts,0);
+});

@@ -3,6 +3,18 @@
   const root = document.querySelector('#studio-root'), I = window.A1I18n;
   if (!root || !I) return;
   const translations = {
+    '실사형 재킷 비교 보기': 'Compare the photoreal jacket study',
+    '같은 가상 모델, 다른 재킷': 'Same virtual model, different jacket',
+    '기존 시안의 모델을 기준으로 재킷 교체를 시도한 실사 합성 실험입니다. 목깃·지퍼와 니트가 겹치는 부분, 팔과 소매의 경계를 비교해보세요.': 'This image experiment uses the original virtual model as the reference and aims to replace only the jacket. Compare the collar, zipper, layering over the knit and sleeve edges.',
+    '갈색 재킷을 입은 A1 가상 모델 원본': 'Original A1 virtual model in a brown jacket',
+    '올리브색 재킷을 입힌 A1 가상 모델 합성 결과': 'Edited A1 virtual model in an olive jacket',
+    '합성에 사용한 올리브색 재킷 예시 이미지': 'Olive jacket reference used in the edit',
+    '기준 가상 모델': 'Original virtual model',
+    '재킷 교체 시제품': 'Jacket replacement prototype',
+    '참고 재킷 이미지': 'Jacket reference image',
+    '실험용 이미지입니다.': 'Image study only.',
+    '내 체형 분석과 상품 추천 열기': 'Open proportion analysis and product recommendations',
+    '가상의 의류와 모델을 사용해 미리 제작했습니다. 판매 중인 상품, 내 사진 피팅 또는 실시간 체형 맞춤 기능이 아닙니다. 합성에서 데님 질감도 달라져, 의류 보존 기준은 아직 통과하지 않았습니다.': 'Prepared with a fictional garment and model. This is not a retail item, a try-on with your photo or a live body-matched fitting. The edit also changed the denim texture, so it has not passed garment preservation.',
     'A1 FASHION · 스타일 스튜디오': 'A1 FASHION · Style Studio',
     '남녀 가상 모델의 실사 스타일 이미지를 방향과 의상별로 비교하는 무료 A1 FASHION 스튜디오': 'A free A1 FASHION studio for comparing virtual male and female style images across views and outfits',
     'A1 FASHION 홈': 'A1 FASHION home', '주요 메뉴': 'Main navigation', '스타일 스튜디오': 'Style studio', '무료 스타일 상담': 'Free style advice',

@@ -7,7 +7,7 @@
   ()=>common?require('./wardrobe-suitability.js'):root.A1WardrobeSuitability);
  if(common)module.exports=api;else root.A1ProductDiscovery=api;
 })(globalThis,(Q,getProportionRecommendations,getSuitability)=>{
- const rowFields=['id','name','brand','retailerName','type','category','color','gender','fit','price','currency','priceKind','priceNote','sizes','productUrl','sourceUrl','checkedAt','stock','imageUrl','imageRights','fittingRights','sourceNote','observedFeatures','material','seasons','sizeChart'];
+ const rowFields=['id','name','brand','retailerName','type','category','color','gender','fit','price','currency','priceKind','priceNote','sizes','productUrl','sourceUrl','checkedAt','stock','imageUrl','imageRights','fittingRights','sourceNote','observedFeatures','material','seasons','sizeChart','variantId','offerSize'];
  const categories=['tops','bottoms','outerwear','dresses','accessories'];
  const types=['clothing','tshirt','slacks','jeans','trousers','shirt','knit','cardigan','jacket','coat','dress'];
  const fits=['any','semiwide','oversized','relaxed','wide','straight','slim','regular'];
@@ -85,11 +85,13 @@
   });
   return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
  }
+ const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
  function safeProductUrl(value){
   try{
    if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f]/u.test(value))return false;
    const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||url.port||url.hash||url.href!==value)return false;
    if(['www.musinsa.com','musinsa.com','www.29cm.co.kr','29cm.co.kr'].includes(url.hostname))return /^\/products\/[1-9]\d*$/.test(url.pathname)&&!url.search;
+   if(url.hostname==='groovend.com')return value===groovendPilot.url||(url.pathname==='/product/detail.html'&&/^\?product_no=[1-9]\d*$/.test(url.search));
    if(!['www.uniqlo.com','uniqlo.com'].includes(url.hostname)||!/^\/kr\/ko\/products\/E\d+-\d+\/\d+$/.test(url.pathname))return false;
    const seen=new Set();for(const[key,item]of url.searchParams){if(!['colorDisplayCode','sizeDisplayCode'].includes(key)||seen.has(key)||!/^\d{1,4}$/.test(item))return false;seen.add(key);}return true;
   }catch{return false;}
@@ -105,6 +107,14 @@
     ||typeCategory[value.type]&&typeCategory[value.type]!==value.category||value.color!==null&&!colors.includes(value.color)||!['men','women','unisex','unknown'].includes(value.gender)
     ||value.fit!==null&&!fits.includes(value.fit)||value.currency!=='KRW'||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
    if(!safeProductUrl(value.productUrl)||value.sourceUrl!==value.productUrl||urls.has(value.productUrl))fail('discovery_product_url_invalid');
+   const source=new URL(value.sourceUrl);
+   if(value.productUrl===groovendPilot.url){
+    for(const key of ['id','variantId','color','offerSize'])if(value[key]!==groovendPilot[key])fail('discovery_product_url_invalid');
+    if(!Array.isArray(value.sizes)||!value.sizes.includes(value.offerSize))fail('discovery_product_invalid');
+   }else{
+    if(Object.hasOwn(value,'variantId')||Object.hasOwn(value,'offerSize'))fail('discovery_product_url_invalid');
+    if(source.hostname==='groovend.com'&&value.id!=='groovend-'+source.searchParams.get('product_no'))fail('discovery_product_url_invalid');
+   }
    if(value.imageUrl!==null||value.imageRights!=='unverified'||value.fittingRights!=='unverified')fail('discovery_permission_escalation');
    if(value.price===null?value.priceKind!=='unconfirmed':!Number.isSafeInteger(value.price)||value.price<=0||value.price>1e9||value.priceKind!=='page-observation')fail('discovery_price_invalid');
    if(!Array.isArray(value.sizes)||value.sizes.length>30||!Array.isArray(value.observedFeatures)||value.observedFeatures.length>30)fail('discovery_list_invalid');

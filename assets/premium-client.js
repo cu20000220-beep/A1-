@@ -4,13 +4,13 @@
   const $ = selector => document.querySelector(selector);
   const betaCopy = source => {
     if (!freeBeta) return source;
-    if (/구독|결제/.test(source)) return '무료 베타 이용 중 · 현재 결제되지 않습니다. 추천은 참고용 예시이며, 계정 저장은 무료 로그인이 필요합니다.';
+    if (/구독|결제/.test(source)) return '무료 베타의 서버 스타일 제안은 예시입니다. 계정에 저장하려면 무료로 로그인하세요.';
     return source;
   };
   const tx = (selector, source) => window.A1I18n.setText($(selector), betaCopy(source));
   let metrics = null, allowed = false, busy = false, revision = 0, presented = false, operation = null, activeController;
   let freeBeta = false;
-  window.A1I18n.register({ '무료 베타 이용 중': 'Free beta active', '무료 베타 이용 중 · 현재 결제되지 않습니다. 추천은 참고용 예시이며, 계정 저장은 무료 로그인이 필요합니다.': 'Free beta active · No payment is taken. Recommendations are style examples; sign in for free to save to your account.' });
+  window.A1I18n.register({ '무료 베타 이용 중': 'Free beta active', '무료 베타의 서버 스타일 제안은 예시입니다. 계정에 저장하려면 무료로 로그인하세요.': 'Server style suggestions in the free beta are examples. Sign in for free to save to your account.' });
   function status(text) { tx('#premium-status', text); tx('#premium-result-status', text); }
   function clearResults() { presented = false; window.A1UI.clearPremium(); }
   function lock(text) {
@@ -20,8 +20,8 @@
   }
   function buttons() { $('#premium-check').disabled = busy; $('#premium-recommend').disabled = busy || !allowed || !metrics; }
   function invalidate() { revision++; activeController?.abort(); activeController = null; busy = false; operation = null; }
-  function reset() { invalidate(); metrics = null; lock('무료 분석 결과는 구독 없이 볼 수 있습니다. 의류 추천과 판매처 연결은 유효한 구독 확인 후 제공합니다.'); buttons(); }
-  function changedSession() { invalidate(); lock('로그인 상태가 바뀌었습니다. 의류 추천과 판매처 연결을 이용하려면 구독 상태를 다시 확인해주세요.'); buttons(); }
+  function reset() { invalidate(); metrics = null; lock('공개 의류 추천은 옷 찾기에서 이용할 수 있습니다. 이 서버 스타일 제안에는 유효한 구독이 필요합니다.'); buttons(); }
+  function changedSession() { invalidate(); lock('로그인 상태가 바뀌었습니다. 이 서버 스타일 제안을 이용하려면 구독 상태를 다시 확인해주세요.'); buttons(); }
   async function api(path, options = {}) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
     activeController = controller;
@@ -33,9 +33,9 @@
     } finally { clearTimeout(timer); if (activeController === controller) activeController = null; }
   }
   function rejected(response, data) {
-    const message = response.status === 401 ? '회원가입·로그인 후 유효한 구독을 확인해주세요. 회원가입 자체로 추천 권한이 열리지는 않습니다.'
-      : response.status === 403 ? '유효한 구독 이용권을 확인하지 못했습니다. 무료 사진 분석은 계속 이용할 수 있습니다.'
-        : '구독 서비스 연결을 준비 중입니다. 지금은 무료 사진 분석 결과까지 이용할 수 있습니다.';
+    const message = response.status === 401 ? '이 서버 스타일 제안을 이용하려면 로그인 후 유효한 구독을 확인해주세요.'
+      : response.status === 403 ? '이 서버 스타일 제안에 필요한 구독을 확인하지 못했습니다. 공개 의류 추천은 계속 이용할 수 있습니다.'
+        : '서버 스타일 제안에 연결하지 못했습니다. 공개 의류 추천은 옷 찾기에서 이용할 수 있습니다.';
     lock(message);
     if (response.status === 401 && typeof data.loginUrl === 'string') {
       try { const url = new URL(data.loginUrl); if (url.protocol === 'https:' && !url.username && !url.password) { $('#premium-login').href = url.href; $('#premium-login').hidden = false; } } catch { /* Keep the local account link. */ }
@@ -75,7 +75,7 @@
   window.addEventListener('storage', event => { if (event.key === 'a1-fashion:auth-event') changedSession(); });
   document.addEventListener('a1:analysis-ready', event => {
     invalidate(); metrics = { shoulderHipRatio: event.detail.metrics.shoulderHipRatio, legTorsoRatio: event.detail.metrics.legTorsoRatio };
-    lock('무료 분석을 완료했습니다. 분석 결과는 구독 없이 볼 수 있습니다. 의류 추천과 판매처 연결은 로그인·구독 확인 후 열립니다.'); buttons();
+    lock('무료 분석을 완료했습니다. 공개 의류 추천은 옷 찾기에서 확인하세요. 이 서버 스타일 제안에는 유효한 구독이 필요합니다.'); buttons();
     if (freeBeta) checkMembership();
   });
   document.addEventListener('a1:policy-ready', event => {
