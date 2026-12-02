@@ -59,6 +59,35 @@ async function waitForRecommendations(page) {
   await page.waitForFunction(() => document.querySelector('#shopping-discovery')?.dataset.state === 'ready');
 }
 
+async function verifyQueryValidationRecovery(page, lang) {
+  const status = page.locator('#shopping-query-status');
+  const discovery = page.locator('#shopping-discovery');
+  await page.locator('#shopping-query').fill(lang === 'ko' ? '빨간 셔츠' : 'red shirt');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.match(await status.innerText(), lang === 'ko' ? /색상은 아직 검색 조건으로 지원하지 않습니다/ : /color is not supported/);
+  assert.equal(await discovery.isVisible(), false);
+
+  for (const query of ['여성 흰색 셔츠', '남성 흰색 셔츠', '검정 재킷']) {
+    await search(page, query);
+    assert.equal(await status.innerText(), '', 'a successful search clears the previous color error');
+    assert.equal(await discovery.isVisible(), true);
+  }
+  const language = page.locator('[data-language-select]').first();
+  await language.selectOption(lang === 'ko' ? 'en' : 'ko');
+  await waitForRecommendations(page);
+  assert.equal(await status.innerText(), '', 'changing language cannot restore a cleared validation error');
+  await language.selectOption(lang);
+  await waitForRecommendations(page);
+
+  await page.locator('#shopping-query').fill(lang === 'ko' ? '검정 제외 슬랙스' : 'slacks without black');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.match(await status.innerText(), lang === 'ko' ? /제외 조건은 아직 해석하지 않습니다/ : /Exclusion conditions are not supported/);
+  assert.doesNotMatch(await status.innerText(), lang === 'ko' ? /색상은 아직 검색 조건으로 지원하지 않습니다/ : /color is not supported/);
+  assert.equal(await discovery.isVisible(), false, 'a later invalid query still removes previous results');
+  await search(page, '검정 슬랙스');
+  assert.equal(await status.innerText(), '', 'the next valid query also clears a different validation error');
+}
+
 async function enterProportions(page, measurements) {
   const details = page.locator('#shopping-proportion-input details').filter({ has: page.locator('[data-proportion-field]') });
   if (!await details.evaluate(node => node.open)) await details.locator('summary').click();
@@ -459,6 +488,7 @@ async function verify(browser, width, height, lang, fixture) {
       await search(page,'');
     }
 
+    await verifyQueryValidationRecovery(page, lang);
     const discovery = page.locator('#shopping-discovery');
     await page.locator('[data-shopping-preset="남성 검정 슬랙스"]').click();
     assert.equal(await page.locator('#shopping-query').inputValue(), '남성 검정 슬랙스');
