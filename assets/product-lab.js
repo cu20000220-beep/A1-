@@ -85,19 +85,30 @@ function initializeProductLab(){
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const reasonLabels={within_budget:'범위 내 예산',style_match:'선택한 스타일 일치',color_match:'선택한 색상 일치',occasion_match:'선택한 용도 일치',listed_size_match:'상품 목록의 사이즈 표기 일치',collection_match:'선택한 컬렉션 일치',photo_ratio_reference:'동의한 사진상 비율의 참고 규칙 일치'};
  const warningLabels={design_unknown:'디자인 세부 정보 미확인',check_size_chart:'판매처 사이즈표·의류 실측 확인 필요',not_fit_probability:'점수는 실제 착용 확률이 아님',shipping_tax_extra:'상품 금액만 비교 · 배송·세금 별도',occasion_unknown:'용도 정보 미확인',size_unknown:'사이즈 정보 미확인',photo_ratios_not_measurements:'사진 비율은 신체 치수가 아님'};
- let metrics=null,fixtures=false,rows=[],ranked=[],selected=null,compare=new Set(),generation=0;
+ let metrics=null,fixtures=false,rows=[],ranked=[],selected=null,compare=new Set(),generation=0,recommendationRequested=false,acceptedPreferences=null;
  const fitCanvas=$('#lab-fit-canvas'),form=$('#lab-preferences');
  if(!preview){
   for(const id of ['lab-fixtures','lab-show-all','lab-reload-image']){$('#'+id).hidden=true;$('#'+id).disabled=true;}
   for(const child of $('#lab-fitting').children)if(child.id!=='lab-local-photo-fitting'&&child.tagName!=='H2')child.hidden=true;
   $('#lab-local-photo-fitting').hidden=false;
   $('#lab-comparison').hidden=true;
+  // The product card opens a selected-garment tool, not a second catalog or
+  // the internal fixture/research walkthrough.
+  form.closest('section').hidden=true;
+  $('#lab-catalog').hidden=true;
+  $('#lab-searches').closest('section').hidden=true;
+  const fittingHeading=$('#lab-fitting > h2');
+  if(fittingHeading)tx(fittingHeading,'선택한 의류로 2D 미리보기');
   const intro=root.querySelector('.lab-intro'),notes=intro?.querySelectorAll('p');
-  if(intro){tx(intro.querySelector('h1'),'상품 후보와 기기 내 사진 2D 미리보기');if(notes[1])tx(notes[1],'무료 베타 · 공식 상품 후보와 기기 내 사진 2D 미리보기입니다. 실제 AI 착용 합성·3D 상품 피팅은 제공하지 않습니다.');if(notes[2])tx(notes[2],'조건 입력 → 공식 상품 후보 → 기기 내 사진 2D 미리보기 → 판매처 확인');}
+  if(intro)intro.hidden=true;
  }
- let catalog={version:1,generatedAt:null,products:[]},catalogState='loading',catalogRevision=0,catalogController=null,catalogDisposed=false,catalogExpiryTimer;
+ let catalog={version:1,generatedAt:null,products:[]},catalogState='idle',catalogRevision=0,catalogController=null,catalogDisposed=false,catalogExpiryTimer;
  let sponsored=[],registeredCount=0;
  I.register({
+  '선택한 의류로 2D 미리보기':'2D preview of your selected garment',
+  '스타일·색상·용도·사이즈 중 원하는 조건을 선택해주세요. 기본 예산만으로 의류를 표시하지 않습니다.':'Choose a style, color, purpose or size. The default budget alone does not display clothing.',
+  '내 사진 · AI 분석 또는 직접 준비':'My photo · analyzed or manually prepared',
+  '얼굴을 제외한 내 사진과 선택한 의류 사진을 이 기기 안에서 겹쳐 보는 데 동의합니다. 외부로 전송하지 않습니다.':'I agree to overlay my face-cropped photo and the selected garment on this device. Neither image is sent outside this device.',
   '등록 상품 자료를 확인하고 있습니다.':'Checking registered product data.',
   '현재 검증된 실제 상품 0개 · 공식 검색을 대안으로 이용하세요.':'Currently 0 verified real products · use official searches as a fallback.',
   '승인된 상품 피드 0개 · 아래 공식페이지 확인 후보를 이용하세요.':'0 approved-feed products · use the official-page candidates below.',
@@ -141,7 +152,7 @@ function initializeProductLab(){
   ? window.A1ProportionProfile?.build(window.A1PhotoProportions?.proportions()||metrics) : undefined;
  function updateObserved(p){
   if(!observedView)return;
-  if(fixtures||catalogDisposed||catalogState==='idle'){observedIdeas.hidden=true;observedIdeas.replaceChildren();observedView.clear();return;}
+  if(!recommendationRequested||fixtures||catalogDisposed||catalogState==='idle'){observedIdeas.hidden=true;observedIdeas.replaceChildren();observedView.clear();return;}
   const base={type:'clothing',category:'all',fit:'any',purpose:{work:'work',event:'event',casual:'daily'}[p.occasion]||'any',color:p.color,gender:['men','women'].includes(p.gender)?p.gender:'all',budget:p.budget,currency:p.currency,style:p.style,occasion:p.occasion,size:p.size};
   const profile=photoProfile(p);
   observedIdeas.replaceChildren();observedIdeas.hidden=true;
@@ -149,10 +160,10 @@ function initializeProductLab(){
    observedIdeas.hidden=false;observedIdeas.append(node('h3',t('체형 참고 조건으로 후보 찾기 · 실제 치수·사이즈 판정 아님')),node('p',t('아래 조건을 직접 선택하면 공식페이지 후보의 종류·핏 필터에 적용합니다. 사진·비율 수치는 판매처로 보내지 않습니다.')));
    for(const idea of window.A1ShoppingQuery.bodySuggestions(base,{metrics,consent:true})){
     const choose=node('button',window.A1ShoppingQuery.term(idea.conditions,I.language));choose.type='button';choose.dataset.labBodyIdea=idea.conditions.type;
-    choose.addEventListener('click',()=>{if(!$('#lab-body-consent').checked)return;observedChoice={type:idea.conditions.type,category:idea.conditions.category,fit:idea.conditions.fit};observedView.search({...base,...observedChoice},{profile});observedTarget.scrollIntoView({block:'start',behavior:'auto'});});observedIdeas.append(choose);
+    choose.addEventListener('click',()=>{if(!$('#lab-body-consent').checked)return;observedChoice={type:idea.conditions.type,category:idea.conditions.category,fit:idea.conditions.fit};observedView.search({...base,...observedChoice},{profile,requested:true});observedTarget.scrollIntoView({block:'start',behavior:'auto'});});observedIdeas.append(choose);
    }
   }else observedChoice=null;
-  observedView.search({...base,...(observedChoice||{})},{profile});
+  observedView.search({...base,...(observedChoice||{})},{profile,requested:true});
  }
  const reveal=target=>{const el=typeof target==='string'?$(target):target;if(!el)return;
   el.setAttribute('tabindex','-1');const html=document.documentElement,previous=html.style.scrollBehavior;html.style.scrollBehavior='auto';
@@ -164,6 +175,7 @@ function initializeProductLab(){
  $('#lab-show-all').addEventListener('click',showAll);
  $('#lab-pick-garment').addEventListener('click',()=>{if(!preview){reveal('#lab-local-photo-fitting');return;}if(!fixtures){fixtures=true;rows=makeFixtures();update();}reveal(ranked.length?'#lab-products':'#lab-catalog');});
  document.addEventListener('a1:lab-navigate',e=>{const target=e.detail?.target;if(!['#lab-preferences','#lab-comparison','#lab-fitting','#lab-local-photo-fitting'].includes(target)||!preview&&!['#lab-preferences','#lab-local-photo-fitting'].includes(target))return;
+  if(target==='#lab-preferences')form.closest('section').hidden=false;
   if(target==='#lab-fitting'&&!selected){reveal('#lab-local-photo-fitting');}else reveal(target);
  });
  function eraseFit(){generation++;fitCanvas.width=fitCanvas.height=1;fitCanvas.hidden=true;$('#lab-fit-result').hidden=true;$('#lab-fit-status').textContent='';}
@@ -226,6 +238,8 @@ function initializeProductLab(){
  function renderApproved(){
   const target=$('#lab-products');target.replaceChildren();sponsoredGrid.replaceChildren();
   catalogRetry.hidden=!['error','idle'].includes(catalogState);sponsoredSection.hidden=true;
+  if(!recommendationRequested){catalogRetry.hidden=true;$('#lab-catalog').hidden=true;$('#lab-catalog-state').textContent='';$('#lab-comparison').replaceChildren();return;}
+  $('#lab-catalog').hidden=false;
   if(catalogState!=='ready'){
    tx('#lab-catalog-state',catalogState==='error'?'상품 자료를 확인하지 못했습니다. 다시 확인하거나 공식 검색을 이용하세요.':catalogState==='idle'?'삭제된 추천 자료는 다시 확인 버튼으로 불러올 수 있습니다.':'등록 상품 자료를 확인하고 있습니다.');renderComparison();return;
   }
@@ -265,7 +279,7 @@ function initializeProductLab(){
   }
   renderComparison();
  }
- function update(){try{const p=M.preferences(input());sponsored=[];registeredCount=0;offerComparison.replaceChildren();
+ function update(){try{const p=M.preferences(acceptedPreferences||input());sponsored=[];registeredCount=0;offerComparison.replaceChildren();
    if(fixtures)ranked=M.rank(rows,p,{mode:'fixture'}).matches;
    else if(catalogState==='ready'){
     const C=catalogApi(),now=Date.now(),profile=photoProfile(p);registeredCount=C.validateSnapshot(catalog,now).length;
@@ -289,7 +303,7 @@ function initializeProductLab(){
   if(Number.isFinite(next))catalogExpiryTimer=setTimeout(()=>{if(!catalogDisposed&&catalogState==='ready'){offerComparison.replaceChildren();update();scheduleCatalogExpiry();}},Math.max(1,Math.min(2147483647,next-now+1)));
  }
  async function loadCatalog(){
-  if(catalogDisposed)return;const token=++catalogRevision;catalogController?.abort();const active=new AbortController();catalogController=active;
+  if(catalogDisposed||!recommendationRequested)return;const token=++catalogRevision;catalogController?.abort();const active=new AbortController();catalogController=active;
   catalogState='loading';update();const timeout=setTimeout(()=>active.abort(),10000);
   try{
    const response=await fetch('/assets/approved-products.json',{credentials:'omit',cache:'no-store',redirect:'error',signal:active.signal});
@@ -361,7 +375,7 @@ function initializeProductLab(){
  const consentLabel=photoConsent.closest('label'),beforeLabel=before.closest('label');
  const consentCopy=node('span'),beforeCopy=node('span'),fitTargetLabel=node('label');
  const fitTarget=node('select'),targetTitle=node('span'),targetNote=node('p');
- const photoConsentText='얼굴을 제외한 분석 결과 사진과 선택한 의류 사진을 이 기기 안에서 겹쳐 보는 데 동의합니다. 외부로 전송하지 않습니다.';
+ const photoConsentText='얼굴을 제외한 내 사진과 선택한 의류 사진을 이 기기 안에서 겹쳐 보는 데 동의합니다. 외부로 전송하지 않습니다.';
  const photoResultText='실제 의류 사진 로컬 2D 미리보기 · AI 착용 합성 아님';
  const portraitResultText='MODEL A/B 가상 인물 · 원본 의류 2D 미리보기';
  const outfitResultText='승인된 상품 원본 코디 · 레이어형 2D 미리보기';
@@ -399,7 +413,7 @@ function initializeProductLab(){
  fitTarget.id='lab-local-fit-target';fitTargetLabel.className='lab-photo-check';fitTargetLabel.hidden=true;
  fitTarget.style.minHeight='44px';fitTarget.style.maxWidth='100%';fitTarget.style.fontSize='16px';
  I.setText(targetTitle,'의류를 입혀 볼 대상');
- for(const [value,label] of [['photo','내 분석 사진'],['portrait','MODEL A/B 맞춤 가상 인물'],['portrait-headless','MODEL A/B 가상 인물 · 얼굴 제외']]){
+ for(const [value,label] of [['photo','내 사진 · AI 분석 또는 직접 준비'],['portrait','MODEL A/B 맞춤 가상 인물'],['portrait-headless','MODEL A/B 가상 인물 · 얼굴 제외']]){
   const option=node('option');option.value=value;I.setText(option,label);fitTarget.append(option);
  }
  targetNote.id='lab-portrait-fitting-limit';targetNote.hidden=true;
@@ -520,7 +534,10 @@ function initializeProductLab(){
   '의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.':'Starting placement uses the garment type and body pose. You can adjust position and scale. It does not determine measurements or fit.'
  });
  const localMessage=source=>tx('#lab-local-photo-status',source);
- const hasAnalyzedPhoto=()=>!$('#ai-result').hidden;
+ const hasAnalyzedPhoto=()=>{
+  const canvas=$('#ai-clean-canvas');
+  return Boolean(!$('#ai-result').hidden&&canvas&&canvas.width>1&&canvas.height>1);
+ };
  function studioPortrait(){
   const canvas=window.A1StudioPortrait?.fittingTarget();
   return canvas instanceof HTMLCanvasElement&&canvas.ownerDocument===document&&canvas.width>1&&canvas.height>1?canvas:null;
@@ -639,6 +656,8 @@ function initializeProductLab(){
   localCatalogProduct=null;syncFitTarget();catalogPanel.hidden=true;delete catalogPanel.dataset.imageState;catalogPanel.replaceChildren();
   resultProduct.hidden=true;resultProduct.replaceChildren();
   photoRights.closest('label').hidden=false;localFile.closest('label').hidden=false;
+  for(const note of $('#lab-local-photo-fitting').querySelectorAll(':scope > p:not([id])'))note.hidden=false;
+  searchForm.hidden=false;
   localFile.value='';$('#lab-local-photo-consent').checked=false;if(!keepRights)photoRights.checked=false;
   for(const [id,value]of [['lab-local-photo-x','50'],['lab-local-photo-y','38'],['lab-local-photo-scale','55'],['lab-local-photo-rotation','0'],['lab-local-photo-opacity','100']])$('#'+id).value=value;
   $('#lab-local-photo-before').checked=false;$('#lab-local-photo-remove-bg').checked=false;
@@ -806,8 +825,19 @@ function initializeProductLab(){
   const label=node('p'),size=[product.color,product.offerSize,product.sizeSystem].filter(Boolean).join(' · ');
   I.setText(label,'판매처 표기 옵션 {size}',{size});target.append(label);
  }
+ function compactSelectedFlow(){
+  recommendationRequested=false;acceptedPreferences=null;clearCatalog();observedView?.clear();
+  form.closest('section').hidden=true;$('#lab-catalog').hidden=true;
+  const intro=root.querySelector('.lab-intro');if(intro)intro.hidden=true;
+  $('#lab-searches').closest('section').hidden=true;
+  for(const child of $('#lab-fitting').children)if(child.id!=='lab-local-photo-fitting'&&child.tagName!=='H2')child.hidden=true;
+  const heading=$('#lab-fitting > h2');if(heading)tx(heading,'선택한 의류로 2D 미리보기');
+  for(const note of $('#lab-local-photo-fitting').querySelectorAll(':scope > p:not([id])'))note.hidden=true;
+  searchForm.hidden=true;
+ }
  async function importCatalogOutfit(items){
   clearLocalPhoto({silent:true});
+  compactSelectedFlow();
   const outfit={items,layers:[]};localOutfit=outfit;
   syncFitTarget();
   const active=new AbortController(),load={cancel(){active.abort();}},token=localRevision;
@@ -856,6 +886,7 @@ function initializeProductLab(){
   const outfit=window.A1CatalogFitting?.currentOutfit?.();if(outfit)return importCatalogOutfit(outfit);
   const product=window.A1CatalogFitting?.current();if(!product)return;
   clearLocalPhoto({silent:true});localCatalogProduct=product;const token=localRevision;
+  compactSelectedFlow();
   photoRights.checked=true;photoRights.closest('label').hidden=true;localFile.closest('label').hidden=true;
   photoFitButton.disabled=true;
   const observed=product.sourceKind==='operator-authorized-observation';
@@ -1041,21 +1072,29 @@ function initializeProductLab(){
  $('#lab-local-photo-fit').addEventListener('click',()=>drawLocalPhoto(true));$('#lab-local-photo-clear').addEventListener('click',()=>{clearLocalPhoto();window.A1CatalogFitting?.clear();});
  for(const id of ['lab-local-photo-x','lab-local-photo-y','lab-local-photo-scale','lab-local-photo-rotation','lab-local-photo-opacity','lab-local-photo-before'])$('#'+id).addEventListener('input',()=>{if(!$('#lab-local-photo-result').hidden)drawLocalPhoto();});
  $('#lab-local-photo-remove-bg').addEventListener('change',()=>{try{if(localCatalogProduct||outline.length||editingOutline)return;discardPoseFit();releasePoseLayers();prepareGarmentPhoto();if(!$('#lab-local-photo-result').hidden)drawLocalPhoto();}catch{eraseLocalResult();localMessage('의류 사진의 배경 제거에 실패했습니다. 배경 제거를 끄고 다시 시도해주세요.');}});
- form.addEventListener('submit',e=>{e.preventDefault();if(!fixtures&&catalogState!=='ready'){loadCatalog();reveal('#lab-catalog');return;}if(update())reveal(ranked.length?'#lab-products':'#lab-catalog');});
- $('#lab-body-consent').addEventListener('change',update);
+ form.addEventListener('submit',e=>{
+  e.preventDefault();const candidate=input(),budget=form.querySelector('[name="budget"]');
+  const chosen=candidate.style!=='all'||candidate.color!=='any'||candidate.occasion!=='all'||['men','women'].includes(candidate.gender)||candidate.size?.trim()||candidate.budget>0&&budget.value!==budget.defaultValue;
+  if(!fixtures&&!chosen){recommendationRequested=false;acceptedPreferences=null;clearCatalog();observedView?.clear();render();notify('스타일·색상·용도·사이즈 중 원하는 조건을 선택해주세요. 기본 예산만으로 의류를 표시하지 않습니다.');return;}
+  try{M.preferences(candidate);}catch{notify('입력 조건을 확인해주세요.');return;}
+  acceptedPreferences=candidate;recommendationRequested=true;$('#lab-catalog').hidden=false;
+  if(!fixtures&&catalogState!=='ready'){loadCatalog();reveal('#lab-catalog');return;}if(update())reveal(ranked.length?'#lab-products':'#lab-catalog');
+ });
+ $('#lab-body-consent').addEventListener('change',()=>{if(acceptedPreferences)acceptedPreferences={...acceptedPreferences,bodyConsent:$('#lab-body-consent').checked,metrics};update();});
  $('#lab-fixtures').addEventListener('click',()=>{if(!preview)return;fixtures=!fixtures;rows=fixtures?makeFixtures():[];selected=null;compare.clear();eraseFit();update();reveal(fixtures&&ranked.length?'#lab-products':'#lab-catalog');});
  $('#lab-fit').addEventListener('click',()=>draw(true));for(const id of ['lab-fit-y','lab-fit-scale'])$('#'+id).addEventListener('input',()=>{if(!fitCanvas.hidden)draw();});
  $('#lab-fit-consent').addEventListener('change',()=>{if(!$('#lab-fit-consent').checked)eraseFit();else if(selected&&metrics)draw(true);});
  $('#lab-fit-clear').addEventListener('click',()=>{$('#lab-fit-consent').checked=false;eraseFit();reveal('#lab-fit-flow');});
- function clear(){generation++;clearCatalog();observedChoice=null;observedIdeas.replaceChildren();observedIdeas.hidden=true;observedView?.clear();metrics=null;fixtures=false;rows=[];ranked=[];selected=null;compare.clear();form.reset();searchForm.reset();searchResults.replaceChildren();searchStatus.textContent='';$('#lab-reload-image').hidden=true;$('#lab-body-consent').checked=false;$('#lab-body-consent').disabled=true;$('#lab-fit-consent').checked=false;eraseFit();clearLocalPhoto({silent:true});$('#lab-selected').textContent='';$('#lab-status').textContent='';$('#lab-searches').replaceChildren();render();}
+ function clear(){generation++;recommendationRequested=false;acceptedPreferences=null;clearCatalog();observedChoice=null;observedIdeas.replaceChildren();observedIdeas.hidden=true;observedView?.clear();metrics=null;fixtures=false;rows=[];ranked=[];selected=null;compare.clear();form.reset();searchForm.reset();searchResults.replaceChildren();searchStatus.textContent='';$('#lab-reload-image').hidden=true;$('#lab-body-consent').checked=false;$('#lab-body-consent').disabled=true;$('#lab-fit-consent').checked=false;eraseFit();clearLocalPhoto({silent:true});$('#lab-selected').textContent='';$('#lab-status').textContent='';$('#lab-searches').replaceChildren();render();}
  document.addEventListener('a1:analysis-cleared',clear);window.addEventListener('pagehide',clear);
- document.addEventListener('a1:lab-enter',e=>{if(!metrics&&M.validMetrics(e.detail?.metrics)){metrics={...e.detail.metrics};$('#lab-body-consent').disabled=false;}if(catalogState==='idle')loadCatalog();});
- document.addEventListener('a1:analysis-ready',e=>{eraseLocalResult();$('#lab-local-photo-consent').checked=false;if(M.validMetrics(e.detail?.metrics)){metrics={...e.detail.metrics};$('#lab-body-consent').checked=false;$('#lab-body-consent').disabled=false;tx('#ai-notes','사진상 2D 참고 비율이며 실제 치수·건강·의류 사이즈를 판단하지 않습니다. 원본 사진은 외부로 전송하지 않으며 연구실 기능은 무료입니다.');}if(window.A1CatalogFitting?.current()||window.A1CatalogFitting?.currentOutfit?.())importCatalogProduct();if(catalogState==='idle')loadCatalog();});
+ document.addEventListener('a1:lab-enter',e=>{if(!metrics&&M.validMetrics(e.detail?.metrics)){metrics={...e.detail.metrics};$('#lab-body-consent').disabled=false;}});
+ document.addEventListener('a1:analysis-ready',e=>{eraseLocalResult();$('#lab-local-photo-consent').checked=false;if(M.validMetrics(e.detail?.metrics)){metrics={...e.detail.metrics};$('#lab-body-consent').checked=false;$('#lab-body-consent').disabled=false;tx('#ai-notes','사진상 2D 참고 비율이며 실제 치수·건강·의류 사이즈를 판단하지 않습니다. 원본 사진은 외부로 전송하지 않으며 연구실 기능은 무료입니다.');}if(window.A1CatalogFitting?.current()||window.A1CatalogFitting?.currentOutfit?.())importCatalogProduct();});
+ document.addEventListener('a1:photo-reference-ready',()=>{eraseLocalResult();photoConsent.checked=false;fitTarget.value='photo';if(window.A1CatalogFitting?.current()||window.A1CatalogFitting?.currentOutfit?.())importCatalogProduct();else syncFitTarget();});
  $('#lab-clear').addEventListener('click',()=>{$('#ai-clear').click();clear();});
- document.addEventListener('a1:language-changed',()=>{render();try{updateObserved(M.preferences(input()));}catch{observedView?.clear();}if(metrics)tx('#ai-notes','사진상 2D 참고 비율이며 실제 치수·건강·의류 사이즈를 판단하지 않습니다. 원본 사진은 외부로 전송하지 않으며 연구실 기능은 무료입니다.');if(!fitCanvas.hidden)tx('#lab-fit-status','2D 참고 배치 · 생성형 피팅 아님');});
+ document.addEventListener('a1:language-changed',()=>{render();try{if(acceptedPreferences)updateObserved(M.preferences(acceptedPreferences));else observedView?.clear();}catch{observedView?.clear();}if(metrics)tx('#ai-notes','사진상 2D 참고 비율이며 실제 치수·건강·의류 사이즈를 판단하지 않습니다. 원본 사진은 외부로 전송하지 않으며 연구실 기능은 무료입니다.');if(!fitCanvas.hidden)tx('#lab-fit-status','2D 참고 배치 · 생성형 피팅 아님');});
  window.addEventListener('pagehide',()=>{localDisposed=true;catalogDisposed=true;clearLocalPhoto({silent:true});});
  window.addEventListener('pageshow',()=>{localDisposed=false;catalogDisposed=false;});
- tx($('.ai-intro'),'원본 사진은 기기 안에서 분석합니다. 분석 후 아래 무료 연구실에서 조건을 입력하세요.');render();I.refresh();root.dataset.loadState='ready';root.hidden=false;const unavailable=document.querySelector('#lab-unavailable');if(unavailable)unavailable.hidden=true;loadCatalog();
+ render();I.refresh();root.dataset.loadState='ready';root.hidden=false;const unavailable=document.querySelector('#lab-unavailable');if(unavailable)unavailable.hidden=true;
 }
 initializeProductLab();
 if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',initializeProductLab,{once:true});

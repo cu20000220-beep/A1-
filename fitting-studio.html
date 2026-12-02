@@ -15,27 +15,27 @@
   <script src="assets/public-beta-bootstrap.js" defer></script>
   <script src="assets/lab-loader.js" defer></script>
   <script src="assets/fitting-studio.js" defer></script>
-  <script src="assets/fitting-studio-photo.js" defer></script>
+  <script src="assets/fitting-studio-photo.js?v=recovery-20261202-1" defer></script>
   <script src="assets/fitting-studio-3d.js" type="module"></script>
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="A1 FASHION 홈"><strong>A1</strong><span>FASHION</span></a>
-    <nav class="header-nav" aria-label="주요 메뉴"><a href="#studio">스타일 스튜디오</a><a href="stylist.html">무료 스타일 상담</a></nav>
+    <nav class="header-nav" aria-label="주요 메뉴"><a href="#studio-photo-flow">내 사진 피팅</a><a href="stylist.html">무료 스타일 상담</a></nav>
     <span data-language-switcher></span>
   </header>
   <main>
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">A1 STYLE STUDIO</p>
-        <h1 id="hero-title">내가 좋아할<br>다음 스타일.</h1>
-        <p class="hero-description">자연스러운 인물과 의류의 질감.<br> 다양한 방향과 스타일을 한눈에 비교하세요.</p>
-        <div class="hero-actions"><a class="button button-dark" href="#studio">스타일 살펴보기 <span aria-hidden="true">→</span></a><a class="text-link" href="index.html#ai-studio">내 사진 체형 분석 <span aria-hidden="true">↗</span></a></div>
+        <h1 id="hero-title">내 사진 위에,<br>내가 고른 옷.</h1>
+        <p class="hero-description">사진을 준비하고 원하는 옷을 선택하세요.<br>선택한 의류 원본 사진을 내 사진에 2D로 배치합니다.</p>
+        <div class="hero-actions"><a class="button button-dark" href="index.html#ai-studio">내 사진으로 시작하기 <span aria-hidden="true">→</span></a><a class="text-link" href="index.html#shopping-search">원하는 의류 추천 받기 <span aria-hidden="true">↗</span></a></div>
         <p class="hero-caption">모든 이용자 무료 베타</p>
-        <p class="hero-caption"><a class="text-link" href="#look-benchmark">실사형 재킷 비교 보기</a></p>
       </div>
       <div class="hero-visual"><img id="studio-hero" src="assets/studio/hero.png" alt="크림색 니트를 입은 남녀 가상 패션 모델" width="1536" height="1024"><span class="hero-credit">A1 FASHION · STYLE STUDY</span></div>
     </section>
+    <details class="studio-section"><summary>가상 모델 연구 예시 보기 · 선택사항</summary>
     <div class="studio-disclosure"><span class="disclosure-mark" aria-hidden="true">i</span><p><strong id="studio-mode-note">스타일 이미지 미리보기 · 2D</strong><span>AI로 제작한 가상 인물·예시 의상 이미지입니다. 실제 판매 상품이나 사용자 사진의 합성 결과가 아닙니다.</span></p></div>
     <section id="look-benchmark" class="studio-section a1-look-benchmark" aria-labelledby="look-benchmark-title">
       <p class="eyebrow">A1 STUDIO · LOOK STUDY 01</p>
@@ -58,15 +58,17 @@
       <p class="a1-look-benchmark__note"><strong>실험용 이미지입니다.</strong> 가상의 의류와 모델을 사용해 미리 제작했습니다. 판매 중인 상품, 내 사진 피팅 또는 실시간 체형 맞춤 기능이 아닙니다. 합성에서 데님 질감도 달라져, 의류 보존 기준은 아직 통과하지 않았습니다.</p>
       <a class="text-link" href="#studio-photo-flow">내 체형 분석과 상품 추천 열기</a>
     </section>
+    </details>
     <section id="studio-photo-flow" aria-labelledby="studio-photo-title" data-state="idle">
       <h2 id="studio-photo-title">내 사진으로 이어서 피팅하기</h2>
       <p>사진 분석부터 의류 사진 배치까지 이 페이지에서 이어갑니다. 개인 사진과 분석값은 기기 메모리에만 유지합니다.</p>
-      <p>사진상 비율과 직접 입력한 치수로 3D 아바타를 조절할 수 있습니다. 이용 허락을 확인한 의류 사진은 로컬 2D 피팅에서 볼 수 있습니다.</p>
+      <p>AI 분석을 실행할 수 없는 기기에서도 얼굴을 제외한 사진을 직접 준비해 2D 미리보기를 할 수 있습니다. 사진은 이 페이지를 벗어나면 지워집니다.</p>
       <div class="studio-photo-actions"><button id="studio-open-analysis" type="button">사진 선택·체형 분석</button><button id="studio-open-photo-fitting" type="button">내 사진 2D 피팅 열기</button></div>
       <p id="studio-photo-status" role="status" aria-live="polite"></p>
       <button id="studio-photo-retry" type="button" hidden>사진 피팅 다시 시도</button>
       <div id="studio-photo-mount" hidden></div>
     </section>
+    <details class="studio-section"><summary>가상 인물과 예시 의상 보기 · 선택사항</summary>
     <section class="studio-section" id="studio" aria-labelledby="studio-title">
       <div class="section-heading"><div><p class="eyebrow">01 / YOUR STYLE</p><h2 id="studio-title">마음에 드는 스타일을<br>골라보세요.</h2></div><p>모델을 선택하고,<br>방향과 의상을 바꿔보세요.</p></div>
       <div id="studio-modes" class="studio-mode-tabs" role="tablist" aria-label="미리보기 방식"><button type="button" role="tab" data-studio-mode="images" aria-selected="true">실사 스타일 이미지 · 2D</button><button type="button" role="tab" data-studio-mode="three" aria-selected="false">실제 3D 인체 샘플</button></div>
@@ -98,7 +100,8 @@
       <a data-studio-3d-fallback href="gltf-proof.html">기존 3D 화면에서 열기</a>
       </section>
     </section>
-    <section class="next-section" aria-labelledby="next-title"><div><p class="eyebrow">CONTINUE WITH A1</p><h2 id="next-title">스타일에서,<br>나에게 맞는 선택으로.</h2></div><div class="next-links"><a href="index.html#ai-studio"><span>01</span><div><h3>내 사진 체형 분석</h3><p>기존 기기 내 사진 분석으로 이동합니다.</p></div><b aria-hidden="true">↗</b></a><a href="product-lab.html"><span>02</span><div><h3>내 사진 로컬 2D 미리보기</h3><p>별도 동의 후 기기 안에서 이미지 배치를 체험하세요.</p></div><b aria-hidden="true">↗</b></a><a href="gltf-proof.html"><span>03</span><div><h3>실제 3D 연구실</h3><p>회전 가능한 3D 인체 샘플은 별도 화면에서 확인하세요.</p></div><b aria-hidden="true">↗</b></a><a href="index.html#shopping-search"><span>04</span><div><h3>국내 의류 검색</h3><p>원하는 조건으로 공식 판매처 검색을 시작하세요.</p></div><b aria-hidden="true">↗</b></a></div></section>
+    </details>
+    <section class="next-section" aria-labelledby="next-title"><div><p class="eyebrow">CONTINUE WITH A1</p><h2 id="next-title">스타일에서,<br>나에게 맞는 선택으로.</h2></div><div class="next-links"><a href="index.html#ai-studio"><span>01</span><div><h3>내 사진 체형 분석</h3><p>기존 기기 내 사진 분석으로 이동합니다.</p></div><b aria-hidden="true">↗</b></a><a href="product-lab.html"><span>02</span><div><h3>내 사진 로컬 2D 미리보기</h3><p>별도 동의 후 기기 안에서 이미지 배치를 체험하세요.</p></div><b aria-hidden="true">↗</b></a><a href="index.html#shopping-search"><span>03</span><div><h3>국내 의류 검색</h3><p>원하는 조건으로 공식 판매처 검색을 시작하세요.</p></div><b aria-hidden="true">↗</b></a></div></section>
   </main>
   <footer class="site-footer"><a class="brand" href="index.html"><strong>A1</strong><span>FASHION</span></a><p>나를 이해하는 스타일, A1 FASHION.</p><p>3D 아바타는 선택한 비율을 반영한 가상 모델입니다. 착용감과 사이즈는 판매처에서 확인하세요.</p><a href="privacy.html">개인정보 처리 안내</a></footer>
 </body>

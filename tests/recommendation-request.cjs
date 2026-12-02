@@ -1,0 +1,181 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const Q = require('../assets/shopping-query.js');
+const Chat = require('../assets/shopping-conversation.js');
+
+// These are DOM-independent regression checks for the request boundary. Actual
+// image loading, layout, and browser interaction are verified separately.
+class Node {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {};
+    this.hidden = false; this.value = ''; this.checked = false; this.isConnected = true;
+    this.validity = {valid: true, badInput: false}; this.valueAsNumber = NaN;
+    this.listeners = new Map(); this.attributes = {}; this._text = '';
+    const classes = new Set();
+    this.classList = {add: (...values) => values.forEach(value => classes.add(value)), contains: value => classes.has(value)};
+  }
+  set textContent(value) { this._text = String(value); this.children = []; }
+  get textContent() { return this._text + this.children.map(child => child.textContent || '').join(' '); }
+  append(...children) { for (const child of children) { child.parentNode = this; this.children.push(child); } }
+  prepend(...children) { for (const child of children) child.parentNode = this; this.children.unshift(...children); }
+  replaceChildren(...children) { this._text = ''; this.children = []; this.append(...children); }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  addEventListener(name, listener) { if (!this.listeners.has(name)) this.listeners.set(name, []); this.listeners.get(name).push(listener); }
+  removeEventListener(name, listener) { this.listeners.set(name, (this.listeners.get(name) || []).filter(item => item !== listener)); }
+  async emit(name, event = {}) { await Promise.all((this.listeners.get(name) || []).map(listener => listener({preventDefault() {}, ...event}))); }
+  querySelectorAll() { return []; }
+  querySelector() { return null; }
+  closest(tag) { for (let node = this.parentNode; node; node = node.parentNode) if (node.tagName.toLowerCase() === tag) return node; return null; }
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(node => node !== this); }
+  get firstElementChild() { return this.children[0]; }
+  get childElementCount() { return this.children.length; }
+}
+
+function harness({holdRead = false} = {}) {
+  const document = new Node('document'), window = new Node('window');
+  document.readyState = 'complete'; document.body = new Node('body');
+  document.createElement = tag => new Node(tag);
+  const nodes = new Map();
+  for (const [, id] of fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').matchAll(/\bid="([^"]+)"/g)) {
+    const node = new Node(); node.id = id; nodes.set(id, node);
+  }
+  document.querySelector = selector => selector.startsWith('#') ? nodes.get(selector.slice(1)) || null : null;
+  const retailers = new Node('details'); retailers.append(nodes.get('shopping-search-results'));
+  nodes.get('shopping-currency').value = 'KRW'; nodes.get('shopping-destination').value = 'KR';
+  const dictionary = {}, searches = [], requests = [], outfits = [];
+  const i18n = {language: 'ko', locale: 'ko-KR', register: map => Object.assign(dictionary, map),
+    t: (source, values = {}) => String(i18n.language === 'en' ? dictionary[source] || source : source).replace(/\{([^}]+)\}/g, (_, key) => values[key] ?? ''),
+    setText: (target, source, values) => { target.textContent = i18n.t(source, values); }};
+  let release;
+  const held = holdRead ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
+  Object.assign(window, {window, document, console, URL, AbortController, DOMException, setTimeout, clearTimeout,
+    location: {origin: 'https://a1.test'}, A1I18n: i18n, A1ShoppingQuery: Q,
+    A1Preview: {consult: () => ({advice: [{text: 'Local style advice.'}]}), retailerActions: () => new Node(), validMetrics: () => false},
+    A1OfferComparison: {},
+    A1ProductCatalog: {validateSnapshot: () => [], search: () => ({matches: [], excluded: []})},
+    A1ProductDiscovery: {validateSnapshot() {}, priceAmount: product => product.price, search: (_data, filters) => {
+      searches.push(structuredClone(filters)); return {candidates: [], budgetUnconfirmed: [], excluded: [], snapshotCount: 0};
+    }},
+    A1WardrobeOutfits: {compose: (_rows, options) => { outfits.push(options); return {state: 'empty'}; }},
+    fetch: async url => { requests.push(url); await held; return {ok: true, url: 'https://a1.test' + url,
+      headers: {get: () => 'application/json'}, text: async () => JSON.stringify({version: 1, products: []})}; }
+  });
+  const context = vm.createContext(window);
+  const run = name => vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets', name), 'utf8'), context);
+  run('product-discovery-view.js');
+  return {window, document, nodes, retailers, searches, requests, outfits, run, release,
+    api: window.A1ProductDiscoveryView, tick: () => new Promise(resolve => setImmediate(resolve))};
+}
+
+test('shared recommendations cannot list or fetch on load, rerender, or empty/default requests', async () => {
+  const h = harness(), target = new Node(), view = h.api.create(target, {includeApproved: true});
+  assert.equal(target.hidden, true);
+  await view.search(Q.parse('검정 슬랙스'));
+  assert.equal(target.hidden, true);
+  await view.search(Q.parse('의류'), {requested: true});
+  assert.equal(view.summary().state, 'awaiting_conditions');
+  assert.match(target.textContent, /찾는 옷의 종류나 용도/);
+  await h.document.emit('a1:language-changed');
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual(h.searches, []);
+  assert.deepEqual(h.outfits, []);
+});
+
+test('a submitted request and language refresh preserve every chosen condition without adding an outfit', async () => {
+  const h = harness(), view = h.api.create(new Node(), {includeApproved: true});
+  const filters = {...Q.parse('여성 검정 슬랙스 여름 출근용 5만원 이하'), size: 'M'};
+  assert.equal(await view.search(filters, {requested: true}), true);
+  assert.deepEqual(h.searches[0], filters);
+  h.window.A1I18n.language = 'en';
+  await h.document.emit('a1:language-changed'); await h.tick();
+  assert.deepEqual(h.searches.at(-1), filters);
+  assert.equal(h.requests.length, 2, 'one observed and one approved read; refresh uses the same data');
+  assert.deepEqual(h.outfits, [], 'a garment request must not expand into unsolicited outfit pieces');
+  view.clear(); await h.document.emit('a1:language-changed');
+  assert.equal(view.target.hidden, true);
+});
+
+test('clearing a request while data is loading cannot restore cards after the read completes', async () => {
+  const h = harness({holdRead: true}), view = h.api.create(new Node());
+  const pending = view.search(Q.parse('검정 셔츠'), {requested: true});
+  view.clear(); h.release();
+  assert.equal(await pending, false);
+  assert.equal(view.target.hidden, true);
+  assert.equal(view.summary().count, 0);
+  assert.deepEqual(h.searches, []);
+});
+
+test('meaningful search conditions exclude defaults, currency, destination, and body data alone', () => {
+  const h = harness(), base = Q.parse('의류');
+  for (const filters of [null, {}, base, {...base, currency: 'USD'}, {...base, destination: 'US'}, {...base, profile: {shoulderHipRatio: 1.2}}, {...base, size: '  '}, {...base, budget: 0}])
+    assert.equal(h.api.hasRequestedConditions(filters), false);
+  for (const filters of [Q.parse('셔츠'), Q.parse('출근용'), Q.parse('여름'), Q.parse('5만원 이하'), {...base, size: 'M'}])
+    assert.equal(h.api.hasRequestedConditions(filters), true);
+});
+
+test('homepage starts empty; selecting a filter and asking for style advice do not request catalogue data', async () => {
+  const h = harness(); h.run('shopping-search.js');
+  assert.deepEqual(h.requests, []);
+  assert.equal(h.nodes.get('shopping-products').hidden, true);
+  assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+  assert.equal(h.retailers.hidden, true);
+  h.nodes.get('shopping-category').value = 'tops';
+  await h.nodes.get('shopping-product-filters').emit('input');
+  await h.nodes.get('shopping-style-button').emit('click');
+  await h.document.emit('a1:language-changed');
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual(h.searches, []);
+  assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+  assert.match(h.nodes.get('shopping-style-advice').textContent, /Local style advice/);
+});
+
+test('homepage empty submit remains empty, explicit submit searches, and clearing the query removes results', async () => {
+  const h = harness(); h.run('shopping-search.js');
+  const form = h.nodes.get('shopping-search-form'), input = h.nodes.get('shopping-query');
+  await form.emit('submit'); await h.tick();
+  assert.deepEqual(h.requests, []);
+  assert.match(h.nodes.get('shopping-query-status').textContent, /찾는 옷/);
+  input.value = '검정 슬랙스 출근용 5만원 이하';
+  await form.emit('submit'); await h.tick();
+  assert.ok(h.searches.length);
+  assert.equal(h.searches.at(-1).type, 'slacks');
+  assert.equal(h.searches.at(-1).color, 'black');
+  assert.equal(h.searches.at(-1).budget, 50000);
+  const accepted = h.searches.at(-1);
+  h.window.A1I18n.language = 'en'; await h.document.emit('a1:language-changed'); await h.tick();
+  assert.deepEqual(h.searches.at(-1), accepted);
+  input.value = ''; await form.emit('submit'); await h.tick();
+  assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+  assert.equal(h.nodes.get('shopping-products').hidden, true);
+  assert.equal(h.nodes.get('shopping-comparison').hidden, true);
+  assert.equal(h.retailers.hidden, true);
+});
+
+test('clothing style questions are advice, while garment requests and explicit recommendations remain searches', () => {
+  for (const message of ['검정 셔츠가 어울리나요?', '와이드핏이 뭐예요?', '흰 셔츠랑 어떻게 코디해요?', 'How should I style a black shirt?', 'What is a relaxed fit?'])
+    assert.equal(Chat.requestIntent(message), 'advice', message);
+  for (const message of ['검정 셔츠', '출근용 셔츠 추천해줘', '어울리는 검정 셔츠 찾아줘', 'Find office shirts'])
+    assert.equal(Chat.requestIntent(message), 'search', message);
+  assert.equal(Chat.requestIntent('추천 이유 알려줘'), 'explain');
+  assert.equal(Chat.requestIntent('추천 상품 비교해줘'), 'compare');
+});
+
+test('conversation does not search for unspecified recommendations or style questions, but explicit criteria work', async () => {
+  const h = harness(); h.run('shopping-conversation.js');
+  const calls = [], target = new Node();
+  const chat = h.window.A1ShoppingConversation.create(target, {getConditions: () => Q.parse('의류'), search: async filters => {
+    calls.push(structuredClone(filters)); return {state: 'ready', count: 0, products: []};
+  }});
+  assert.equal(await chat.ask('옷 추천해줘'), false);
+  assert.equal(await chat.ask('검정 셔츠가 어울리나요?'), true);
+  assert.equal(await chat.ask('추천 상품 비교해줘'), false);
+  assert.deepEqual(calls, []);
+  assert.equal(await chat.ask('검정 셔츠 출근용'), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'shirt');
+  assert.equal(calls[0].purpose, 'work');
+});
