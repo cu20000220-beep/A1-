@@ -4,12 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { Blob, File } = require('node:buffer');
 const source = fs.readFileSync(require.resolve('../assets/ai-studio.js'), 'utf8');
 
 // DOM/decoder doubles exercise the shipped controller's error and privacy
 // lifecycle. These tests do not claim to run MediaPipe or decode real photos.
-function fixture({ webgl = false, Pose } = {}) {
+function fixture({ webgl = false, Pose, fetchPhoto } = {}) {
   const nodes = new Map(), events = [], urls = new Map(), revoked = [], timers = new Map();
+  const fetches = [], submissions = [];
   const settings = { decode: 'ok' };
   let nextTimer = 0, nextUrl = 0;
   class Element {
@@ -23,6 +25,7 @@ function fixture({ webgl = false, Pose } = {}) {
     get id() { return this._id; }
     addEventListener(name, callback) { const callbacks = this.listeners.get(name) || []; callbacks.push(callback); this.listeners.set(name, callbacks); }
     async emit(name, detail = {}) { for (const callback of this.listeners.get(name) || []) await callback({ type: name, target: this, preventDefault() {}, ...detail }); }
+    requestSubmit() { const result = this.emit('submit'); submissions.push(result); return result; }
     append(...items) { for (const item of items) item.parent = this; this.children.push(...items); }
     remove() { if (this.parent) this.parent.children = this.parent.children.filter(item => item !== this); }
     after(...items) { this.append(...items); }
@@ -65,7 +68,12 @@ function fixture({ webgl = false, Pose } = {}) {
     removeAttribute() { this._src = ''; }
   }
   const window = { addEventListener() {}, A1BodyAnalysis: { analyzePose() { throw Error('No fabricated analysis'); } }, Pose };
-  const context = { window, document, URL: LocalURL, Image, DOMException,
+  const context = { window, document, URL: LocalURL, Image, DOMException, AbortController, File,
+    fetch(url, options) {
+      fetches.push({ url, options });
+      return fetchPhoto ? fetchPhoto(url, options) : Promise.resolve({ ok: true,
+        blob: async () => new Blob(['Fixture image bytes'], { type: 'image/jpeg' }) });
+    },
     CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } },
     setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
     clearTimeout(id) { timers.delete(id); }
@@ -78,7 +86,7 @@ function fixture({ webgl = false, Pose } = {}) {
     get('ai-reference-face-confirm').checked = true; await get('ai-reference-face-confirm').emit('change');
     await get('ai-reference-apply').emit('click');
   };
-  return { get, choose, confirm, events, revoked, timers, urls, settings, window, document, context };
+  return { get, choose, confirm, events, revoked, timers, urls, settings, window, document, context, fetches, submissions };
 }
 const jpg = { name: 'full-body.jpg', size: 150000, type: 'image/jpeg' };
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
@@ -88,6 +96,9 @@ test('unsupported WebGL exposes an explicitly manual, face-cropped photo without
   await f.choose(jpg);
   await f.get('ai-form').emit('submit');
   assert.match(f.get('ai-status').textContent, /WebGL/);
+  assert.equal(f.get('ai-reference-recovery').dataset.failure, 'capability');
+  assert.match(f.get('ai-reference-recovery').textContent, /브라우저의 그래픽/);
+  assert.doesNotMatch(f.get('ai-reference-recovery').textContent, /다시 찍어/);
   assert.equal(f.get('ai-photo-reference').open, true);
   assert.equal(f.get('ai-reference-apply').disabled, true);
   assert.equal(f.document.head.children.length, 0, 'unsupported graphics must not start a model download');
@@ -185,6 +196,9 @@ test('a stalled model script is removed and a new photo can cancel the retry', a
   timer.callback();
   await first;
   assert.match(f.get('ai-status').textContent, /AI 분석 실행 파일/);
+  assert.equal(f.get('ai-reference-recovery').dataset.failure, 'library');
+  assert.match(f.get('ai-reference-recovery').textContent, /인터넷 연결/);
+  assert.doesNotMatch(f.get('ai-reference-recovery').textContent, /다시 찍어/);
   assert.equal(f.document.head.children.length, 0);
   assert.equal(f.get('ai-photo-reference').open, true);
 
@@ -223,4 +237,202 @@ test('cancel preserves the decoded photo and blocks the pending run from publish
   f.document.head.children[0].onerror();
   await flush();
   assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+});
+
+test('retry waits for a cancelled runtime initialization before starting another one', async () => {
+  let finishFirst;
+  const initialized = [], sent = [], closed = [];
+  let created = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    constructor() { this.id = ++created; }
+    setOptions() {} onResults() {}
+    initialize() {
+      initialized.push(this.id);
+      return this.id === 1 ? new Promise(resolve => { finishFirst = resolve; }) : Promise.resolve();
+    }
+    async reset() {}
+    async send() { sent.push(this.id); throw Error('Fixture stops before real inference'); }
+    async close() { closed.push(this.id); }
+  } });
+  await f.choose(jpg);
+  const first = f.get('ai-form').emit('submit');
+  await flush();
+  await f.get('ai-analysis-cancel').emit('click');
+  await first;
+  const retry = f.get('ai-form').emit('submit');
+  await flush();
+  assert.deepEqual(initialized, [1], 'MediaPipe must not overwrite its shared loader factories concurrently');
+  assert.match(f.get('ai-status').textContent, /이전 AI 실행기/);
+  finishFirst();
+  await retry;
+  await flush();
+  assert.deepEqual(initialized, [1, 2]);
+  assert.deepEqual(sent, [2], 'the cancelled runtime never sees the photo');
+  assert.deepEqual(closed, [1, 2]);
+  assert.equal(f.get('ai-analyze').disabled, false);
+  assert.equal(f.timers.size, 0);
+});
+
+test('cancelled queued initialization is skipped after an earlier loader failure', async () => {
+  let failFirst;
+  const initialized = [], closed = [];
+  let created = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    constructor() { this.id = ++created; }
+    setOptions() {} onResults() {}
+    initialize() {
+      initialized.push(this.id);
+      return this.id === 1 ? new Promise((_, reject) => { failFirst = reject; }) : Promise.resolve();
+    }
+    async close() { closed.push(this.id); }
+    async send() { assert.fail('cancelled work cannot process a photograph'); }
+  } });
+  await f.choose(jpg);
+  const first = f.get('ai-form').emit('submit');
+  await flush();
+  await f.get('ai-analysis-cancel').emit('click');
+  await first;
+  const queued = f.get('ai-form').emit('submit');
+  await flush();
+  await f.get('ai-analysis-cancel').emit('click');
+  await queued;
+  failFirst(Error('Fixture download failed'));
+  await flush();
+  await flush();
+  assert.deepEqual(initialized, [1]);
+  assert.deepEqual(closed, [1, 2]);
+  assert.equal(f.get('ai-output').attributes['aria-busy'], 'false');
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+});
+
+test('garment pose uses the same initialization gate and continues after a prior failure', async () => {
+  let failBody;
+  const initialized = [], sent = [];
+  let created = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    constructor() { this.id = ++created; }
+    setOptions() {} onResults(callback) { this.onResult = callback; }
+    initialize() {
+      initialized.push(this.id);
+      return this.id === 1 ? new Promise((_, reject) => { failBody = reject; }) : Promise.resolve();
+    }
+    async close() {}
+    async send() { sent.push(this.id); this.onResult({}); }
+  } });
+  await f.choose(jpg);
+  const body = f.get('ai-form').emit('submit');
+  await flush();
+  const garment = f.window.A1GarmentPose.estimate({ width: 320, height: 480 });
+  await flush();
+  assert.deepEqual(initialized, [1], 'body and optional garment estimators share the vendor loader');
+  failBody(Error('Fixture download failed'));
+  await body;
+  assert.equal(await garment, null, 'a synthetic empty result does not fabricate landmarks');
+  assert.deepEqual(initialized, [1, 2]);
+  assert.deepEqual(sent, [2]);
+  assert.equal(f.timers.size, 0);
+});
+
+test('the opt-in public example preserves an existing photo until explicitly requested and uses real error handling', async () => {
+  const f = fixture();
+  const button = f.get('ai-sample-analyze');
+  assert.equal(f.fetches.length, 0);
+  assert.equal(Boolean(f.get('ai-sample-check').open), false);
+  await f.choose(jpg);
+  await f.get('ai-sample-check').emit('toggle');
+  assert.equal(f.fetches.length, 0, 'opening the example details does not load or replace any photo');
+  assert.equal(f.submissions.length, 0);
+  assert.match(button.textContent, /예시 사진으로 바꾸고/);
+  assert.match(f.get('ai-file-info').textContent, /full-body.jpg/);
+  await button.emit('click');
+  await Promise.all(f.submissions);
+  assert.equal(f.fetches.length, 1);
+  assert.equal(f.fetches[0].url, 'https://a1.example/assets/photos/man.jpg');
+  assert.equal(f.fetches[0].options.credentials, 'omit');
+  assert.equal(f.submissions.length, 1, 'the example invokes the existing analysis submit path');
+  assert.match(f.get('ai-file-info').textContent, /공개 예시 사진/);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-cleared').at(-1).detail.reason, 'sample-photo');
+  assert.match(f.get('ai-status').textContent, /WebGL/, 'unsupported AI cannot be disguised as a successful example');
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  assert.equal(f.urls.size, 0);
+  assert.equal(f.timers.size, 0);
+  await f.get('ai-clear').emit('click');
+  assert.equal(f.get('ai-preview-canvas').width, 1);
+  assert.equal(f.get('ai-reference-canvas').width, 1);
+  assert.equal(f.get('ai-analyze').disabled, true);
+});
+
+test('clearing or choosing a personal photo aborts a pending example and ignores a late download', async () => {
+  for (const replace of [false, true]) {
+    let finish;
+    const f = fixture({ fetchPhoto: () => new Promise(resolve => { finish = resolve; }) });
+    const loading = f.get('ai-sample-analyze').emit('click');
+    await flush();
+    assert.equal(f.get('ai-clear').disabled, false);
+    assert.equal(f.get('ai-sample-analyze').disabled, true);
+    if (replace) await f.choose({ ...jpg, name: 'my-replacement.jpg' });
+    else await f.get('ai-clear').emit('click');
+    assert.equal(f.fetches[0].options.signal.aborted, true);
+    finish({ ok: true, blob: async () => new Blob(['Fixture image bytes'], { type: 'image/jpeg' }) });
+    await loading;
+    assert.equal(f.submissions.length, 0);
+    assert.equal(f.get('ai-sample-analyze').disabled, false);
+    assert.equal(f.get('ai-analyze').disabled, !replace);
+    if (replace) assert.match(f.get('ai-file-info').textContent, /my-replacement.jpg/);
+    else assert.match(f.get('ai-status').textContent, /지웠습니다/);
+    assert.equal(f.timers.size, 0);
+    assert.equal(f.urls.size, 0);
+  }
+});
+
+test('a missing or stalled public example remains retryable without creating an AI result', async () => {
+  for (const stalled of [false, true]) {
+    const f = fixture({ fetchPhoto: () => stalled ? new Promise(() => {}) : Promise.resolve({ ok: false }) });
+    const loading = f.get('ai-sample-analyze').emit('click');
+    await flush();
+    if (stalled) [...f.timers.values()].find(timer => timer.delay === 15000).callback();
+    await loading;
+    assert.match(f.get('ai-status').textContent, /공개 예시 사진을 불러오지 못했습니다/);
+    assert.equal(f.fetches[0].options.signal.aborted, true);
+    assert.equal(f.get('ai-sample-analyze').disabled, false);
+    assert.equal(f.get('ai-analyze').disabled, true);
+    assert.equal(f.get('ai-clear').disabled, true);
+    assert.equal(f.submissions.length, 0);
+    assert.equal(f.timers.size, 0);
+  }
+});
+
+test('only a rejected photo pose recommends retaking; runtime and display failures keep the same photo', async () => {
+  for (const failure of ['runtime', 'inference', 'result', 'quality']) {
+    const f = fixture({ webgl: true, Pose: class {
+      setOptions() {} onResults(callback) { this.onResult = callback; }
+      async initialize() { if (failure === 'runtime') throw Error('Fixture initialization failure'); }
+      async reset() {}
+      async send() {
+        if (failure === 'inference') throw Error('Fixture runtime failure');
+        this.onResult({});
+      }
+      async close() {}
+    } });
+    if (failure === 'quality') f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+    await f.choose(jpg);
+    const help = f.get('ai-reference-recovery');
+    assert.equal(help.hidden, true, 'preparing a new photo does not diagnose a failure');
+    await f.get('ai-form').emit('submit');
+    assert.equal(help.hidden, false);
+    assert.equal(help.dataset.failure, failure === 'inference' ? 'runtime' : failure);
+    if (failure === 'quality') {
+      assert.match(help.textContent, /다시 찍어/);
+      assert.match(f.get('ai-status').textContent, /전신 기준점을 찾지 못했습니다/);
+    } else {
+      assert.doesNotMatch(help.textContent, /다시 찍어/);
+      assert.match(help.textContent, /같은 사진/);
+      assert.doesNotMatch(f.get('ai-status').textContent, /다른 사진/);
+    }
+    assert.equal(f.get('ai-analyze').disabled, false);
+    await f.choose({ ...jpg, name: 'new-photo.jpg' });
+    assert.equal(help.hidden, true, 'the old diagnosis does not follow a replacement photo');
+    assert.equal(help.dataset.failure, undefined);
+  }
 });

@@ -34,6 +34,9 @@
   '내 체형으로 의류 추천과 가상 피팅': 'Clothing recommendations and fitting for my proportions',
   '이용 허락이 확인된 상품은 기본 가상 인물이나 분석한 사진에 원본 이미지로 2D 피팅할 수 있습니다.': 'Items with confirmed image permission can be fitted in 2D on a default studio character or an analyzed photo.',
   '분석 결과로 옷 찾기': 'Find clothes from my analysis',
+  '내 체형 추정과 옷 찾기': 'My body-shape estimate and clothing search',
+  '참고 모델·추천용 비율': 'Proportions for reference models and recommendations',
+  '이 입력은 참고 인물·예시 3D 모델과 추천에 적용합니다. 위 추정 아바타의 모양은 그 안의 키와 부위별 치수 보정에서 조절하세요.': 'These inputs apply to the reference portrait, sample 3D model and recommendations. Use Height and regional corrections inside the estimated avatar above to adjust its shape.',
   '맞춤형 실사 스타일 모델 · 2D': 'Personalized photoreal model · 2D',
   '기본 인물 선택': 'Choose the base model',
   'MODEL A · 기존 스튜디오 인물': 'MODEL A · Studio model',
@@ -258,7 +261,7 @@
  }
  function mountPersonal() {
   personal=element('section');personal.id='studio-personal-workbench';personal.hidden=true;
-  const heading=element('h3','분석 결과로 옷 찾기');heading.id='studio-personal-workbench-title';
+  const heading=element('h3','내 체형 추정과 옷 찾기');heading.id='studio-personal-workbench-title';
   personal.setAttribute('aria-labelledby',heading.id);
   profileGuidance=element('p','사진상 비율을 사용하려면 사진 분석 화면에서 동의해 주세요. 현재는 상품 조건으로 추천합니다.');
   const gallery=element('div');gallery.className='studio-personal-grid';
@@ -284,7 +287,8 @@
   manualLabel.append(studioConsent,manualCopy);
   studioMeasurements = window.A1ProportionControls?.create(manual, studioConsent, applyStudioFit, {prefix:'avatar', showGuidance:false});
   if (studioMeasurements) {
-   manual.prepend(manualLabel);
+   manual.prepend(element('h4','참고 모델·추천용 비율'),
+    element('p','이 입력은 참고 인물·예시 3D 모델과 추천에 적용합니다. 위 추정 아바타의 모양은 그 안의 키와 부위별 치수 보정에서 조절하세요.'),manualLabel);
    studioConsent.addEventListener('change', () => {
     if(studioConsent.checked){applyStudioFit();return;}
     if(defaultPortraitRequested){studioMeasurements.clear();applyStudioFit();return;}
@@ -310,7 +314,7 @@
   if(recommendedButton)personal.append(recommendedButton);
   if(wardrobePreferences)personal.append(wardrobeControls);
   estimatedMount=element('div');estimatedMount.id='studio-estimated-avatar-mount';
-  personal.append(gallery,estimatedMount);
+  personal.append(estimatedMount,gallery);
   if(chatTarget)personal.append(chatTarget,target);
   const lab=workbench?.querySelector('#main-fitting-lab');
   if(lab)lab.before(personal);

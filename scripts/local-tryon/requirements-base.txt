@@ -1,0 +1,11 @@
+# Install only in a dedicated environment. This is a compatibility range, not
+# a tested hardware lock. Install PyTorch/torchvision and ONE ONNX Runtime
+# distribution separately for the selected CPU/CUDA platform (see README.md).
+# No fashn-human-parser, model auto-download or paid service dependency.
+Pillow>=9.0,<14
+numpy>=1.21,<3
+safetensors>=0.3,<1
+einops>=0.6,<1
+opencv-python-headless>=4.5,<5
+tqdm>=4.65,<5
+matplotlib>=3.5,<4

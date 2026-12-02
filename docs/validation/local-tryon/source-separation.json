@@ -1,0 +1,21 @@
+{
+  "schema": "a1.fashn-source-separation.v1",
+  "upstreamRevision": "7c0f10af3f91ad4048fe9729c470a13ef905d25a",
+  "patchId": "a1-flat-lay-maskless-v1",
+  "patchedSha256": {
+    "src/fashn_vton/pipeline.py": "1b558237ffe76c0478952611f128d2f81001906e7f71286180f82577f385ba60",
+    "src/fashn_vton/preprocessing/__init__.py": "43f5e817a3a7c36d5126af7f14e0e5cf3264fedfe112de7710d30c77d6cde1b8",
+    "src/fashn_vton/utils/checkpoint.py": "833039f4cdf9c5de6f4e4732085025556fb5bcee90c34d17c130593ab0fef168"
+  },
+  "verified": {
+    "pinnedSourceHashes": true,
+    "bothMaskFunctionsReturnInputUnchanged": true,
+    "segmentationPredictionsUnusedInSelectedMode": true,
+    "samplingFunctionUnchanged": true,
+    "parserImportsAndCallsRemoved": true
+  },
+  "mode": "flat-lay-maskless",
+  "actualInference": false,
+  "generatedImageParityTested": false,
+  "qualityAndPerformanceVerified": false
+}

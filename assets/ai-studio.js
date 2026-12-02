@@ -5,7 +5,8 @@
   if (!form || form.dataset?.a1PhotoInitialized === 'true') return;
   if (form.dataset) form.dataset.a1PhotoInitialized = 'true';
   const advisor = window.A1BodyAnalysis;
-  const vendor = new URL('vendor/mediapipe/', new URL('.', document.currentScript.src));
+  const assets = new URL('.', document.currentScript.src);
+  const vendor = new URL('vendor/mediapipe/', assets);
   // Preview has no policy API: its on-device flow is the free beta. This
   // changes presentation only; Production still follows server policy below.
   let freeBeta = Boolean(window.A1Preview);
@@ -15,10 +16,11 @@
   let photoSilhouette = null;
   let photoReference = false;
   let referencePanel = null;
-  let referenceCrop, referenceConsent, referenceApply, referenceContinue, referenceCanvas;
+  let referenceCrop, referenceConsent, referenceApply, referenceContinue, referenceCanvas, referenceHelp;
   let busy = false;
   let revision = 0;
   let libraryPromise = null;
+  let runtimeInitialization = null;
   let activeRun = null;
   let statusSource = '사진을 선택해주세요. 분석 결과까지 무료로 확인할 수 있습니다.';
   let statusError = false;
@@ -32,17 +34,38 @@
   const analysisStages = Object.freeze({
     library: 'AI 분석 실행 파일을 불러오지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     runtime: 'AI 모델 또는 WASM을 시작하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
-    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
+    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     result: '기준점은 찾았지만 분석 화면을 표시하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
+  });
+  const referenceAdvice = Object.freeze({
+    capability: '이 브라우저의 그래픽 기능으로 AI를 실행할 수 없습니다. 최신 Safari 또는 Chrome이나 다른 기기에서 다시 열어주세요. 이 사진으로 수동 2D 미리보기도 사용할 수 있습니다.',
+    library: '인터넷 연결을 확인하고 페이지를 새로고침해 분석 파일을 다시 불러오세요. 같은 사진으로 재시도하거나 수동 2D 미리보기를 사용할 수 있습니다.',
+    runtime: 'AI 실행기에서 문제가 발생했습니다. 인터넷 연결을 확인하고 다른 앱을 닫은 뒤 새로고침해 같은 사진으로 다시 시도하거나 수동 2D 미리보기를 사용해주세요.',
+    result: '분석 결과를 화면에 표시하지 못했습니다. 새로고침해 같은 사진으로 다시 시도하거나 수동 2D 미리보기를 사용해주세요.',
+    quality: '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.'
   });
   window.A1I18n?.register({
     [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
     [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
+    '이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.': 'Waiting for the previous AI runtime to finish. If this takes too long, reload the page and retry.',
+    'AI 모델과 기기 실행기를 준비하고 있습니다.': 'Preparing the AI model and on-device runtime.',
+    '공개 예시 사진으로 AI 작동 확인': 'Check AI using a public example photo',
+    '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.': 'Check AI on this device without your own photo. The button replaces the current photo and analysis with a public example. Results describe the example person.',
+    '공개 예시 사진으로 분석하기': 'Analyze the public example photo',
+    '예시 사진으로 바꾸고 분석하기': 'Replace with the example photo and analyze',
+    '사진 출처 보기': 'View photo credits',
+    '공개 예시 사진을 불러오고 있습니다.': 'Loading the public example photo.',
+    '공개 예시 사진을 불러오지 못했습니다. 인터넷 연결을 확인하거나 직접 사진을 선택해주세요.': 'The public example photo could not load. Check your connection or choose a photo yourself.',
+    '공개 예시 사진 · AI 작동 확인용': 'Public example photo · AI function check',
     '분석 취소': 'Cancel analysis',
     '분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.': 'Analysis canceled. Retry with this photo or choose a different one.',
-    '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.': 'Retake the photo in good light with one person facing forward and space around the shoulders and both ankles. You can also use the manual 2D preview without body landmarks.',
+    [referenceAdvice.capability]: 'This browser cannot run AI with its available graphics. Open the page in an updated Safari or Chrome, or on another device. You can also use this photo in the manual 2D preview.',
+    [referenceAdvice.library]: 'Check your connection and reload the page to load the analysis files again. Retry with the same photo or use the manual 2D preview.',
+    [referenceAdvice.runtime]: 'The AI runtime encountered a problem. Check your connection, close other apps, and reload to retry the same photo, or use the manual 2D preview.',
+    [referenceAdvice.result]: 'The analysis result could not be displayed. Reload and retry with the same photo, or use the manual 2D preview.',
+    [referenceAdvice.quality]: 'Retake the photo in good light with one person facing forward and space around the shoulders and both ankles. You can also use the manual 2D preview without body landmarks.',
     [analysisStages.result]: 'Landmarks were found, but the analysis could not be displayed. Retry or use the photo-only 2D preview.',
-    [analysisStages.inference]: 'AI could not process the photo landmarks. Try another photo or use the photo-only 2D preview.',
+    [analysisStages.inference]: 'AI could not process the photo landmarks. Retry or use the photo-only 2D preview.',
     'AI 분석에는 인터넷 연결과 WebGL이 필요합니다. 사진 선택 후 AI 분석 없이 내 사진으로 2D 미리보기도 사용할 수 있습니다.': 'AI analysis requires an internet connection and WebGL. After choosing a photo, you can also use the photo-only 2D preview without AI analysis.',
     'AI 분석 없이 내 사진으로 2D 미리보기': 'Preview my photo in 2D without AI analysis',
     'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.': 'If AI analysis is unavailable or you do not want to wait, use a photo cropped below the face. No body measurements or landmarks are created.',
@@ -129,6 +152,54 @@
     controls();
   });
 
+  // A real, opt-in model check uses the same decoder and inference path as a
+  // selected photo. Merely opening the page/details never loads the example.
+  const samplePanel = document.createElement('details');
+  samplePanel.id = 'ai-sample-check'; samplePanel.className = 'ai-guide';
+  const sampleSummary = document.createElement('summary');
+  text(sampleSummary, '공개 예시 사진으로 AI 작동 확인');
+  sampleSummary.style.cursor = 'pointer'; sampleSummary.style.minHeight = '44px';
+  const sampleDescription = document.createElement('p');
+  text(sampleDescription, '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.');
+  const sampleButton = document.createElement('button');
+  sampleButton.id = 'ai-sample-analyze'; sampleButton.type = 'button'; sampleButton.className = 'text-button';
+  text(sampleButton, '공개 예시 사진으로 분석하기');
+  const sampleCredits = document.createElement('a');
+  sampleCredits.href = new URL('../credits.html', assets).href;
+  text(sampleCredits, '사진 출처 보기');
+  samplePanel.append(sampleSummary, sampleDescription, sampleButton, sampleCredits);
+  $('#ai-status').after(samplePanel);
+  sampleButton.addEventListener('click', async () => {
+    if (sampleButton.disabled) return;
+    // Example-person measurements must not inherit consent for the user's
+    // photo or automatically open personalized recommendations.
+    clear('sample-photo');
+    const token = revision, controller = new AbortController();
+    const load = { cancel: () => controller.abort() };
+    const failure = '공개 예시 사진을 불러오지 못했습니다. 인터넷 연결을 확인하거나 직접 사진을 선택해주세요.';
+    pendingPhoto = load;
+    status('공개 예시 사진을 불러오고 있습니다.');
+    controls();
+    try {
+      const blob = await timeout((async () => {
+        const response = await fetch(new URL('photos/man.jpg', assets).href,
+          { signal: controller.signal, credentials: 'omit' });
+        if (!response.ok) throw new Error(failure);
+        return response.blob();
+      })(), 15000, failure);
+      if (token !== revision) return;
+      if (pendingPhoto === load) pendingPhoto = null;
+      const file = new File([blob], 'public-example.jpg', { type: blob.type || 'image/jpeg' });
+      await preparePhoto(file, token, { sample: true });
+    } catch {
+      if (token === revision) status(failure, true);
+    } finally {
+      controller.abort();
+      if (pendingPhoto === load) pendingPhoto = null;
+      controls();
+    }
+  });
+
   function controls() {
     cancelAnalysis.hidden = !busy;
     $('#ai-analyze').disabled = busy || !photograph;
@@ -137,6 +208,9 @@
     text($('#ai-analyze'), busy ? 'AI 분석 중…' : analysis ? '무료 분석 완료' : '무료로 사진 분석하기');
     if (referencePanel) referencePanel.hidden = !photograph;
     if (referenceApply) referenceApply.disabled = !photograph || !referenceConsent.checked;
+    sampleButton.disabled = Boolean(pendingPhoto);
+    text(sampleButton, photograph || analysis || photoReference || busy
+      ? '예시 사진으로 바꾸고 분석하기' : '공개 예시 사진으로 분석하기');
     $('#ai-clear').disabled = !photograph && !analysis && !photoReference && !busy && !pendingPhoto;
     $('#ai-output').setAttribute('aria-busy', String(busy));
   }
@@ -160,6 +234,7 @@
     photoSilhouette = null;
     photoReference = false;
     if (referencePanel) { referencePanel.open = false; referencePanel.hidden = true; referenceCrop.value = '22'; referenceConsent.checked = false; }
+    referenceRecovery();
     if (referenceContinue) referenceContinue.hidden = true;
     eraseCanvas(referenceCanvas);
     eraseCanvas($('#ai-canvas'));
@@ -267,6 +342,22 @@
     const pose = new window.Pose({ locateFile: file => new URL(file, vendor).href });
     pose.setOptions({ modelComplexity: 0, smoothLandmarks: false, enableSegmentation: segmentation, minDetectionConfidence: .6, minTrackingConfidence: .6 });
     return pose;
+  }
+
+  function initializePose(pose, isCurrent, onStart) {
+    // MediaPipe's loader writes shared window factories while initializing.
+    // A cancelled initialization cannot be interrupted inside WASM, so a
+    // retry or garment request must wait before loading a second runtime.
+    const previous = runtimeInitialization || Promise.resolve();
+    const work = previous.catch(() => {}).then(() => {
+      if (!isCurrent()) throw new Error('분석을 취소했습니다.');
+      onStart?.();
+      return pose.initialize();
+    });
+    runtimeInitialization = work;
+    const release = () => { if (runtimeInitialization === work) runtimeInitialization = null; };
+    work.then(release, release);
+    return work;
   }
 
   function bodyLandmarks(landmarks) {
@@ -386,17 +477,18 @@
       await timeout(Promise.race([work, cancellation]), milliseconds);
       if (signal?.aborted) throw abortReason();
     };
-    let pose, work, points = null;
+    let pose, work, points = null, current = true;
     try {
       await wait(loadLibrary(), 45000);
       pose = createPose();
       pose.onResults(result => { points = bodyLandmarks(result.poseLandmarks); });
-      work = pose.initialize();
+      work = initializePose(pose, () => current && !signal?.aborted);
       await wait(work, 90000);
       work = pose.send({ image: canvas });
       await wait(work, 45000);
       return points;
     } finally {
+      current = false;
       signal?.removeEventListener('abort', abort);
       if (pose) {
         // Do not close the runtime while an abandoned inference is still
@@ -481,6 +573,15 @@
       photograph.height - crop, 0, 0, referenceCanvas.width, referenceCanvas.height);
   }
 
+  function referenceRecovery(kind) {
+    if (!referenceHelp) return;
+    const category = kind === 'inference' ? 'runtime' : kind;
+    text(referenceHelp, referenceAdvice[category] || '');
+    referenceHelp.hidden = !referenceAdvice[category];
+    if (category) referenceHelp.dataset.failure = category;
+    else delete referenceHelp.dataset.failure;
+  }
+
   function prepareReferenceOption() {
     if (referencePanel) { renderReferenceCrop(); return; }
     const element = (tag, source) => {
@@ -493,7 +594,7 @@
     referencePanel.className = 'ai-guide';
     const summary = element('summary', 'AI 분석 없이 내 사진으로 2D 미리보기');
     summary.style.cursor = 'pointer'; summary.style.minHeight = '44px';
-    const retake = element('p', '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.');
+    referenceHelp = element('p'); referenceHelp.id = 'ai-reference-recovery'; referenceHelp.hidden = true;
     const description = element('p', 'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.');
     const cropLabel = element('label', '사진 위쪽에서 잘라낼 범위');
     referenceCrop = element('input'); referenceCrop.id = 'ai-reference-crop'; referenceCrop.type = 'range';
@@ -509,7 +610,7 @@
     consentLabel.append(referenceConsent, element('span', '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.'));
     referenceApply = element('button', '이 사진을 2D 미리보기에 사용'); referenceApply.id = 'ai-reference-apply';
     referenceApply.type = 'button'; referenceApply.className = 'dark-button'; referenceApply.disabled = true;
-    referencePanel.append(summary, retake, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
+    referencePanel.append(summary, referenceHelp, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
     $('#ai-clear').before(referencePanel);
     referenceCrop.addEventListener('input', () => { referenceConsent.checked = false; renderReferenceCrop(); controls(); });
     referenceConsent.addEventListener('change', controls);
@@ -550,11 +651,7 @@
     renderReferenceCrop();
   }
 
-  $('#ai-photo').addEventListener('change', async event => {
-    const file = event.target.files[0];
-    if (!file) return;
-    clear('photo-replacement');
-    const token = revision;
+  async function preparePhoto(file, token, { sample = false } = {}) {
     status('사진을 기기 안에서 준비하고 있습니다.');
     try {
       const decoded = await readPhoto(file);
@@ -567,12 +664,20 @@
       preview.getContext('2d').drawImage(decoded, 0, 0);
       $('#ai-photo-preview').hidden = false;
       $('#ai-placeholder').hidden = true;
-      fileInfo('{name} · 사진 준비 완료', { name: file.name });
+      if (sample) fileInfo('공개 예시 사진 · AI 작동 확인용');
+      else fileInfo('{name} · 사진 준비 완료', { name: file.name });
       status('사진이 준비됐습니다. 무료 분석 버튼을 눌러주세요.');
       controls();
-      if (avatarConsent()) $('#ai-form').requestSubmit();
+      if (sample || avatarConsent()) $('#ai-form').requestSubmit();
     } catch (error) { if (token === revision) status(error.message, true); }
     controls();
+  }
+
+  $('#ai-photo').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    clear('photo-replacement');
+    await preparePhoto(file, revision);
   });
 
   $('#ai-form').addEventListener('submit', async event => {
@@ -581,20 +686,21 @@
     if (!photograph) return;
     const source = photograph;
     const token = revision;
-    const run = { work: null };
+    const run = { work: null, current: true };
     run.cancellation = new Promise((_, reject) => {
-      run.cancel = () => reject(new Error('분석을 취소했습니다.'));
+      run.cancel = () => { run.current = false; reject(new Error('분석을 취소했습니다.')); };
     });
     // Static asset downloads may finish, but cancellation releases the UI now.
     const wait = (promise, milliseconds, message) => timeout(Promise.race([promise, run.cancellation]), milliseconds, message);
     activeRun = run;
-    let pose, stage = 'validation', resultError;
+    let pose, stage = 'capability', resultError;
     busy = true;
+    referenceRecovery();
     controls();
     try {
       checkWebGL();
-      if (!advisor?.analyzePose) throw new Error('AI 분석 실행 파일을 불러오지 못했습니다. 페이지를 새로고침해주세요.');
       stage = 'library';
+      if (!advisor?.analyzePose) throw new Error('AI 분석 실행 파일을 불러오지 못했습니다. 페이지를 새로고침해주세요.');
       status('무료 AI 모델을 불러오는 중입니다. 첫 실행에는 시간이 걸릴 수 있어요.');
       await Promise.race([loadLibrary(), run.cancellation]);
       if (token !== revision) return;
@@ -606,13 +712,16 @@
         points = bodyLandmarks(result.poseLandmarks);
         widths = silhouetteWidths(result.segmentationMask, points, source);
       });
-      run.work = pose.initialize();
+      if (runtimeInitialization) status('이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.');
+      run.work = initializePose(pose, () => run.current && token === revision,
+        () => status('AI 모델과 기기 실행기를 준비하고 있습니다.'));
       await wait(run.work, 90000, analysisStages.runtime);
       if (token !== revision) return;
       stage = 'inference';
       status('AI가 사진 속 어깨·골반·다리 기준점을 찾고 있습니다.');
       run.work = pose.reset();
       await wait(run.work, 10000, analysisStages.inference);
+      if (token !== revision) return;
       run.work = pose.send({image: source});
       await wait(run.work, 45000, analysisStages.inference);
       if (token !== revision) return;
@@ -642,11 +751,13 @@
         analysis = null;
         photoSilhouette = null;
         $('#ai-metrics').replaceChildren();
-        const message = stage === 'validation' ? error.message : resultError || analysisStages[stage];
+        const message = stage === 'capability' ? error.message : resultError || analysisStages[stage];
         status(message || analysisStages.inference, true);
+        referenceRecovery(resultError ? 'quality' : stage);
         if (photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }
       }
     } finally {
+      run.current = false;
       if (pose) {
         // Do not destroy WASM memory while an outstanding operation is using it.
         const dispose = () => pose.close().catch(() => {});

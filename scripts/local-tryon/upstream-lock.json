@@ -1,0 +1,130 @@
+{
+  "schema": "a1.fashn-source-lock.v1",
+  "upstream": {
+    "repository": "https://github.com/fashn-AI/fashn-vton-1.5",
+    "revision": "7c0f10af3f91ad4048fe9729c470a13ef905d25a",
+    "license": "Apache-2.0"
+  },
+  "files": {
+    "LICENSE": {
+      "gitBlobSha1": "2a35f0c24ccd9ce4e4031ab1ff835b4e7dd5b904",
+      "bytes": 10835
+    },
+    "src/fashn_vton/__init__.py": {
+      "gitBlobSha1": "a3204a18eb0a8862dfc1101894be958bbed20acc",
+      "bytes": 229
+    },
+    "src/fashn_vton/dwpose/__init__.py": {
+      "gitBlobSha1": "4566b7b2e130158e5aab505394ba628643e1d876",
+      "bytes": 505
+    },
+    "src/fashn_vton/dwpose/dwpose.py": {
+      "gitBlobSha1": "1e2c21a2249910c600099e50ce0a737aef94869d",
+      "bytes": 4655
+    },
+    "src/fashn_vton/dwpose/onnxdet.py": {
+      "gitBlobSha1": "e2b0abd330b868e682c8d10e5609465f56ed7ec8",
+      "bytes": 4400
+    },
+    "src/fashn_vton/dwpose/onnxpose.py": {
+      "gitBlobSha1": "a5c1ff245df8cf62ef31a8a892f6b07877189754",
+      "bytes": 11453
+    },
+    "src/fashn_vton/dwpose/utils.py": {
+      "gitBlobSha1": "31f3b2b2df1371d942bc7a51f39e9d0da449465c",
+      "bytes": 7106
+    },
+    "src/fashn_vton/dwpose/wholebody.py": {
+      "gitBlobSha1": "0331a538a5683001d1f5f652939dd41a93cb568d",
+      "bytes": 2029
+    },
+    "src/fashn_vton/pipeline.py": {
+      "gitBlobSha1": "16f69bafd24cd52c9e28d2a701a77b158a8b0108",
+      "bytes": 12773
+    },
+    "src/fashn_vton/preprocessing/__init__.py": {
+      "gitBlobSha1": "635d4ec524359caa9e33c839ec5c4dee245c92c4",
+      "bytes": 598
+    },
+    "src/fashn_vton/preprocessing/agnostic.py": {
+      "gitBlobSha1": "09f864fae9d9d31931830a39684b8ae47b19503f",
+      "bytes": 7520
+    },
+    "src/fashn_vton/preprocessing/masks.py": {
+      "gitBlobSha1": "43c4f6bb36c052d6c625b427879529b62c931743",
+      "bytes": 5109
+    },
+    "src/fashn_vton/preprocessing/transforms.py": {
+      "gitBlobSha1": "b03aae3fa4737c6d463d50c1cd5799f54435c8d7",
+      "bytes": 7828
+    },
+    "src/fashn_vton/tryon_mmdit.py": {
+      "gitBlobSha1": "fab0ac39cd06ba547f3408e062ca9c5ee10b67ef",
+      "bytes": 20861
+    },
+    "src/fashn_vton/utils/__init__.py": {
+      "gitBlobSha1": "2757c6693546e498c9c79d57e6bb2e4e78b2fd92",
+      "bytes": 1008
+    },
+    "src/fashn_vton/utils/checkpoint.py": {
+      "gitBlobSha1": "7155575d96debb10c9f7725a9d5f277cc2ae80d7",
+      "bytes": 1486
+    },
+    "src/fashn_vton/utils/common.py": {
+      "gitBlobSha1": "06f37164f33049debec40672519594026da29416",
+      "bytes": 884
+    },
+    "src/fashn_vton/utils/keypoints.py": {
+      "gitBlobSha1": "0cc6d6913273a97f580e0d7eaf1217ab36b75218",
+      "bytes": 520
+    },
+    "src/fashn_vton/utils/logger.py": {
+      "gitBlobSha1": "bb6418d38b802f119f0693b3683dcd850974c291",
+      "bytes": 1559
+    },
+    "src/fashn_vton/utils/sampling.py": {
+      "gitBlobSha1": "b42dee0ae298ee7e3e86b2d171c00576c8752a30",
+      "bytes": 1286
+    },
+    "src/fashn_vton/utils/tensor.py": {
+      "gitBlobSha1": "046aab422edfe4a86edbf022e87453ffbc75ba36",
+      "bytes": 2042
+    }
+  },
+  "patchId": "a1-flat-lay-maskless-v1",
+  "excluded": [
+    "src/fashn_vton/preprocessing/agnostic.py",
+    "src/fashn_vton/preprocessing/masks.py"
+  ],
+  "patchedSha256": {
+    "src/fashn_vton/pipeline.py": "1b558237ffe76c0478952611f128d2f81001906e7f71286180f82577f385ba60",
+    "src/fashn_vton/preprocessing/__init__.py": "43f5e817a3a7c36d5126af7f14e0e5cf3264fedfe112de7710d30c77d6cde1b8",
+    "src/fashn_vton/utils/checkpoint.py": "833039f4cdf9c5de6f4e4732085025556fb5bcee90c34d17c130593ab0fef168"
+  },
+  "weights": [
+    {
+      "path": "model.safetensors",
+      "sha256": "d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a",
+      "source": "https://huggingface.co/fashn-ai/fashn-vton-1.5/blob/main/model.safetensors",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "dwpose/yolox_l.onnx",
+      "sha256": "7860ae79de6c89a3c1eb72ae9a2756c0ccfbe04b7791bb5880afabd97855a411",
+      "source": "https://huggingface.co/fashn-ai/DWPose/blob/main/yolox_l.onnx",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "dwpose/dw-ll_ucoco_384.onnx",
+      "sha256": "724f4ff2439ed61afb86fb8a1951ec39c6220682803b4a8bd4f598cd913b1843",
+      "source": "https://huggingface.co/fashn-ai/DWPose/blob/main/dw-ll_ucoco_384.onnx",
+      "license": "Apache-2.0"
+    }
+  ],
+  "checkedOn": "2026-12-03 KST",
+  "patches": {
+    "src/fashn_vton/pipeline.py": "patches/pipeline.py",
+    "src/fashn_vton/preprocessing/__init__.py": "patches/preprocessing_init.py",
+    "src/fashn_vton/utils/checkpoint.py": "patches/checkpoint.py"
+  }
+}

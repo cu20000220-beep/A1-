@@ -1,0 +1,70 @@
+#studio-estimated-avatar .studio-avatar-source-summary {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #d7e2dc;
+  border-radius: 10px;
+  background: #f3f7f3;
+  color: #254735;
+  font-size: .875rem;
+  line-height: 1.6;
+}
+
+#studio-estimated-avatar .studio-avatar-compare:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+
+#studio-estimated-avatar .studio-avatar-compare input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #315f46;
+}
+
+#studio-estimated-avatar .studio-avatar-legend:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 12px;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+#studio-estimated-avatar .studio-avatar-legend p {
+  width: 100%;
+  margin: 0;
+}
+
+#studio-estimated-avatar .studio-avatar-current-key::before,
+#studio-estimated-avatar .studio-avatar-before-key::before {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  margin-right: 6px;
+  border-top: 2px solid #4d6771;
+  vertical-align: middle;
+}
+
+#studio-estimated-avatar .studio-avatar-before-key::before {
+  border-top: 2px dashed #8d512d;
+}
+
+#studio-estimated-avatar input[aria-invalid="true"] {
+  border-color: #a33c2d;
+  outline: 1px solid #a33c2d;
+}
+
+#studio-estimated-avatar .studio-estimated-avatar-views figure {
+  overflow: hidden;
+  border: 1px solid #d7e2dc;
+  border-radius: 10px;
+  background: #f3f6f5;
+}
+
+#studio-estimated-avatar .studio-estimated-avatar-views figcaption {
+  padding: 10px 10px 6px;
+}

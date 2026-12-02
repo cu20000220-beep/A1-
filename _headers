@@ -47,3 +47,15 @@
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Cache-Control: no-store
+
+/assets/ai-studio.js
+  Cache-Control: no-cache
+
+/assets/avatar-photo-bridge.js
+  Cache-Control: no-cache
+
+/assets/estimated-body-avatar.*
+  Cache-Control: no-cache
+
+/assets/fitting-studio-photo.js
+  Cache-Control: no-cache
