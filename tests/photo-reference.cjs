@@ -98,6 +98,7 @@ test('unsupported WebGL exposes an explicitly manual, face-cropped photo without
   assert.equal(clean.dataset.referenceMode, 'manual');
   assert.equal(clean.fittingLandmarks, undefined);
   assert.equal(f.window.A1PhotoProportions.proportions(), null);
+  assert.equal(f.window.A1PhotoProportions.silhouette(), null);
   assert.equal(f.get('ai-metrics').children.length, 0);
   assert.equal(f.get('ai-result').dataset.photoMode, 'manual');
   assert.match(f.get('ai-summary').textContent, /AI 체형 분석 아님/);
