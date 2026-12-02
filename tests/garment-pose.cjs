@@ -147,6 +147,53 @@ test('an open item without a confident bodice span keeps the original fallback p
   assert.deepEqual(outfitPlacement(crop, source, 'outerwear', {silhouette: null}), outfitPlacement(crop, source, 'outerwear'));
 });
 
+function isolatedJacket({opaque=false, short=false, merged=false} = {}) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const distance = Math.abs(x - 120);
+      const torso = y >= 13 && y < 226 && distance < 56 && (y >= 25 || distance > 20);
+      const sleeve = y >= 28 && y < (short ? 82 : 194) &&
+        Math.abs(distance - (57 + y * .22)) < (y < 86 ? 20 : 16);
+      if (opaque || torso || sleeve || merged && y > 90 && y < 195 && distance < 104) data[(y*width+x)*4+3] = 255;
+    }
+  }
+  return {width, height, data};
+}
+
+test('a transparent isolated jacket maps both cuffs and shoulders without a model in the garment photo', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  const original = isolatedGarmentPose(isolatedJacket(), 'outerwear');
+  assert.ok(original);
+  assert.ok(original[15].x < 30 && original[16].x > 210);
+  assert.ok(original[15].y >= 186 && original[15].y <= 195);
+
+  const neutral = original.map(p => p && {...p});
+  const bent = original.map(p => p && {...p});
+  // The right arm follows a bend while the jacket body and the other
+  // sleeve stay put. The input pose and garment pixels are not modified.
+  bent[14] = {...bent[14],x:210,y:91};
+  bent[16] = {...bent[16],x:184,y:157};
+  const n = makeMesh(width,height,original,neutral), b = makeMesh(width,height,original,bent);
+  assert.ok(n && b);
+  const cuff = p => vertexAt(p, original[16].x, original[16].y);
+  assert.ok(cuff(b).x < cuff(n).x-28 && cuff(b).y < cuff(n).y-27,JSON.stringify([cuff(n),cuff(b)]));
+  const left = p => vertexAt(p, original[15].x, original[15].y);
+  assert.deepEqual(left(b),left(n));
+  assert.deepEqual(vertexAt(b,120,125),vertexAt(n,120,125));
+  const avatar=[];
+  for (const [id,x,y] of [[11,220,116],[12,123,116],[13,229,193],[14,114,191],[15,227,260],[16,116,260],[23,212,245],[24,132,245]]) avatar[id]=point(x,y);
+  assert.ok(makeMesh(width,height,original,avatar),'default studio model can receive the same garment');
+  avatar[15]=null;
+  assert.equal(makeMesh(width,height,original,avatar),null,'hidden cuff forces fallback');
+});
+
+test('an opaque, short-sleeved, or overlapped photo cannot silently enable isolated-sleeve warp', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  for (const shape of [{opaque:true},{short:true},{merged:true}]) assert.equal(isolatedGarmentPose(isolatedJacket(shape),'outerwear'),null);
+  assert.equal(isolatedGarmentPose(isolatedJacket(),'bottoms'),null);
+});
+
 test('optional garment inference checks WebGL before loading or starting MediaPipe', async () => {
   const fs = require('node:fs'), vm = require('node:vm');
   const source = fs.readFileSync(require.resolve('../assets/ai-studio.js'), 'utf8');
@@ -192,5 +239,33 @@ test('optional garment inference checks WebGL before loading or starting MediaPi
     }
     assert.ok(probes.includes('webgl2'));
     if (support === 'webgl') assert.ok(probes.includes('webgl'));
+  }
+});
+
+function openJacket({center=120,half=6,from=0,to=240}={}) {
+  const pixels=isolatedJacket();
+  for(let y=from;y<to;y++)for(let x=center-half;x<=center+half;x++)pixels.data[(y*width+x)*4+3]=0;
+  return pixels;
+}
+
+test('a centered open jacket aligns the bent sleeve without closing its placket', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  const pixels=openJacket(), originalAlpha=Buffer.from(pixels.data);
+  const src=isolatedGarmentPose(pixels,'outerwear');
+  assert.ok(src);
+  const pose=src.map(p=>p&&{...p});Object.assign(pose[14],{x:210,y:91});Object.assign(pose[16],{x:184,y:157});
+  const bent=makeMesh(width,height,src,pose);
+  assert.ok(bent);
+  assert.ok(vertexAt(bent,src[16].x,src[16].y).x<src[16].x-28);
+  const placket=vertexAt(bent,120,125);
+  assert.ok(Math.abs(placket.x-120)<1);
+  assert.deepEqual(Buffer.from(pixels.data),originalAlpha,'geometry does not fill the transparent source');
+  assert.equal(pixels.data[(125*width+120)*4+3],0);
+});
+
+test('wide, off-center, and interrupted gaps do not qualify for open-jacket alignment', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  for(const options of [{half:18},{center:104},{from:80,to:150}]){
+    assert.equal(isolatedGarmentPose(openJacket(options),'outerwear'),null);
   }
 });

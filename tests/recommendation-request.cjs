@@ -29,6 +29,7 @@ class Node {
   async emit(name, event = {}) { await Promise.all((this.listeners.get(name) || []).map(listener => listener({preventDefault() {}, ...event}))); }
   querySelectorAll() { return []; }
   querySelector() { return null; }
+  focus() {}
   closest(tag) { for (let node = this.parentNode; node; node = node.parentNode) if (node.tagName.toLowerCase() === tag) return node; return null; }
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(node => node !== this); }
   get firstElementChild() { return this.children[0]; }
@@ -109,11 +110,11 @@ test('clearing a request while data is loading cannot restore cards after the re
   assert.deepEqual(h.searches, []);
 });
 
-test('meaningful search conditions exclude defaults, currency, destination, and body data alone', () => {
+test('meaningful search conditions exclude defaults, size, budget, currency, destination, and body data alone', () => {
   const h = harness(), base = Q.parse('의류');
-  for (const filters of [null, {}, base, {...base, currency: 'USD'}, {...base, destination: 'US'}, {...base, profile: {shoulderHipRatio: 1.2}}, {...base, size: '  '}, {...base, budget: 0}])
+  for (const filters of [null, {}, base, {...base, currency: 'USD'}, {...base, destination: 'US'}, {...base, profile: {shoulderHipRatio: 1.2}}, {...base, size: '  '}, {...base, size: 'M'}, {...base, budget: 0}, Q.parse('5만원 이하')])
     assert.equal(h.api.hasRequestedConditions(filters), false);
-  for (const filters of [Q.parse('셔츠'), Q.parse('출근용'), Q.parse('여름'), Q.parse('5만원 이하'), {...base, size: 'M'}])
+  for (const filters of [Q.parse('셔츠'), Q.parse('출근용'), Q.parse('여름'), {...Q.parse('셔츠'), size: 'M', budget: 50000}])
     assert.equal(h.api.hasRequestedConditions(filters), true);
 });
 
@@ -148,11 +149,34 @@ test('homepage empty submit remains empty, explicit submit searches, and clearin
   const accepted = h.searches.at(-1);
   h.window.A1I18n.language = 'en'; await h.document.emit('a1:language-changed'); await h.tick();
   assert.deepEqual(h.searches.at(-1), accepted);
+  h.nodes.get('shopping-size').value = 'M';
   input.value = ''; await form.emit('submit'); await h.tick();
   assert.equal(h.nodes.get('shopping-discovery').hidden, true);
   assert.equal(h.nodes.get('shopping-products').hidden, true);
   assert.equal(h.nodes.get('shopping-comparison').hidden, true);
   assert.equal(h.retailers.hidden, true);
+});
+
+test('reset clears filters, interpreted conditions and the selected fitting without a new catalogue read', async () => {
+  const h = harness();
+  let fittingCleared = false;
+  h.window.A1CatalogFitting = {clear: () => { fittingCleared = true; }};
+  h.run('shopping-search.js');
+  const form = h.nodes.get('shopping-search-form');
+  h.nodes.get('shopping-query').value = '검정 셔츠';
+  h.nodes.get('shopping-size').value = 'M';
+  await form.emit('submit'); await h.tick();
+  assert.equal(h.searches.at(-1).size, 'M');
+  const reset = form.children.find(child => child.id === 'shopping-search-reset');
+  const reads = h.requests.length;
+  await reset.emit('click'); await h.tick();
+  await h.document.emit('a1:language-changed'); await h.tick();
+  assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+  assert.equal(h.nodes.get('shopping-interpreted').hidden, true);
+  assert.equal(h.nodes.get('shopping-query').value, '');
+  assert.equal(h.nodes.get('shopping-size').value, '');
+  assert.equal(h.requests.length, reads);
+  assert.equal(fittingCleared, true);
 });
 
 test('clothing style questions are advice, while garment requests and explicit recommendations remain searches', () => {

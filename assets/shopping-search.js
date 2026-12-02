@@ -6,6 +6,7 @@
  const root=$('#shopping-search');if(!root||!P||!I||!Q||!C||!O||root.dataset.localShoppingInitialized||!window.A1ProductDiscoveryView)return;
  root.dataset.localShoppingInitialized='true';document.removeEventListener('a1:public-local-ready',initialize);document.removeEventListener('a1:public-beta-ready',initialize);
  I.register({
+ '추천 초기화':'Reset recommendations',
  '찾는 옷의 종류나 용도를 입력하고 의류 추천 받기를 눌러주세요.':'Enter a clothing type or occasion, then choose Get clothing recommendations.',
  '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠':'Tell us the clothing type or occasion. For example: black slacks or office shirts.',
  '상품을 보고 싶다면 조건을 입력한 뒤 의류 추천 받기를 눌러주세요.':'To see clothes, enter your conditions and choose Get clothing recommendations.',
@@ -380,7 +381,17 @@
   $('#shopping-query').value=button.dataset.shoppingPreset;
   search();
  }));
- $('#shopping-search-form').addEventListener('submit',e=>{e.preventDefault();search();});$('#shopping-style-button').addEventListener('click',advice);
+ const searchForm=$('#shopping-search-form'),resetSearch=node('button');
+ resetSearch.id='shopping-search-reset';resetSearch.type='button';resetSearch.className='text-button';
+ I.setText(resetSearch,'추천 초기화');searchForm.append(resetSearch);
+ resetSearch.addEventListener('click',()=>{
+  conditions=null;requested=false;invalidQuery=false;submittedQuery='';bodyOriginalQuery=null;
+  for(const id of ['shopping-query','shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).value='';
+  $('#shopping-currency').value='KRW';$('#shopping-destination').value='KR';
+  clearWearPreferences();conversation?.clear();window.A1CatalogFitting?.clear();
+  $('#shopping-style-advice').replaceChildren();render();renderCatalog();$('#shopping-query').focus();
+ });
+ searchForm.addEventListener('submit',e=>{e.preventDefault();search();});$('#shopping-style-button').addEventListener('click',advice);
  const restoreBodyQuery=()=>{if(bodyOriginalQuery!==null){const original=bodyOriginalQuery;bodyOriginalQuery=null;if(!disposed){$('#shopping-query').value=original;search();}}};
  $('#shopping-query').addEventListener('input',()=>{bodyOriginalQuery=null;});
  document.addEventListener('a1:analysis-ready',e=>{
