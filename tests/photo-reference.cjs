@@ -1,0 +1,172 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(require.resolve('../assets/ai-studio.js'), 'utf8');
+
+// DOM/decoder doubles exercise the shipped controller's error and privacy
+// lifecycle. These tests do not claim to run MediaPipe or decode real photos.
+function fixture({ webgl = false, Pose } = {}) {
+  const nodes = new Map(), events = [], urls = new Map(), revoked = [], timers = new Map();
+  const settings = { decode: 'ok' };
+  let nextTimer = 0, nextUrl = 0;
+  class Element {
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase(); this.dataset = {}; this.style = {}; this.attributes = {};
+      this.listeners = new Map(); this.children = []; this.hidden = false; this.disabled = false;
+      this.checked = false; this.value = ''; this.width = 1; this.height = 1; this.textContent = '';
+      this.draws = []; this.classList = { toggle() {} };
+    }
+    set id(value) { this._id = value; nodes.set('#' + value, this); }
+    get id() { return this._id; }
+    addEventListener(name, callback) { const callbacks = this.listeners.get(name) || []; callbacks.push(callback); this.listeners.set(name, callbacks); }
+    async emit(name, detail = {}) { for (const callback of this.listeners.get(name) || []) await callback({ type: name, target: this, preventDefault() {}, ...detail }); }
+    append(...items) { this.children.push(...items); }
+    after(...items) { this.append(...items); }
+    before(...items) { this.append(...items); }
+    replaceChildren(...items) { this.children = [...items]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    getContext(kind) {
+      if (kind !== '2d') return webgl ? { getExtension: () => ({ loseContext() {} }) } : null;
+      return { drawImage: (...args) => this.draws.push(args), clearRect() {} };
+    }
+    focus() {} scrollIntoView() {}
+  }
+  for (const id of ['ai-form', 'ai-photo', 'ai-analyze', 'ai-clear', 'ai-output', 'ai-status', 'ai-file-info',
+    'ai-result', 'ai-summary', 'ai-metrics', 'ai-notes', 'ai-placeholder', 'ai-photo-preview', 'ai-preview-canvas', 'ai-canvas']) {
+    const element = new Element(id.includes('canvas') ? 'canvas' : 'div'); element.id = id;
+  }
+  nodes.get('#ai-result').hidden = true;
+  nodes.set('#ai-result .eyebrow', new Element('p'));
+  nodes.set('#ai-result .ai-result-copy', new Element('div'));
+  const document = {
+    currentScript: { src: 'https://a1.example/assets/ai-studio.js' },
+    querySelector: selector => nodes.get(selector) || null,
+    createElement: tag => new Element(tag),
+    addEventListener() {},
+    dispatchEvent: event => events.push(event),
+    head: new Element('head')
+  };
+  class LocalURL extends URL {
+    static createObjectURL(file) { const url = 'blob:test/' + (++nextUrl); urls.set(url, file); return url; }
+    static revokeObjectURL(url) { revoked.push(url); urls.delete(url); }
+  }
+  class Image {
+    constructor() { this.naturalWidth = 850; this.naturalHeight = 1274; }
+    set src(url) {
+      this._src = url;
+      if (settings.decode === 'pending') return;
+      queueMicrotask(() => { if (!this._src) return; if (settings.decode === 'error') this.onerror?.(); else this.onload?.(); });
+    }
+    removeAttribute() { this._src = ''; }
+  }
+  const window = { addEventListener() {}, A1BodyAnalysis: { analyzePose() { throw Error('No fabricated analysis'); } }, Pose };
+  const context = { window, document, URL: LocalURL, Image, DOMException,
+    CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } },
+    setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { timers.delete(id); }
+  };
+  vm.runInNewContext(source, context);
+  const get = id => nodes.get('#' + id);
+  const choose = file => { get('ai-photo').files = [file]; return get('ai-photo').emit('change'); };
+  const confirm = async (crop = '30') => {
+    get('ai-reference-crop').value = crop; await get('ai-reference-crop').emit('input');
+    get('ai-reference-face-confirm').checked = true; await get('ai-reference-face-confirm').emit('change');
+    await get('ai-reference-apply').emit('click');
+  };
+  return { get, choose, confirm, events, revoked, timers, urls, settings, window, document, context };
+}
+const jpg = { name: 'full-body.jpg', size: 150000, type: 'image/jpeg' };
+const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+test('unsupported WebGL exposes an explicitly manual, face-cropped photo without AI metrics', async () => {
+  const f = fixture();
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  assert.match(f.get('ai-status').textContent, /WebGL/);
+  assert.equal(f.get('ai-photo-reference').open, true);
+  assert.equal(f.get('ai-reference-apply').disabled, true);
+  assert.equal(f.document.head.children.length, 0, 'unsupported graphics must not start a model download');
+  await f.confirm('30');
+  const clean = f.get('ai-clean-canvas');
+  assert.equal(clean.width, 850);
+  assert.equal(clean.height, 1274 - Math.floor(1274 * .30));
+  assert.equal(clean.dataset.referenceMode, 'manual');
+  assert.equal(clean.fittingLandmarks, undefined);
+  assert.equal(f.window.A1PhotoProportions.proportions(), null);
+  assert.equal(f.get('ai-metrics').children.length, 0);
+  assert.equal(f.get('ai-result').dataset.photoMode, 'manual');
+  assert.match(f.get('ai-summary').textContent, /AI 체형 분석 아님/);
+  assert.equal(f.get('ai-result').hidden, false);
+  assert.equal(f.get('ai-clear').disabled, false);
+  assert.equal(f.get('ai-preview-canvas').width, 1);
+  assert.equal(f.get('ai-reference-canvas').width, 1);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  assert.equal(f.events.filter(event => event.type === 'a1:photo-reference-ready').length, 1);
+  assert.equal(f.urls.size, 0, 'decoded blob URL is released');
+  await f.get('ai-clear').emit('click');
+  assert.equal(clean.width * clean.height, 1);
+  assert.equal(clean.dataset.referenceMode, undefined);
+  assert.equal(f.get('ai-result').hidden, true);
+  assert.equal(f.get('ai-reference-continue').hidden, true);
+  assert.equal(f.get('ai-clear').disabled, true);
+});
+
+test('manual preparation cancels a waiting model and discards its late completion', async () => {
+  let finishInitialize, closed = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions() {} onResults() {}
+    initialize() { return new Promise(resolve => { finishInitialize = resolve; }); }
+    async close() { closed++; }
+    async send() { throw Error('Cancelled model must not process the photo'); }
+  } });
+  await f.choose(jpg);
+  const run = f.get('ai-form').emit('submit');
+  await flush();
+  assert.equal(typeof finishInitialize, 'function');
+  await f.confirm();
+  await run;
+  assert.equal(f.get('ai-output').attributes['aria-busy'], 'false');
+  assert.equal(f.get('ai-result').dataset.photoMode, 'manual');
+  assert.equal(f.timers.size, 0, 'cancellation must release pending inference timers');
+  finishInitialize(); await flush();
+  assert.equal(closed, 1);
+  assert.equal(f.get('ai-clean-canvas').dataset.referenceMode, 'manual');
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+});
+
+test('mobile missing MIME works, unsupported HEIC fails clearly and cannot retain a previous photo', async () => {
+  const f = fixture();
+  await f.choose({ ...jpg, type: '' });
+  assert.equal(f.get('ai-analyze').disabled, false);
+  await f.confirm();
+  f.settings.decode = 'error';
+  await f.choose({ name: 'photo.heic', size: 100000, type: 'image/heic' });
+  assert.match(f.get('ai-status').textContent, /JPG·PNG/);
+  assert.equal(f.get('ai-analyze').disabled, true);
+  assert.equal(f.get('ai-result').hidden, true);
+  assert.equal(f.get('ai-clean-canvas').width, 1);
+  assert.equal(f.get('ai-photo-reference').hidden, true);
+  assert.equal(f.urls.size, 0);
+  assert.equal(f.timers.size, 0);
+});
+
+test('stalled decoding times out, remains replaceable, and duplicate initialization attaches no handlers', async () => {
+  const f = fixture(); f.settings.decode = 'pending';
+  const waiting = f.choose(jpg); await flush();
+  const [id, timer] = [...f.timers].find(([, value]) => value.delay === 15000);
+  assert.ok(timer); timer.callback(); await waiting;
+  assert.equal(f.timers.has(id), false);
+  assert.match(f.get('ai-status').textContent, /사진을 여는 데 시간이 오래/);
+  assert.equal(f.get('ai-photo').disabled, false);
+  assert.equal(f.get('ai-analyze').disabled, true);
+  assert.equal(f.urls.size, 0);
+  const handlers = f.get('ai-photo').listeners.get('change').length;
+  vm.runInNewContext(source, f.context);
+  assert.equal(f.get('ai-photo').listeners.get('change').length, handlers);
+  f.settings.decode = 'ok'; await f.choose(jpg);
+  assert.equal(f.get('ai-analyze').disabled, false);
+});

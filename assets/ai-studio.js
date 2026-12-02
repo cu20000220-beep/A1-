@@ -1,6 +1,9 @@
 'use strict';
 (() => {
   const $ = selector => document.querySelector(selector);
+  const form = $('#ai-form');
+  if (!form || form.dataset?.a1PhotoInitialized === 'true') return;
+  if (form.dataset) form.dataset.a1PhotoInitialized = 'true';
   const advisor = window.A1BodyAnalysis;
   const vendor = new URL('vendor/mediapipe/', new URL('.', document.currentScript.src));
   // Preview has no policy API: its on-device flow is the free beta. This
@@ -9,6 +12,9 @@
   let photograph = null;
   let pendingPhoto = null;
   let analysis = null;
+  let photoReference = false;
+  let referencePanel = null;
+  let referenceCrop, referenceConsent, referenceApply, referenceContinue, referenceCanvas;
   let busy = false;
   let revision = 0;
   let libraryPromise = null;
@@ -20,6 +26,19 @@
 
   window.A1PhotoProportions = Object.freeze({ proportions: () => analysis?.photoProportions || null });
   window.A1I18n?.register({
+    'AI 분석에는 인터넷 연결과 WebGL이 필요합니다. 사진 선택 후 AI 분석 없이 내 사진으로 2D 미리보기도 사용할 수 있습니다.': 'AI analysis requires an internet connection and WebGL. After choosing a photo, you can also use the photo-only 2D preview without AI analysis.',
+    'AI 분석 없이 내 사진으로 2D 미리보기': 'Preview my photo in 2D without AI analysis',
+    'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.': 'If AI analysis is unavailable or you do not want to wait, use a photo cropped below the face. No body measurements or landmarks are created.',
+    '사진 위쪽에서 잘라낼 범위': 'Crop from the top of the photo',
+    '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.': 'I checked that the preview excludes the entire face.',
+    '이 사진을 2D 미리보기에 사용': 'Use this photo for a 2D preview',
+    '사진을 직접 준비했습니다 · AI 체형 분석 아님': 'Photo prepared manually · not AI body analysis',
+    '얼굴을 제외한 기기 내 참고 사진입니다. 체형 비율을 추정하지 않았으며 의류 위치와 크기는 직접 조절합니다.': 'This is an on-device reference photo with the face excluded. Body proportions were not estimated; adjust the garment position and size manually.',
+    '의류를 선택해 2D 미리보기 계속하기': 'Choose a garment and continue the 2D preview',
+    '사진 준비 완료 · 의류를 선택하면 이 사진 위에서 2D 미리보기를 할 수 있습니다.': 'Photo ready · choose a garment for a 2D preview on this photo.',
+    'AI 분석을 완료하지 못했습니다. 아래의 AI 분석 없이 내 사진으로 2D 미리보기를 이용하거나 다른 사진으로 다시 분석하세요.': 'AI analysis did not finish. Use the photo-only 2D option below or retry with another photo.',
+    '얼굴을 제외할 범위를 조절하고 미리보기를 확인해주세요.': 'Adjust the crop to exclude the face, then check the preview.',
+    '얼굴을 제외한 직접 준비 사진 · AI 분석 아님': 'Manually prepared photo with the face excluded · not AI analysis',
     '사진 속 팔 / 다리 기준점 길이': 'Arm / leg landmark lengths in the photo',
     '3D 아바타와 의류 추천에 사진상 체형 비율을 사용할 수 있습니다.': 'You can use estimated proportions for the 3D avatar and clothing recommendations.',
     '무료 체형 분석을 완료했습니다. 같은 화면에서 가상 피팅과 맞춤 의류 추천을 이용할 수 있습니다.': 'Free analysis is complete. Try on garments and get tailored clothing recommendations on this page.'
@@ -41,6 +60,12 @@
   }
 
   function renderAnalysisCopy() {
+    if (photoReference) {
+      text($('#ai-summary'), '사진을 직접 준비했습니다 · AI 체형 분석 아님');
+      text($('#ai-notes'), '얼굴을 제외한 기기 내 참고 사진입니다. 체형 비율을 추정하지 않았으며 의류 위치와 크기는 직접 조절합니다.');
+      $('#ai-metrics').replaceChildren();
+      return;
+    }
     if (!analysis) return;
     text($('#ai-summary'), analysis.summary);
     $('#ai-metrics').replaceChildren();
@@ -77,12 +102,14 @@
     if (fit) fit.disabled = $('#ai-analyze').disabled;
     text($('#ai-analyze'), busy ? 'AI 분석 중…' : analysis ? '무료 분석 완료' : '무료로 사진 분석하기');
     $('#ai-photo').disabled = busy;
-    $('#ai-clear').disabled = !photograph && !analysis && !busy && !pendingPhoto;
+    if (referencePanel) referencePanel.hidden = !photograph;
+    if (referenceApply) referenceApply.disabled = !photograph || !referenceConsent.checked;
+    $('#ai-clear').disabled = !photograph && !analysis && !photoReference && !busy && !pendingPhoto;
     $('#ai-output').setAttribute('aria-busy', String(busy));
   }
 
   function eraseCanvas(canvas) {
-    if (canvas) { canvas.width = 1; canvas.height = 1; delete canvas.fittingLandmarks; }
+    if (canvas) { canvas.width = 1; canvas.height = 1; delete canvas.fittingLandmarks; if (canvas.dataset) delete canvas.dataset.referenceMode; }
   }
 
   const avatarConsent = () => $('#avatar-reference-consent')?.checked === true;
@@ -97,6 +124,10 @@
     eraseCanvas(photograph);
     photograph = null;
     analysis = null;
+    photoReference = false;
+    if (referencePanel) { referencePanel.open = false; referencePanel.hidden = true; referenceCrop.value = '22'; referenceConsent.checked = false; }
+    if (referenceContinue) referenceContinue.hidden = true;
+    eraseCanvas(referenceCanvas);
     eraseCanvas($('#ai-canvas'));
     eraseCanvas($('#ai-clean-canvas'));
     eraseCanvas($('#ai-preview-canvas'));
@@ -104,6 +135,9 @@
     $('#ai-photo').value = '';
     fileInfo('사진은 외부 서버로 전송하거나 저장하지 않습니다.');
     $('#ai-result').hidden = true;
+    delete $('#ai-result').dataset.photoMode;
+    const resultLabel = $('#ai-result .eyebrow');
+    if (resultLabel) resultLabel.textContent = 'FREE AI POSE ANALYSIS · 2D';
     document.dispatchEvent(new CustomEvent('a1:analysis-cleared', {detail: {reason: typeof reason === 'string' ? reason : 'user'}}));
     $('#ai-placeholder').hidden = false;
     text($('#ai-summary'), '');
@@ -114,20 +148,24 @@
   }
 
   async function readPhoto(file) {
-    if (!file || file.size > 20 * 1024 * 1024) throw new Error('20MB 이하의 사진을 선택해주세요.');
-    if (!file.type.startsWith('image/')) throw new Error('사진 파일을 선택해주세요. JPG나 PNG를 권장합니다.');
+    if (!file || file.size <= 0 || file.size > 20 * 1024 * 1024) throw new Error('20MB 이하의 사진을 선택해주세요.');
+    // Some mobile file providers omit MIME metadata; decoding still verifies
+    // the selected bytes locally. HEIC is accepted only if this browser can
+    // actually decode it, otherwise the existing JPG/PNG guidance is shown.
+    if (!file.type.startsWith('image/') && !(file.type === '' && /\.(?:jpe?g|png|webp|heic|heif|avif)$/i.test(file.name || ''))) throw new Error('사진 파일을 선택해주세요. JPG나 PNG를 권장합니다.');
     const url = URL.createObjectURL(file);
     const image = new Image();
-    let rejectLoad;
+    let rejectLoad, timer;
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
+      clearTimeout(timer);
       image.onload = image.onerror = null;
       image.removeAttribute('src');
       URL.revokeObjectURL(url);
     };
-    const load = { cancel() { release(); rejectLoad(new Error('분석을 취소했습니다.')); } };
+    const load = { cancel() { release(); rejectLoad?.(new Error('분석을 취소했습니다.')); } };
     pendingPhoto = load;
     controls();
     try {
@@ -136,9 +174,10 @@
         rejectLoad = reject;
         image.onload = resolve;
         image.onerror = () => reject(new Error('이 사진 형식을 열 수 없습니다. JPG·PNG 또는 사진의 스크린샷을 선택해주세요.'));
+        timer = setTimeout(() => reject(new Error('사진을 여는 데 시간이 오래 걸립니다. JPG·PNG 또는 사진의 스크린샷을 선택해주세요.')), 15000);
         image.src = url;
       });
-      if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 30000000) {
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 30000000) {
         throw new Error('사진이 너무 큽니다. 사진을 줄이거나 스크린샷을 선택해주세요.');
       }
       const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
@@ -173,7 +212,8 @@
 
   function checkWebGL() {
     const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    let gl;
+    try { gl = probe.getContext('webgl2') || probe.getContext('webgl'); } catch { /* Unsupported or restricted graphics. */ }
     if (!gl) throw new Error('이 브라우저에서 AI 실행에 필요한 WebGL을 사용할 수 없습니다. 최신 Safari 또는 Chrome에서 다시 열어주세요.');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
@@ -245,10 +285,8 @@
 
   window.A1GarmentPose = Object.freeze({ estimate: estimateGarmentPose });
 
-  function drawResult(source, points) {
+  function croppedPhoto(source, crop) {
     const output = $('#ai-canvas');
-    // Discard the face area rather than drawing facial landmarks or a face avatar.
-    const crop = Math.max(0, Math.floor(Math.min(points[11].y, points[12].y) * source.height));
     output.width = source.width;
     output.height = Math.max(1, source.height - crop);
     const ctx = output.getContext('2d');
@@ -267,6 +305,17 @@
     clean.width = output.width;
     clean.height = output.height;
     clean.getContext('2d').drawImage(output, 0, 0);
+    delete clean.fittingLandmarks;
+    return { output, clean, ctx };
+  }
+
+  function drawResult(source, points) {
+    // Discard the face area rather than drawing facial landmarks or a face avatar.
+    const crop = Math.max(0, Math.floor(Math.min(points[11].y, points[12].y) * source.height));
+    const { output, clean, ctx } = croppedPhoto(source, crop);
+    clean.dataset.referenceMode = 'ai';
+    $('#ai-result').dataset.photoMode = 'ai';
+    output.setAttribute('aria-label', t('얼굴을 제외한 사진과 AI가 추정한 어깨·골반·다리 기준점'));
     // The body analyzer accepts missing optional arm/hand landmarks. Preserve
     // their array positions without inventing coordinates, so valid torso and
     // leg measurements still reach recommendations and the rigid fitting fallback.
@@ -298,6 +347,83 @@
     }
   }
 
+  function renderReferenceCrop() {
+    if (!photograph || !referenceCanvas) return;
+    const crop = Math.floor(photograph.height * Number(referenceCrop.value) / 100);
+    referenceCanvas.width = photograph.width;
+    referenceCanvas.height = photograph.height - crop;
+    referenceCanvas.getContext('2d').drawImage(photograph, 0, crop, photograph.width,
+      photograph.height - crop, 0, 0, referenceCanvas.width, referenceCanvas.height);
+  }
+
+  function prepareReferenceOption() {
+    if (referencePanel) { renderReferenceCrop(); return; }
+    const element = (tag, source) => {
+      const item = document.createElement(tag);
+      if (source) text(item, source);
+      return item;
+    };
+    referencePanel = element('details');
+    referencePanel.id = 'ai-photo-reference';
+    referencePanel.className = 'ai-guide';
+    const summary = element('summary', 'AI 분석 없이 내 사진으로 2D 미리보기');
+    summary.style.cursor = 'pointer'; summary.style.minHeight = '44px';
+    const description = element('p', 'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.');
+    const cropLabel = element('label', '사진 위쪽에서 잘라낼 범위');
+    referenceCrop = element('input'); referenceCrop.id = 'ai-reference-crop'; referenceCrop.type = 'range';
+    referenceCrop.min = '5'; referenceCrop.max = '80'; referenceCrop.step = '1'; referenceCrop.value = '22';
+    referenceCrop.style.width = '100%'; referenceCrop.style.minHeight = '44px';
+    cropLabel.append(referenceCrop);
+    referenceCanvas = element('canvas'); referenceCanvas.id = 'ai-reference-canvas';
+    referenceCanvas.style.maxWidth = '100%'; referenceCanvas.style.maxHeight = '420px'; referenceCanvas.style.height = 'auto';
+    referenceCanvas.setAttribute('role', 'img');
+    referenceCanvas.setAttribute('aria-label', t('얼굴을 제외할 범위를 조절하고 미리보기를 확인해주세요.'));
+    const consentLabel = element('label'); consentLabel.style.display = 'block'; consentLabel.style.margin = '16px 0';
+    referenceConsent = element('input'); referenceConsent.type = 'checkbox'; referenceConsent.id = 'ai-reference-face-confirm';
+    consentLabel.append(referenceConsent, element('span', '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.'));
+    referenceApply = element('button', '이 사진을 2D 미리보기에 사용'); referenceApply.id = 'ai-reference-apply';
+    referenceApply.type = 'button'; referenceApply.className = 'dark-button'; referenceApply.disabled = true;
+    referencePanel.append(summary, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
+    $('#ai-clear').before(referencePanel);
+    referenceCrop.addEventListener('input', () => { referenceConsent.checked = false; renderReferenceCrop(); controls(); });
+    referenceConsent.addEventListener('change', controls);
+    referenceApply.addEventListener('click', () => {
+      if (!photograph || !referenceConsent.checked) return;
+      // Let the person continue locally while a model download/inference is
+      // still waiting. Revision checks discard every late AI completion.
+      if (busy) { revision++; activeRun?.cancel(); activeRun = null; busy = false; }
+      const source = photograph, crop = Math.floor(source.height * Number(referenceCrop.value) / 100);
+      const { output, clean } = croppedPhoto(source, crop);
+      clean.dataset.referenceMode = 'manual';
+      output.setAttribute('aria-label', t('얼굴을 제외한 직접 준비 사진 · AI 분석 아님'));
+      analysis = null; photoReference = true;
+      $('#ai-result').dataset.photoMode = 'manual';
+      const resultLabel = $('#ai-result .eyebrow');
+      if (resultLabel) resultLabel.textContent = 'LOCAL PHOTO REFERENCE · 2D';
+      renderAnalysisCopy();
+      $('#ai-result').hidden = false; $('#ai-placeholder').hidden = true; $('#ai-photo-preview').hidden = true;
+      eraseCanvas($('#ai-preview-canvas')); eraseCanvas(referenceCanvas); eraseCanvas(source); photograph = null;
+      if (!referenceContinue) {
+        referenceContinue = element('button', '의류를 선택해 2D 미리보기 계속하기');
+        referenceContinue.type = 'button'; referenceContinue.id = 'ai-reference-continue'; referenceContinue.className = 'dark-button';
+        $('#ai-result .ai-result-copy').append(referenceContinue);
+        referenceContinue.addEventListener('click', () => {
+          const selected = window.A1CatalogFitting?.current();
+          const search = $('#shopping-query');
+          if (selected || !search) window.A1LabNavigation?.open('#lab-local-photo-fitting');
+          else { search.scrollIntoView({ block: 'center' }); search.focus({ preventScroll: true }); }
+        });
+      }
+      referenceContinue.hidden = false;
+      // Manual preparation is deliberately a separate event: downstream AI
+      // recommendations must not receive made-up ratios or body landmarks.
+      document.dispatchEvent(new CustomEvent('a1:photo-reference-ready', { detail: Object.freeze({ mode: 'manual' }) }));
+      status('사진 준비 완료 · 의류를 선택하면 이 사진 위에서 2D 미리보기를 할 수 있습니다.');
+      controls();
+    });
+    renderReferenceCrop();
+  }
+
   $('#ai-photo').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
@@ -308,6 +434,7 @@
       const decoded = await readPhoto(file);
       if (token !== revision) { eraseCanvas(decoded); return; }
       photograph = decoded;
+      prepareReferenceOption();
       const preview = $('#ai-preview-canvas');
       preview.width = decoded.width;
       preview.height = decoded.height;
@@ -333,13 +460,14 @@
       run.cancel = () => { run.cancelled = true; reject(new Error('분석을 취소했습니다.')); };
     });
     // Static asset downloads may finish, but cancellation releases the UI now.
-    const wait = (promise, milliseconds) => Promise.race([timeout(promise, milliseconds), run.cancellation]);
+    const wait = (promise, milliseconds) => timeout(Promise.race([promise, run.cancellation]), milliseconds);
     activeRun = run;
     let pose;
     busy = true;
     controls();
     try {
       checkWebGL();
+      if (!advisor?.analyzePose) throw new Error('AI 분석 실행 파일을 불러오지 못했습니다. 페이지를 새로고침해주세요.');
       status('무료 AI 모델을 불러오는 중입니다. 첫 실행에는 시간이 걸릴 수 있어요.');
       await wait(loadLibrary(), 45000);
       if (token !== revision) return;
@@ -359,9 +487,11 @@
       if (!result.ok) throw new Error(result.error);
       drawResult(source, points);
       analysis = result;
+      photoReference = false;
       renderAnalysisCopy();
       $('#ai-photo-preview').hidden = true;
       eraseCanvas($('#ai-preview-canvas'));
+      eraseCanvas(referenceCanvas);
       $('#ai-result').hidden = false;
       $('#ai-placeholder').hidden = true;
       document.dispatchEvent(new CustomEvent('a1:analysis-ready',{detail:Object.freeze({metrics:Object.freeze({shoulderHipRatio:result.metrics.shoulderHipRatio,legTorsoRatio:result.metrics.legTorsoRatio})})}));
@@ -371,6 +501,7 @@
     } catch (error) {
       if (token === revision) eraseCanvas($('#ai-clean-canvas'));
       if (token === revision) status(error.message?.includes('WebGL') || error.message?.includes('사진') || error.message?.includes('AI') ? error.message : '사진을 분석하지 못했습니다. 정면 전신 사진으로 다시 시도하거나 페이지를 새로고침해주세요.', true);
+      if (token === revision && photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }
     } finally {
       if (pose) {
         // Do not destroy WASM memory while an outstanding operation is using it.

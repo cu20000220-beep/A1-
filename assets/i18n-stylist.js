@@ -113,3 +113,43 @@ window.A1I18n.register({
   '체형 수치 사용 동의를 철회했습니다. 대화와 진행 중인 요청을 지웠습니다.': 'Consent to use photo proportions was withdrawn. The conversation and pending requests were cleared.',
   '외부 AI 전송 동의를 철회하고 대화를 지웠습니다. 이미 전송된 정보의 회수나 처리 취소는 보장할 수 없습니다.': 'External AI consent was withdrawn and the conversation was cleared. Previously sent information or processing cannot be guaranteed to be recalled or canceled.'
 });
+
+// Free, on-device stylist. These strings do not imply a live model response.
+window.A1I18n.register({
+  '무료 기기 내 스타일 상담 · 입력은 이 화면에서만 처리합니다. 규칙 기반 안내이며 실제 GPT를 호출하지 않습니다.':'Free on-device style advice · Your input stays on this page. These are rule-based suggestions, without live GPT calls.',
+  '무료 기기 내 상담 · 규칙 기반 안내':'Free on-device consultation · Rule-based guidance',
+  '무료 기기 내 스타일 상담':'Free on-device style advice',
+  '원하는 스타일을 알려주세요':'Tell us what you want to wear',
+  '궁금한 코디나 찾는 옷을 입력해주세요. 상품은 직접 요청한 조건에 맞을 때만 표시합니다.':'Describe your outfit question or the clothing you want. Products appear only for the conditions you request.',
+  '예: 출근할 때 입을 검정 바지를 10만원 이하로 추천해주세요.':'For example: Recommend black trousers for work under 100000 won.',
+  '상담은 무료입니다. 사진·링크 대신 원하는 옷과 상황을 300자 이내로 알려주세요.':'Advice is free. Describe the clothing and occasion in up to 300 characters, without photos or links.',
+  '무료 스타일 상담받기 →':'Get free style advice →',
+  '찾는 옷이나 코디 상황을 입력하면 무료로 안내합니다.':'Describe the clothing or occasion to get free guidance.',
+  '예산·스타일 조건 더하기 · 선택':'Add budget and style preferences · Optional',
+  '입력한 두 비율을 이번 기기 내 상담에만 사용하는 데 동의합니다. 외부로 전송하지 않습니다.':'I agree to use these two ratios only for this on-device consultation. They are not sent elsewhere.',
+  '대화와 동의한 체형 비율은 이 화면 안에서만 처리합니다. 실제 GPT 호출·결제·자동 청구는 없습니다.':'Your conversation and consented proportions are processed only on this page. There are no live GPT calls, payments or automatic charges.',
+  '상황·스타일·예산을 알려주세요. 요청 전에는 상품을 표시하지 않으며, 조건에 맞는 자료가 없으면 먼저 알려드립니다.':'Tell us the occasion, style and budget. Products appear only after your request, and we tell you if no matching information is available.',
+  '사진 전송 없음 · 무료 기기 내 상담':'No photo uploads · Free on-device advice',
+  '기기 안에서 요청한 스타일 조건을 확인하고 있습니다.':'Checking your requested style preferences on your device.',
+  '무료 스타일 안내를 준비했습니다. 실제 GPT를 호출하지 않았습니다.':'Your free style guidance is ready. No live GPT call was made.',
+  '찾는 옷이나 궁금한 스타일을 입력해주세요.':'Describe the clothing or style question you have.',
+  '예산은 0보다 큰 금액으로 입력하거나 비워두세요.':'Enter a budget greater than zero, or leave it blank.',
+  '로그인 상태가 바뀌어 이전 대화와 체형 참고 수치를 지웠습니다.':'Your login state changed, so the previous conversation and photo proportions were cleared.',
+  '지금은 검정·네이비·흰색·베이지·회색 조건을 구분할 수 있습니다. 다른 색을 임의의 상품으로 바꾸지 않았습니다.':'Current color filters support black, navy, white, beige and grey. Your requested color was not replaced with unrelated products.',
+  '계절은 하나만 선택해 알려주세요.':'Specify one season at a time.',
+  '상담 내용은 300자 이내로 입력해주세요.':'Keep your message within 300 characters.',
+  '요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'Here are outfit ideas for your request. Any products below use only those conditions.',
+  '지금 입력한 내용으로 코디 방향을 정리했습니다. 상품을 보려면 원하는 옷의 종류나 색상·용도를 함께 알려주세요.':'Here are outfit ideas based on your message. To see products, also specify the clothing type, color or occasion.',
+  '미니멀 코디는 셔츠나 단색 니트와 일자 팬츠를 기본으로 두고, 전체 색을 두세 가지로 맞춰보세요.':'For a minimal outfit, start with a shirt or plain knit and straight trousers, keeping the outfit to two or three colors.',
+  '캐주얼 코디는 티셔츠나 편한 니트에 데님 또는 면 팬츠를 조합하고, 외출 시간에 맞춰 가벼운 겉옷을 더해보세요.':'For a casual outfit, pair a T-shirt or comfortable knit with denim or cotton trousers, adding a light layer for your plans.',
+  '클래식 코디는 셔츠·슬랙스·재킷 중 두 가지를 기본으로 고르고, 네이비나 베이지 계열로 색을 연결해보세요.':'For a classic outfit, combine two of a shirt, tailored trousers and jacket, connecting the colors with navy or beige.',
+  '스트리트 코디는 여유 있는 상의와 일자 또는 와이드 팬츠를 비교하고, 상의와 하의 중 한쪽에 색이나 패턴 포인트를 주세요.':'For streetwear, compare a relaxed top with straight or wide trousers, using color or pattern as an accent on either the top or bottom.',
+  '겨울에는 얇은 이너와 니트, 겉옷을 겹쳐 입고 활동 장소의 실내외 온도에 맞춰 조절해보세요.':'In winter, layer a thin base, knit and outerwear, adjusting them for indoor and outdoor temperatures.',
+  '여름에는 움직임이 편한 여유와 밝은 색을 먼저 비교하고, 실제 상품 설명에서 소재와 비침 여부를 확인하세요.':'In summer, compare comfortable ease and lighter colors, then check the actual fabric and opacity in the product details.',
+  '봄에는 셔츠나 얇은 니트 위에 벗기 쉬운 가벼운 겉옷을 더해 일교차에 대비해보세요.':'In spring, add an easy-to-remove light layer over a shirt or thin knit for temperature changes.',
+  '가을에는 셔츠나 니트에 가벼운 재킷을 더하고, 베이지·네이비·차콜 중 두 색으로 연결해보세요.':'In autumn, add a light jacket to a shirt or knit, combining two colors from beige, navy and charcoal.',
+  '세탁 전 의류 안쪽의 관리 라벨을 먼저 확인하세요. 물세탁·건조기 가능 여부를 확인하고, 색이 진한 옷과 밝은 옷은 분리해 관리하세요.':'Check the care label before washing. Confirm whether machine washing and tumble drying are allowed, and separate dark and light colors.',
+  '기본 색 한두 가지에 포인트 색 하나를 더해보세요. 검정·네이비에는 아이보리, 베이지에는 흰색이나 차콜을 비교할 수 있습니다.':'Try one or two base colors with one accent. Compare ivory with black or navy, or white or charcoal with beige.',
+  '상품 자료 연결을 기다리고 있습니다. 코디 안내와 공식 판매처 검색은 바로 이용할 수 있습니다.':'Waiting for product information to connect. Outfit advice and official retailer searches are available now.',
+  '공식 판매처에서 직접 찾기':'Search official retailers yourself'
+});
