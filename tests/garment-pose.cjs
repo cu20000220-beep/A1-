@@ -146,3 +146,50 @@ test('an open item without a confident bodice span keeps the original fallback p
   const source = { fittingLandmarks: [point(60, 30), point(140, 30), point(84, 150), point(149, 150)] };
   assert.deepEqual(outfitPlacement(crop, source, 'outerwear', {silhouette: null}), outfitPlacement(crop, source, 'outerwear'));
 });
+
+function isolatedJacket({opaque=false, short=false, merged=false} = {}) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const distance = Math.abs(x - 120);
+      const torso = y >= 13 && y < 226 && distance < 56 && (y >= 25 || distance > 20);
+      const sleeve = y >= 28 && y < (short ? 82 : 194) &&
+        Math.abs(distance - (57 + y * .22)) < (y < 86 ? 20 : 16);
+      if (opaque || torso || sleeve || merged && y > 90 && y < 195 && distance < 104) data[(y*width+x)*4+3] = 255;
+    }
+  }
+  return {width, height, data};
+}
+
+test('a transparent isolated jacket maps both cuffs and shoulders without a model in the garment photo', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  const original = isolatedGarmentPose(isolatedJacket(), 'outerwear');
+  assert.ok(original);
+  assert.ok(original[15].x < 30 && original[16].x > 210);
+  assert.ok(original[15].y >= 186 && original[15].y <= 195);
+
+  const neutral = original.map(p => p && {...p});
+  const bent = original.map(p => p && {...p});
+  // The right arm follows a bend while the jacket body and the other
+  // sleeve stay put. The input pose and garment pixels are not modified.
+  bent[14] = {...bent[14],x:210,y:91};
+  bent[16] = {...bent[16],x:184,y:157};
+  const n = makeMesh(width,height,original,neutral), b = makeMesh(width,height,original,bent);
+  assert.ok(n && b);
+  const cuff = p => vertexAt(p, original[16].x, original[16].y);
+  assert.ok(cuff(b).x < cuff(n).x-28 && cuff(b).y < cuff(n).y-27,JSON.stringify([cuff(n),cuff(b)]));
+  const left = p => vertexAt(p, original[15].x, original[15].y);
+  assert.deepEqual(left(b),left(n));
+  assert.deepEqual(vertexAt(b,120,125),vertexAt(n,120,125));
+  const avatar=[];
+  for (const [id,x,y] of [[11,220,116],[12,123,116],[13,229,193],[14,114,191],[15,227,260],[16,116,260],[23,212,245],[24,132,245]]) avatar[id]=point(x,y);
+  assert.ok(makeMesh(width,height,original,avatar),'default studio model can receive the same garment');
+  avatar[15]=null;
+  assert.equal(makeMesh(width,height,original,avatar),null,'hidden cuff forces fallback');
+});
+
+test('an opaque, short-sleeved, or overlapped photo cannot silently enable isolated-sleeve warp', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  for (const shape of [{opaque:true},{short:true},{merged:true}]) assert.equal(isolatedGarmentPose(isolatedJacket(shape),'outerwear'),null);
+  assert.equal(isolatedGarmentPose(isolatedJacket(),'bottoms'),null);
+});
