@@ -86,7 +86,7 @@
         // The bridge owns this hidden flag: fittingTarget() uses it as a
         // readiness check, and prepareDefault() is intentionally one-shot.
         // Routing must never invalidate an already prepared MODEL A/B canvas.
-        if (target === 'fitting') child.style.removeProperty('display');
+        if (target === 'fitting' || target === 'analysis') child.style.removeProperty('display');
         else child.style.setProperty('display', 'none', 'important');
         continue;
       }
@@ -99,13 +99,23 @@
     }
     const portrait = personal?.querySelector('#studio-personal-model');
     if (portrait) {
-      // Keep MODEL A/B choice, image and retry controls accessible; the shared
-      // workbench's chat and broad preference UI are separate from fitting.
+      // Analysis owns the observed body estimate, not the unrelated stock
+      // portrait. Restore each visibility override when switching views: a
+      // previous fitting view must not permanently hide the estimate.
       for (const child of personal.children) {
         const gallery = child === portrait || child.contains(portrait);
-        if (!gallery) child.style.setProperty('display', 'none', 'important');
-        else if (child !== portrait) {
-          for (const sibling of child.children) if (sibling !== portrait) sibling.style.setProperty('display', 'none', 'important');
+        const estimate = child.id === 'studio-estimated-avatar-mount';
+        const context = child.id === 'studio-personal-workbench-title' || child.tagName === 'P';
+        const visible = target === 'analysis' ? estimate || context
+          : target === 'fitting' && (estimate || gallery);
+        if (visible) child.style.removeProperty('display');
+        else child.style.setProperty('display', 'none', 'important');
+        if (gallery && child !== portrait) {
+          for (const sibling of child.children) {
+            const show = target === 'fitting' && sibling === portrait;
+            if (show) sibling.style.removeProperty('display');
+            else sibling.style.setProperty('display', 'none', 'important');
+          }
         }
       }
     }

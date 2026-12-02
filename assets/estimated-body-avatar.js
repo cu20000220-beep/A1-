@@ -20,16 +20,22 @@ const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
 function observedLengths(points) {
  const p=points||[];
- if(![0,1,2,3,6,7].every(i=>p[i]?.visibility>=.5))return {};
+ const visible=(index,minimum=.5)=>{
+  const point=p[index];
+  return point&&[point.x,point.y,point.visibility].every(Number.isFinite)&&point.visibility>=minimum;
+ };
+ if(![0,1,2,3,6,7].every(i=>visible(i)))return {};
  const shoulder=midpoint(p[0],p[1]), hip=midpoint(p[2],p[3]), ankle=midpoint(p[6],p[7]);
- const standingHeight=(ankle.y-shoulder.y)*1.22;
+ // Match silhouetteWidths in ai-studio.js. This is a common approximate
+ // normalization basis, not a measurement of the person's height.
+ const standingHeight=(ankle.y-shoulder.y)*1.18;
  if(standingHeight<=1)return {};
  const lengths={
   torso:(hip.y-shoulder.y)/standingHeight,
   legs:(ankle.y-hip.y)/standingHeight,
   shoulders:Math.abs(p[0].x-p[1].x)/standingHeight
  };
- if([8,9,10,11].every(i=>p[i]?.visibility>=.65)){
+ if([8,9,10,11].every(i=>visible(i,.65))){
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const armLengths=[0,1].map(i=>dist(p[i],p[i+8])+dist(p[i+8],p[i+10]));
   if(Math.min(...armLengths)>=Math.max(...armLengths)*.82)lengths.arms=(armLengths[0]+armLengths[1])/2/standingHeight;
@@ -41,8 +47,8 @@ export function shapeFrom({height, corrections={}, outline={}, points, depth}={}
  const hasHeight=finite(height,80,260);
  const joints=observedLengths(points);
  const front={};
- for(const [key,[,,fallback,lo,hi]] of Object.entries(regions)){
-  const direct=hasHeight?corrections[key]/height:NaN;
+ for(const [key,[,,fallback,lo,hi,minimum,maximum]] of Object.entries(regions)){
+  const direct=hasHeight&&finite(corrections?.[key],minimum,maximum)?corrections[key]/height:NaN;
   const observed=outline?.[key];
   front[key]=finite(direct,lo,hi)?{value:direct,source:'entered'}:
    finite(observed,lo,hi)?{value:observed,source:'front'}:
@@ -147,32 +153,12 @@ async function readSide(file,signal){
  }
 }
 
-function drawBody(shape,view){
- const canvas=canvasFor(280,380), c=canvas.getContext('2d');
+function bodyContours(shape,view){
  const v=key=>(view==='side'?shape.side[key]:shape.front[key])?.value;
  const torso=shape.front.torso.value,legs=shape.front.legs.value;
- const scale=304/(torso+legs), x=140, y=37;
- const hip=y+torso*scale, knee=hip+legs*scale*.53, ankle=hip+legs*scale, wrist=y+shape.front.arms.value*scale;
- const w=key=>v(key)*scale/2;
- const colors={shadow:'#6b848c',neutral:'#a6b9bc',light:'#c4d0cd',outline:'#4d6771'};
- c.fillStyle='#f3f6f5';c.fillRect(0,0,280,380);
- c.strokeStyle='#d7e2e0';c.lineWidth=1;
- for(const line of [y,hip,knee,ankle]){
-  c.beginPath();c.moveTo(16,line);c.lineTo(264,line);c.stroke();
- }
- function figure(points,dark=false){
-  const gradient=c.createLinearGradient(x-60,0,x+60,0);
-  gradient.addColorStop(0,colors.shadow);
-  gradient.addColorStop(.46,dark?colors.neutral:colors.light);
-  gradient.addColorStop(1,colors.shadow);
-  c.fillStyle=gradient;c.strokeStyle=colors.outline;c.lineWidth=1.2;
-  c.beginPath();c.moveTo((points[0][0]+points.at(-1)[0])/2,(points[0][1]+points.at(-1)[1])/2);
-  for(let i=0;i<points.length;i++){
-   const [a,b]=points[i],[d,e]=points[(i+1)%points.length];
-   c.quadraticCurveTo(a,b,(a+d)/2,(b+e)/2);
-  }
-  c.closePath();c.fill();c.stroke();
- }
+ const hip=torso, knee=hip+legs*.53, ankle=hip+legs, wrist=shape.front.arms.value;
+ const w=key=>v(key)/2, paths=[];
+ const figure=(points,dark=false)=>paths.push({points,dark});
  function limb(cx,upperY,lowerY,a,b,d,offset=0){
   const middle=(upperY+lowerY)/2;
   figure([[cx-a,upperY],[cx+a,upperY],[cx+offset*.55+b,middle],[cx+offset+d,lowerY],
@@ -180,33 +166,84 @@ function drawBody(shape,view){
  }
  if(view==='front'){
   for(const side of [-1,1]){
-   const arm=x+side*(w('shoulders')*.94+w('arm')*.48);
-   limb(arm,y+5,wrist,w('arm'),w('arm')*.82,w('arm')*.40,side*5);
-   limb(x+side*w('hips')*.47,hip-9,ankle,w('thigh'),w('calf')*.93,w('calf')*.55,side*3);
+   const arm=side*(w('shoulders')*.94+w('arm')*.48);
+   limb(arm,.012,wrist,w('arm'),w('arm')*.82,w('arm')*.40,side*.012);
+   limb(side*w('hips')*.47,hip-.022,ankle,w('thigh'),w('calf')*.93,w('calf')*.55,side*.007);
   }
  }else{
-  limb(x-6,hip-8,ankle-1,w('thigh')*.94,w('calf'),w('calf')*.53,-4);
-  limb(x+3,hip-8,ankle,w('thigh'),w('calf'),w('calf')*.53,5);
+  limb(-.015,hip-.02,ankle-.002,w('thigh')*.94,w('calf'),w('calf')*.53,-.01);
+  limb(.007,hip-.02,ankle,w('thigh'),w('calf'),w('calf')*.53,.012);
  }
- const bands=[['shoulders',y],['chest',y+torso*scale*.28],['waist',y+torso*scale*.66],['hips',hip-5]];
- const origin=key=>view==='side'?({shoulders:-4,chest:0,waist:-4,hips:-5}[key]):0;
- figure([[x-9,y-12],[x+9,y-12],
-  ...bands.map(([key,at])=>[x+origin(key)+w(key),at]),[x+w('hips')*.6,hip+12],
-  [x-w('hips')*.6,hip+12],...bands.slice().reverse().map(([key,at])=>[x+origin(key)-w(key),at])]);
+ const bands=[['shoulders',0],['chest',torso*.28],['waist',torso*.66],['hips',hip-.012]];
+ const origin=key=>view==='side'?({shoulders:-.01,chest:0,waist:-.01,hips:-.012}[key]):0;
+ figure([[-.022,-.03],[.022,-.03],
+  ...bands.map(([key,at])=>[origin(key)+w(key),at]),[w('hips')*.6,hip+.03],
+  [-w('hips')*.6,hip+.03],...bands.slice().reverse().map(([key,at])=>[origin(key)-w(key),at])]);
  if(view==='side'){
-  const arm=shape.front.arm.value*scale/2;
-  limb(x-5,y+11,wrist,arm*.76,arm*.65,arm*.39,8);
+  const arm=shape.front.arm.value/2;
+  limb(-.012,.027,wrist,arm*.76,arm*.65,arm*.39,.02);
  }
+ return {paths,guides:[0,hip,knee,ankle]};
+}
+
+// Both silhouettes share one scale and shoulder origin. Bounds include all
+// limbs and both sets of curves, including accepted extreme manual widths.
+export function avatarDrawing(shape,view='front',before=null){
+ if(!['front','side'].includes(view))throw new RangeError('avatar_view_invalid');
+ if(view==='side'&&[shape,...(before?[before]:[])].some(item=>
+  !sideRegions.every(key=>finite(item.side?.[key]?.value,...sideBounds[key]))))throw new RangeError('avatar_side_unavailable');
+ const current=bodyContours(shape,view), original=before?bodyContours(before,view):null;
+ const points=[...current.paths,...(original?.paths||[])].flatMap(path=>path.points);
+ const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0]));
+ const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
+ const scale=Math.min(240/(right-left),340/(bottom-top));
+ const x=140-(left+right)*scale/2,y=190-(top+bottom)*scale/2;
+ const mapped=paths=>paths.map(path=>({...path,points:path.points.map(([a,b])=>[x+a*scale,y+b*scale])}));
+ return {width:280,height:380,scale,current:mapped(current.paths),before:mapped(original?.paths||[]),guides:current.guides.map(at=>y+at*scale)};
+}
+
+function drawBody(shape,view,before=null){
+ const drawing=avatarDrawing(shape,view,before);
+ const canvas=canvasFor(drawing.width,drawing.height),c=canvas.getContext('2d');
+ const colors={shadow:'#6b848c',neutral:'#a6b9bc',light:'#c4d0cd',outline:'#4d6771'};
+ c.fillStyle='#f3f6f5';c.fillRect(0,0,drawing.width,drawing.height);
+ c.strokeStyle='#d7e2e0';c.lineWidth=1;
+ for(const line of drawing.guides){
+  c.beginPath();c.moveTo(16,line);c.lineTo(drawing.width-16,line);c.stroke();
+ }
+ function figure({points,dark},comparison=false){
+  if(comparison){c.strokeStyle='#8d512d';c.lineWidth=1.7;c.setLineDash([5,4]);}
+  else{
+   const gradient=c.createLinearGradient(80,0,200,0);
+   gradient.addColorStop(0,colors.shadow);gradient.addColorStop(.46,dark?colors.neutral:colors.light);gradient.addColorStop(1,colors.shadow);
+   c.fillStyle=gradient;c.strokeStyle=colors.outline;c.lineWidth=1.2;c.setLineDash([]);
+  }
+  c.beginPath();c.moveTo((points[0][0]+points.at(-1)[0])/2,(points[0][1]+points.at(-1)[1])/2);
+  for(let i=0;i<points.length;i++){
+   const [a,b]=points[i],[d,e]=points[(i+1)%points.length];
+   c.quadraticCurveTo(a,b,(a+d)/2,(b+e)/2);
+  }
+  c.closePath();if(!comparison)c.fill();c.stroke();
+ }
+ for(const path of drawing.current)figure(path);
+ for(const path of drawing.before)figure(path,true);
+ c.setLineDash([]);
  return canvas;
 }
 
 export function mountEstimatedAvatar(target,I){
  const strings={
-  '추정 체형 아바타':'Estimated body avatar',
+  '추정 체형 아바타 · 2D':'Estimated body avatar · 2D',
   '정면 사진의 관절 위치와 확인 가능한 옷 윤곽에서 추정합니다. 피부 경계나 실측을 알 수 없으며 체형 스캔 결과가 아닙니다.':'Uses front-photo joint positions and visible clothing outlines where available. This is a body-shape estimate, not a scan or measurement of the body under clothing.',
   '사진과 치수는 이 페이지 메모리에서만 사용합니다. 사진 교체·삭제 시 아바타와 측면 사진을 함께 지웁니다.':'Photos and measurements stay in memory on this page. Replacing or removing the front photo clears the avatar and side photo.',
   '정면 사진 · 얼굴 제외':'Front photo · face excluded',
   '정면 추정 아바타':'Estimated avatar · front',
+  '정면 기준: 사진 관찰 {observed}곳 · 직접 입력 {entered}곳 · 기본 추정 {estimated}곳':'Front: {observed} photo observations · {entered} entered values · {estimated} default estimates',
+  '입력 전 윤곽과 겹쳐 보기':'Compare with the outline before corrections',
+  '채워진 윤곽: 현재 보정':'Filled outline: current corrections',
+  '점선 윤곽: 입력 전':'Dashed outline: before corrections',
+  '두 윤곽은 같은 축척입니다. 사진에서 확인되지 않은 부위에는 기본 비율이 포함됩니다.':'Both outlines use the same scale. Unobserved regions include default proportions.',
+  '비율(%)은 사진에서 환산한 키 대비 값입니다. 키를 입력해도 사진의 추정값이 실측값으로 바뀌지는 않습니다.':'Percentages are relative to the photo-derived height estimate. Entering height does not turn photo estimates into measured dimensions.',
   '측면 사진 · 가슴 아래':'Side photo · below the chest',
   '측면 추정 아바타':'Estimated avatar · side',
   '측면 사진 없음 · 깊이는 추정하지 않았습니다.':'No side photo · depth has not been estimated.',
@@ -222,6 +259,7 @@ export function mountEstimatedAvatar(target,I){
   '치수 적용':'Apply corrections',
   '치수 지우기':'Clear corrections',
   '입력값이 키와 부위별 지원 범위에 맞는지 확인하세요.':'Check the entered height and the supported range for each region.',
+  '부위별 치수를 적용하려면 키를 먼저 입력하세요.':'Enter height before applying regional measurements.',
   '적용한 관찰·치수·추정 기준':'Sources of applied observations, measurements and estimates',
   '정면 관절 위치 기반 추정':'Estimated from front joint positions',
   '정면 옷 윤곽 기반 추정':'Estimated from front clothing outline',
@@ -235,8 +273,16 @@ export function mountEstimatedAvatar(target,I){
  I.register(strings);
  const text=(tag,copy)=>{const el=document.createElement(tag);if(copy)I.setText(el,copy);return el;};
  const panel=text('section');panel.id='studio-estimated-avatar';panel.hidden=true;
- const heading=text('h4','추정 체형 아바타');heading.id='studio-estimated-avatar-title';
+ const heading=text('h4','추정 체형 아바타 · 2D');heading.id='studio-estimated-avatar-title';
  panel.setAttribute('aria-labelledby',heading.id);
+ const coverage=text('p');coverage.id='studio-estimated-avatar-sources';coverage.className='studio-avatar-source-summary';
+ const compareLabel=text('label');compareLabel.className='studio-avatar-compare';compareLabel.hidden=true;
+ const compare=text('input');compare.type='checkbox';compare.id='avatar-compare-corrections';
+ compareLabel.append(compare,text('span','입력 전 윤곽과 겹쳐 보기'));
+ const legend=text('div');legend.className='studio-avatar-legend';legend.hidden=true;
+ const currentKey=text('span','채워진 윤곽: 현재 보정');currentKey.className='studio-avatar-current-key';
+ const beforeKey=text('span','점선 윤곽: 입력 전');beforeKey.className='studio-avatar-before-key';
+ legend.append(currentKey,beforeKey,text('p','두 윤곽은 같은 축척입니다. 사진에서 확인되지 않은 부위에는 기본 비율이 포함됩니다.'));
  const grids=text('div');grids.className='studio-estimated-avatar-views';
  const absent=text('p','측면 사진 없음 · 깊이는 추정하지 않았습니다.');
  const sideLabel=text('label','측면 사진 · 선택');
@@ -251,6 +297,7 @@ export function mountEstimatedAvatar(target,I){
   const wrap=text('label'), labelText=text('span',label), input=text('input');
   input.type='number';input.inputMode='decimal';input.min=String(min);input.max=String(max);input.step='0.1';input.autocomplete='off';
   input.dataset.avatarCorrection=key;input.id='avatar-correction-'+key;
+  input.setAttribute('aria-describedby','avatar-correction-status');
   controls.set(key,input);wrap.append(labelText,input);fieldset.append(wrap);
  }
  addField('height','키 (cm)',80,260);
@@ -260,18 +307,19 @@ export function mountEstimatedAvatar(target,I){
  }
  const apply=text('button','치수 적용');apply.type='button';
  const reset=text('button','치수 지우기');reset.type='button';
- const status=text('p');status.setAttribute('role','status');
+ const status=text('p');status.id='avatar-correction-status';status.setAttribute('role','status');
  correctionDetails.append(text('summary','키와 부위별 치수 보정'),
   text('p','키를 입력하면 알고 있는 부위의 가로 너비와 길이를 cm로 직접 입력할 수 있습니다.'),fieldset,apply,reset,status);
  const evidence=text('details'),facts=text('dl');
- evidence.append(text('summary','적용한 관찰·치수·추정 기준'),facts);
+ evidence.append(text('summary','적용한 관찰·치수·추정 기준'),
+  text('p','비율(%)은 사진에서 환산한 키 대비 값입니다. 키를 입력해도 사진의 추정값이 실측값으로 바뀌지는 않습니다.'),facts);
  panel.append(heading,text('p','정면 사진의 관절 위치와 확인 가능한 옷 윤곽에서 추정합니다. 피부 경계나 실측을 알 수 없으며 체형 스캔 결과가 아닙니다.'),
-  grids,absent,sideLabel,sideInput,sideClear,sideStatus,
+  coverage,compareLabel,legend,grids,absent,sideLabel,sideInput,sideClear,sideStatus,
   text('p','단색 배경에서 몸 전체가 보이는 옆모습을 선택하세요. 사진의 실제 촬영 방향은 자동으로 판단하지 않습니다.'),
   correctionDetails,evidence,text('p','사진과 치수는 이 페이지 메모리에서만 사용합니다. 사진 교체·삭제 시 아바타와 측면 사진을 함께 지웁니다.'));
  target.append(panel);
 
- let frontSource,front,side,points,outline,height,sideRequest,corrections={};
+ let frontSource,sourcePoints,sourceOutline,sourceStamp,front,side,points,outline,height,sideRequest,corrections={};
  const usedCanvas=[];
  const provenance={joints:'정면 관절 위치 기반 추정',front:'정면 옷 윤곽 기반 추정',side:'측면 옷 윤곽 기반 추정',entered:'직접 입력',estimate:'기본 비율 추정'};
  function removeViews(){
@@ -282,6 +330,14 @@ export function mountEstimatedAvatar(target,I){
   removeViews();
   if(!front)return;
   const shape=shapeFrom({height,corrections,outline,points,depth:side?.depth});
+  const before=shapeFrom({height,outline,points,depth:side?.depth});
+  const changed=Object.keys(shape.front).some(key=>Math.abs(shape.front[key].value-before.front[key].value)>1e-8);
+  compareLabel.hidden=!changed;
+  if(!changed)compare.checked=false;
+  legend.hidden=!compare.checked;
+  const counts={observed:0,entered:0,estimated:0};
+  for(const {source} of Object.values(shape.front))counts[source==='entered'?'entered':source==='estimate'?'estimated':'observed']++;
+  I.setText(coverage,'정면 기준: 사진 관찰 {observed}곳 · 직접 입력 {entered}곳 · 기본 추정 {estimated}곳',counts);
   const display=(canvas,label)=>{
    const figure=text('figure'), caption=text('figcaption',label);
    const id='avatar-view-'+grids.children.length;
@@ -289,11 +345,11 @@ export function mountEstimatedAvatar(target,I){
    figure.append(caption,canvas);grids.append(figure);
   };
   display(front,'정면 사진 · 얼굴 제외');
-  const rendered=drawBody(shape,'front');usedCanvas.push(rendered);display(rendered,'정면 추정 아바타');
+  const rendered=drawBody(shape,'front',compare.checked?before:null);usedCanvas.push(rendered);display(rendered,'정면 추정 아바타');
   absent.hidden=Boolean(side);
   if(side){
    display(side.preview,'측면 사진 · 가슴 아래');
-   const renderedSide=drawBody(shape,'side');usedCanvas.push(renderedSide);display(renderedSide,'측면 추정 아바타');
+   const renderedSide=drawBody(shape,'side',compare.checked?before:null);usedCanvas.push(renderedSide);display(renderedSide,'측면 추정 아바타');
   }
   const number=(value,options={})=>new Intl.NumberFormat(I.locale,options).format(value);
   function fact(name,info,key){
@@ -320,10 +376,12 @@ export function mountEstimatedAvatar(target,I){
   I.setText(sideStatus,'');
  }
  function clear(){
-  removeSide();erase(front);front=frontSource=points=outline=null;height=null;corrections={};
-  for(const input of controls.values())input.value='';
+  removeSide();erase(front);front=frontSource=sourcePoints=sourceOutline=sourceStamp=points=outline=null;height=null;corrections={};
+  for(const input of controls.values()){input.value='';input.removeAttribute('aria-invalid');}
+  compare.checked=false;compareLabel.hidden=legend.hidden=true;I.setText(coverage,'');
   I.setText(status,'');panel.hidden=true;removeViews();
  }
+ compare.addEventListener('change',draw);
  sideClear.addEventListener('click',()=>{removeSide();draw();});
  sideInput.addEventListener('change',async()=>{
   const file=sideInput.files?.[0];
@@ -342,23 +400,40 @@ export function mountEstimatedAvatar(target,I){
  });
  apply.addEventListener('click',()=>{
   const values={};
+  for(const input of controls.values())input.removeAttribute('aria-invalid');
+  const invalid=(input,message='입력값이 키와 부위별 지원 범위에 맞는지 확인하세요.')=>{
+   input.setAttribute('aria-invalid','true');I.setText(status,message);input.focus();
+  };
   for(const [key,input] of controls){
-   if(!input.validity.valid){I.setText(status,'입력값이 키와 부위별 지원 범위에 맞는지 확인하세요.');return;}
+   if(!input.validity.valid){invalid(input);return;}
    if(input.value!=='')values[key]=input.valueAsNumber;
   }
   const {height:nextHeight,...next}=values;
-  if(Object.entries(next).some(([key,value])=>!finite(value/nextHeight,regions[key][3],regions[key][4]))){
-   I.setText(status,'입력값이 키와 부위별 지원 범위에 맞는지 확인하세요.');return;
+  if(Object.keys(next).length&&!finite(nextHeight,80,260)){
+   invalid(controls.get('height'),'부위별 치수를 적용하려면 키를 먼저 입력하세요.');return;
+  }
+  for(const [key,value] of Object.entries(next)){
+   if(!finite(value/nextHeight,regions[key][3],regions[key][4])){invalid(controls.get(key));return;}
   }
   height=nextHeight;corrections=next;I.setText(status,'');draw();
  });
- reset.addEventListener('click',()=>{for(const input of controls.values())input.value='';height=null;corrections={};I.setText(status,'');draw();});
+ reset.addEventListener('click',()=>{
+  for(const input of controls.values()){input.value='';input.removeAttribute('aria-invalid');}
+  height=null;corrections={};compare.checked=false;I.setText(status,'');draw();
+ });
  document.addEventListener('a1:language-changed',draw);
  return Object.freeze({
   show(source,widths){
-   if(!source||source.width<=1||source.height<=1||source.dataset.referenceMode!=='ai'){clear();return;}
-   if(frontSource===source)return;
-   clear();frontSource=source;front=copyPhoto(source);points=source.fittingLandmarks;outline=widths;
+   if(!source||!Number.isFinite(source.width)||!Number.isFinite(source.height)||source.width<=1||source.height<=1||source.dataset?.referenceMode!=='ai'){clear();return;}
+   const incomingPoints=Array.isArray(source.fittingLandmarks)?source.fittingLandmarks:null;
+   const nextPoints=incomingPoints?.map(point=>point?{x:point.x,y:point.y,visibility:point.visibility}:null);
+   const nextOutline=Object.fromEntries(Object.keys(regions).map(key=>[key,widths?.[key]]));
+   const stamp=JSON.stringify([source.width,source.height,nextPoints,nextOutline]);
+   // ai-clean-canvas is reused by reanalysis. A new analysis must replace the
+   // copied pixels, observations and previous manual/side-photo corrections.
+   if(frontSource===source&&sourcePoints===incomingPoints&&sourceOutline===widths&&sourceStamp===stamp)return;
+   clear();frontSource=source;sourcePoints=incomingPoints;sourceOutline=widths;sourceStamp=stamp;
+   front=copyPhoto(source);points=nextPoints;outline=nextOutline;
    panel.hidden=false;draw();
   },
   clear,

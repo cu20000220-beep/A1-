@@ -102,6 +102,7 @@ const publicEntries = [
   'assets/studio',
   'assets/studio-personal-model.js',
   'assets/estimated-body-avatar.js',
+  'assets/estimated-body-avatar.css',
   'assets/gltf-proof.js',
   'assets/gltf-proof.css',
   'assets/humanoid-surface.js',
