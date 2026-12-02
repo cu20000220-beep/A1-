@@ -10,6 +10,16 @@
   const I = window.A1I18n;
   if (!host || !mount || !status || !retry || !I) return;
   I.register({
+    '내 사진 피팅': 'Fit on my photo',
+    '내 사진 위에,': 'On my photo,',
+    '내가 고른 옷.': 'the clothes I choose.',
+    '사진을 준비하고 원하는 옷을 선택하세요.': 'Prepare your photo and choose the clothes you want.',
+    '선택한 의류 원본 사진을 내 사진에 2D로 배치합니다.': 'Place the original photograph of your chosen garment on your photo in 2D.',
+    '내 사진으로 시작하기': 'Start with my photo',
+    '원하는 의류 추천 받기': 'Find the clothes I want',
+    '가상 모델 연구 예시 보기 · 선택사항': 'Virtual-model research examples · optional',
+    '가상 인물과 예시 의상 보기 · 선택사항': 'Virtual characters and sample outfits · optional',
+    'AI 분석을 실행할 수 없는 기기에서도 얼굴을 제외한 사진을 직접 준비해 2D 미리보기를 할 수 있습니다. 사진은 이 페이지를 벗어나면 지워집니다.': 'Even when your device cannot run AI analysis, crop out the face and prepare a photo for a 2D preview. Photos are cleared when you leave this page.',
     '내 사진으로 이어서 피팅하기': 'Continue fitting with my photo',
     '사진 선택·체형 분석': 'Choose a photo & analyze proportions',
     '내 사진 2D 피팅 열기': 'Open local 2D photo fitting',
@@ -21,13 +31,18 @@
     '기존 사진 분석·2D 피팅 화면을 준비하고 있습니다.': 'Preparing the existing photo-analysis and 2D-fitting tools.',
     '먼저 이 페이지에서 사진을 선택하고 분석하세요. 의류 사진은 별도 이용 권한과 내 사진 사용 동의 후 배치할 수 있습니다.': 'First choose and analyze a photo on this page. A garment photo can be placed after separate garment permission and personal-photo consent.',
     '분석 사진을 다시 선택할 필요가 없습니다. 이용 권한이 있는 의류 사진을 선택하고 내 사진 사용에 별도로 동의하세요.': 'You do not need to select your analyzed photo again. Choose a garment photo you may use and separately consent to use your photo.',
+    '내 사진이 준비됐습니다. 의류 사진을 선택하고 사진 사용에 동의하면 같은 화면에서 2D로 겹쳐 볼 수 있습니다.': 'Your photo is ready. Choose a garment photo and consent to a 2D overlay on this page.',
+    '사진을 선택한 뒤 AI 분석 또는 AI 분석 없이 내 사진으로 2D 미리보기를 이용하세요.': 'Choose a photo, then use AI analysis or the photo-only 2D preview.',
     '사진 피팅 화면을 열지 못했습니다. 아래 다시 시도를 누르세요. 사진은 다른 페이지로 보내지 않습니다.': 'The photo-fitting tools could not open. Choose Retry below. Photos are not transferred to another page.',
     '사진 분석 화면으로 이동': 'Go to photo analysis',
     '이 페이지에서 계속하기': 'Continue on this page',
     '사진 피팅 다시 시도': 'Retry photo fitting',
     '실행 파일 연결이 지연되어 준비를 중단했습니다. 페이지를 새로고침한 뒤 다시 여세요. 선택한 사진은 다시 선택해야 합니다.': 'The viewer files took too long to load. Reload this page and reopen the tools. Any selected photo must be selected again.',
     '실행 파일 초기화에 실패했습니다. 페이지를 새로고침한 뒤 다시 여세요. 선택한 사진은 다시 선택해야 합니다.': 'The viewer files could not initialize. Reload this page and reopen the tools. Any selected photo must be selected again.',
-    '페이지 새로고침': 'Reload page'
+    '페이지 새로고침': 'Reload page',
+    '원하는 의류 조건': 'Your clothing preferences',
+    '요청한 조건의 의류 추천': 'Clothing for your requested preferences',
+    '내 사진과 선택한 의류 2D 미리보기': '2D preview with my photo and selected garment'
   });
   const allowed = () => Boolean(window.A1Preview || window.A1PublicLocal?.mode === 'server-public-local' || window.A1PublicBeta?.mode === 'server-free-beta-local');
   function productHandoff() {
@@ -54,6 +69,58 @@
     element.setAttribute('tabindex', '-1');
     element.scrollIntoView({ block: 'start', behavior: 'auto' });
     element.focus({ preventScroll: true });
+  }
+  function showFlowSection(target) {
+    const lab = mount.querySelector('#lab-root');
+    if (!lab) return;
+    const analysis = lab.querySelector('#ai-studio');
+    const fitting = lab.querySelector('#lab-fitting');
+    const preferences = lab.querySelector('#lab-preferences')?.closest('section');
+    const catalog = lab.querySelector('#lab-catalog');
+    const personal = lab.querySelector('#studio-personal-workbench');
+    // The shared template also contains internal diagram/research screens.
+    // Keep their DOM for existing cleanup handlers, but never expose them in
+    // this public studio, including Preview mode and language rerenders.
+    for (const child of lab.children) {
+      if (child === personal) {
+        // The bridge owns this hidden flag: fittingTarget() uses it as a
+        // readiness check, and prepareDefault() is intentionally one-shot.
+        // Routing must never invalidate an already prepared MODEL A/B canvas.
+        if (target === 'fitting') child.style.removeProperty('display');
+        else child.style.setProperty('display', 'none', 'important');
+        continue;
+      }
+      const section = child === analysis ? 'analysis' : child === fitting ? 'fitting'
+        : child === preferences || child === catalog ? 'recommendations' : null;
+      const visible = section === target;
+      child.hidden = !visible;
+      if (visible) child.style.removeProperty('display');
+      else child.style.setProperty('display', 'none', 'important');
+    }
+    const portrait = personal?.querySelector('#studio-personal-model');
+    if (portrait) {
+      // Keep MODEL A/B choice, image and retry controls accessible; the shared
+      // workbench's chat and broad preference UI are separate from fitting.
+      for (const child of personal.children) {
+        const gallery = child === portrait || child.contains(portrait);
+        if (!gallery) child.style.setProperty('display', 'none', 'important');
+        else if (child !== portrait) {
+          for (const sibling of child.children) if (sibling !== portrait) sibling.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }
+    for (const child of fitting?.children || []) {
+      if (child.id === 'lab-local-photo-fitting' || child.tagName === 'H2') continue;
+      child.hidden = true; child.style.setProperty('display', 'none', 'important');
+    }
+    for (const selector of ['#lab-fixtures', '#lab-show-all', '#lab-reload-image', '#lab-open-compare']) {
+      const control = lab.querySelector(selector);
+      if (control) { control.hidden = true; control.disabled = true; control.style.setProperty('display', 'none', 'important'); }
+    }
+    for (const [section, title] of [[preferences, '원하는 의류 조건'], [catalog, '요청한 조건의 의류 추천'], [fitting, '내 사진과 선택한 의류 2D 미리보기']]) {
+      const heading = section?.querySelector(':scope > h2');
+      if (heading) I.setText(heading, title);
+    }
   }
   function loadScript(path) {
     if (scripts.has(path)) return scripts.get(path);
@@ -158,11 +225,12 @@
       }
       if (token !== revision) return false;
       host.dataset.state = 'ready';
+      showFlowSection(target);
       mount.hidden = false;
       delete status.dataset.errorCode;
       message(currentAnalysis()
-        ? '분석 사진을 다시 선택할 필요가 없습니다. 이용 권한이 있는 의류 사진을 선택하고 내 사진 사용에 별도로 동의하세요.'
-        : '먼저 이 페이지에서 사진을 선택하고 분석하세요. 의류 사진은 별도 이용 권한과 내 사진 사용 동의 후 배치할 수 있습니다.');
+        ? '내 사진이 준비됐습니다. 의류 사진을 선택하고 사진 사용에 동의하면 같은 화면에서 2D로 겹쳐 볼 수 있습니다.'
+        : '사진을 선택한 뒤 AI 분석 또는 AI 분석 없이 내 사진으로 2D 미리보기를 이용하세요.');
       reveal(document.querySelector(target === 'analysis' ? '#ai-studio' : '#lab-local-photo-fitting'));
       const handoff = productHandoff();
       if (handoff) {
@@ -199,9 +267,29 @@
       event.preventDefault(); open(link.getAttribute('href') === 'product-lab.html' ? 'fitting' : 'analysis');
     });
   }
+  for (const link of document.querySelectorAll('a[href="index.html#shopping-search"]')) {
+    link.addEventListener('click', async event => {
+      if (!allowed() || !mounted || !currentAnalysis()) return;
+      event.preventDefault();
+      // A prepared private photo must stay in this document. Open the existing
+      // explicit preference form instead of navigating away and losing it.
+      if (await open('fitting')) document.dispatchEvent(new CustomEvent('a1:lab-navigate', { detail: { target: '#lab-preferences' } }));
+    });
+  }
   document.addEventListener('a1:studio-photo-open', event => open(event.detail?.target));
+  document.addEventListener('a1:lab-navigate', event => {
+    if (!mounted) return;
+    if (event.detail?.target === '#lab-preferences') showFlowSection('recommendations');
+    else if (['#lab-local-photo-fitting', '#lab-fitting'].includes(event.detail?.target)) showFlowSection('fitting');
+  });
+  document.addEventListener('a1:catalog-fitting-selected', () => {
+    if (mounted) showFlowSection('fitting');
+  });
   document.addEventListener('a1:analysis-cleared', () => {
-    if (mounted) message('먼저 이 페이지에서 사진을 선택하고 분석하세요. 의류 사진은 별도 이용 권한과 내 사진 사용 동의 후 배치할 수 있습니다.');
+    if (mounted) message('사진을 선택한 뒤 AI 분석 또는 AI 분석 없이 내 사진으로 2D 미리보기를 이용하세요.');
+  });
+  document.addEventListener('a1:photo-reference-ready', () => {
+    if (mounted) message('내 사진이 준비됐습니다. 의류 사진을 선택하고 사진 사용에 동의하면 같은 화면에서 2D로 겹쳐 볼 수 있습니다.');
   });
   window.addEventListener('pagehide', () => { revision++; });
   const updateAvailability = () => {

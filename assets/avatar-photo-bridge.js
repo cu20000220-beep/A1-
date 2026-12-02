@@ -78,7 +78,7 @@
  let portrait, portraitTitle, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
  let defaultPortraitRequested=false;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
- let avatarConditions = clothingConditions;
+ let avatarConditions = clothingConditions, avatarRequested = false;
  const valid = value => value && Object.keys(value).sort().join(',') === 'legTorsoRatio,shoulderHipRatio'
   && Number.isFinite(value.shoulderHipRatio) && value.shoulderHipRatio >= .45 && value.shoulderHipRatio <= 2.5
   && Number.isFinite(value.legTorsoRatio) && value.legTorsoRatio >= .6 && value.legTorsoRatio <= 3.5;
@@ -141,11 +141,13 @@
   const note = document.createElement('p'); I.setText(note, '사진상 추정 비율과 직접 입력한 치수를 바탕으로 조절한 가상 모델입니다. 얼굴은 기본 가상 인물이며, 의류 사이즈는 판매처 실측표에서 확인하세요.');
   reference.append(title,note); reference.hidden = false;
  }
- async function recommend(filters = avatarConditions) {
+ async function recommend(filters = avatarConditions, options = {}) {
   const profile=studioMeasurements?.current();
   if(!recommendations||personal.hidden||!filters)return {state:'empty',count:0,unconfirmed:0};
+  if(options.requested){avatarConditions=filters;avatarRequested=Boolean(window.A1ProductDiscoveryView.hasRequestedConditions(filters));}
+  if(!avatarRequested){recommendations.clear();return {state:'idle',count:0,unconfirmed:0};}
   avatarConditions=filters;
-  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current()});
+  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true});
   return recommendations.summary();
  }
  function setViewerFit(sample) {
@@ -184,6 +186,7 @@
   conversation?.clear();
   if(chatTarget)chatTarget.hidden=true;
   avatarConditions=clothingConditions;
+  avatarRequested=false;
   if (recommendedButton) recommendedButton.hidden = true;
   clearReference();
  }
@@ -266,10 +269,10 @@
    chatTarget=document.createElement('section');chatTarget.id='avatar-conversation';chatTarget.hidden=true;
    conversation=window.A1ShoppingConversation?.create(chatTarget,{
     prefix:'avatar',getConditions:()=>avatarConditions,getProfile:()=>studioMeasurements?.current(),
-    search:recommend,resultId:target.id
+    search:filters=>recommend(filters,{requested:true}),resultId:target.id
    });
    recommendedButton = document.createElement('button'); recommendedButton.type = 'button'; recommendedButton.id = 'avatar-recommended-clothes'; recommendedButton.hidden = true;
-   recommendedButton.addEventListener('click',()=>reveal(target));
+   recommendedButton.addEventListener('click',()=>reveal(avatarRequested?target:chatTarget));
   }
   gallery.append(portrait);
   if(studioMeasurements)gallery.append(manual);
@@ -389,7 +392,7 @@
  window.A1StudioPortrait=Object.freeze({
   fittingTarget:()=>personal.hidden||portrait.hidden||portrait.dataset.state!=='ready'?null:portraitResult?.canvas||null,
   prepareDefault(){
-   if(!result.hidden||defaultPortraitRequested)return;
+   if(valid(metrics)||defaultPortraitRequested)return;
    defaultPortraitRequested=true;
    showPersonal(false);
   }

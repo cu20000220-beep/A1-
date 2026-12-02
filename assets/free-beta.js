@@ -28,13 +28,12 @@
     set('.global-results-heading+.global-note', 'scope');
     set('[data-panel=watchlist]>.global-note', 'saving');
     set('[data-panel=comparison] .eyebrow,[data-panel=alerts]>.eyebrow', 'beta');
-    set('#stylist-status', 'beta');
     const external = document.querySelector('#stylist-external-consent');
     if (external) { external.checked = false; external.disabled = true; }
     document.querySelectorAll('#preferences-form [name=emailEnabled],#preferences-form [name=smsEnabled],#preferences-form [name=phone]').forEach(el => { el.disabled = true; });
     set('[data-beta-notice] .beta-notice-title,.membership-pending,.global-plans button,.plan-pending,.plan-price,.global-plans article>p,#premium-badge', 'beta');
     set('[data-beta-notice] p:nth-child(2),.membership-intro', 'scope');
-    set('[data-beta-notice] p:nth-child(3),.membership-scope,#stylist-form>p.stylist-note:not([id])', 'billing');
+    set('[data-beta-notice] p:nth-child(3),.membership-scope', 'billing');
     set('#membership-title,.intro p', 'available');
     set('.premium-lock h3', 'server');
     set('.membership-plan .plan-note,.global-plans+.global-note,.account-member-info p', 'saving');
@@ -44,7 +43,7 @@
     set('[data-panel="comparison"] .global-pill,[data-panel="comparison"] .global-note', 'comparisonNote');
     set('#comparison-form [name="productId"] option[value="demo-tee"]', 'compare');
     const intents = document.querySelectorAll('#stylist-form [name="intent"] option');
-    const labels = [['스타일 DEMO 상담', 'Style DEMO advice'], ['가격 비교 · 자료 준비 중', 'Price comparison · data being prepared'], ['할인 정보 · 자료 준비 중', 'Discounts · data being prepared']];
+    const labels = [['무료 기기 내 스타일 상담', 'Free on-device style advice'], ['가격 비교 · 자료 준비 중', 'Price comparison · data being prepared'], ['할인 정보 · 자료 준비 중', 'Discounts · data being prepared']];
     intents.forEach((el, i) => { I.register({ [labels[i][0]]: labels[i][1] }); I.setText(el, labels[i][0]); });
     // Option values stay canonical; only their visible labels change.
     I.refresh();

@@ -1,6 +1,9 @@
 'use strict';
 (() => {
-  const preview = window.A1Preview;
+  const previewExperience = window.A1Preview;
+  // Free advice is an on-device capability, independent of server sessions.
+  // Never change account/policy globals or call an external model from this page.
+  const local = previewExperience || window.A1LocalFashionCore?.create({I:window.A1I18n,scope:'public-beta'});
   let previewCatalogError=false,previewCatalogTimer;
   let previewAnswer = null, previewCatalog={version:1,generatedAt:null,products:[]};
   const Catalog=window.A1ProductCatalog,Query=window.A1ShoppingQuery,OfferComparison=window.A1OfferComparison;
@@ -34,7 +37,7 @@
   function setBusy(value) { busy = value; $('#stylist-send').disabled = value; form.setAttribute('aria-busy', String(value)); }
   function ratioInputs() { for (const name of ['shoulderHipRatio','legTorsoRatio']) form.elements[name].disabled = !$('#stylist-analysis-consent').checked; }
   function readiness() {
-    tx('#stylist-config', preview ? preview.source('notice') : configuration.liveEnabled === true && configuration.mode === 'LIVE'
+    tx('#stylist-config', local ? '무료 기기 내 스타일 상담 · 입력은 이 화면에서만 처리합니다. 규칙 기반 안내이며 실제 GPT를 호출하지 않습니다.' : configuration.liveEnabled === true && configuration.mode === 'LIVE'
       ? 'GPT 상담이 활성화되어 있습니다. 외부 AI 전송에 동의한 경우에만 호출합니다.'
       : configuration.mode === 'UNAVAILABLE' ? '상담 연결을 준비 중입니다. 기존 무료 사진 분석과 회원 기능은 계속 이용할 수 있습니다.'
       : 'DEMO 모의 상담 · 실제 GPT를 호출하지 않습니다. 실제 상품이 확인되지 않으면 상품·가격을 생성하지 않습니다.');
@@ -43,7 +46,7 @@
     const block = node('div', undefined, 'stylist-welcome'); block.id = 'stylist-welcome';
     block.append(node('span', 'A1 / STYLE STARTS WITH YOU'));
     const title = node('h3'); tx(title, '오늘은 어떤 옷을 입고 싶으세요?');
-    const copy = node('p'); tx(copy, '상황·스타일·예산을 알려주세요. 확인된 상품이 없는 경우 상품이나 가격을 만들어 추천하지 않습니다.');
+    const copy = node('p'); tx(copy, '상황·스타일·예산을 알려주세요. 요청 전에는 상품을 표시하지 않으며, 조건에 맞는 자료가 없으면 먼저 알려드립니다.');
     block.append(title, copy); chat.replaceChildren(block);
   }
   function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
@@ -67,7 +70,7 @@
     status('구독 확인 기간이 끝나 이전 상담을 지웠습니다. 상담을 다시 요청해 권한을 확인해주세요.', true);
   }
   function protectResponse(result) {
-    if (preview && result.previewLocal === true) return;
+    if (local && result.previewLocal === true) return;
     if (result.freeBetaMode === true && result.mode === 'DEMO') {
       clearTimeout(expiryTimer); expiryTimer = undefined; accessUntil = 0;
       return;
@@ -85,7 +88,7 @@
     expiryTimer = setTimeout(check, Math.min(accessUntil - Date.now(), 2147483647));
   }
   function refreshPrivateContext() {
-    if (preview) return;
+    if (local) return;
     if (accessUntil && accessUntil <= Date.now()) { expireConversation(); return; }
     // No internal identity is exposed to the browser. Returning to a paid
     // conversation starts fresh so a different/revoked session cannot inherit it.
@@ -116,25 +119,61 @@
     Query.term(conditions,'ko');return conditions;
   }
   function previewClarification(error) {
-    return error.message==='unsupported_exclusion'?'제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':error.message==='unsupported_size'?'사이즈는 ‘사이즈 M’처럼 하나만 입력해주세요.':error.message==='currency'?'원화 예산은 KRW에서 검색해주세요. 통화를 바꿀 때 임의 환산하지 않습니다.':/budget/.test(error.message)?'예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.';
+    return error.message==='unsupported_color'?'지금은 검정·네이비·흰색·베이지·회색 조건을 구분할 수 있습니다. 다른 색을 임의의 상품으로 바꾸지 않았습니다.':error.message==='unsupported_season'?'계절은 하나만 선택해 알려주세요.':error.message==='invalid_query'?'상담 내용은 300자 이내로 입력해주세요.':error.message==='unsupported_exclusion'?'제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':error.message==='unsupported_size'?'사이즈는 ‘사이즈 M’처럼 하나만 입력해주세요.':error.message==='currency'?'원화 예산은 KRW에서 검색해주세요. 통화를 바꿀 때 임의 환산하지 않습니다.':/budget/.test(error.message)?'예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.';
+  }
+  function meaningfulConditions(conditions) {
+    if(window.A1ProductDiscoveryView?.hasRequestedConditions)return window.A1ProductDiscoveryView.hasRequestedConditions(conditions);
+    return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty)||Boolean(conditions.size);
+  }
+  function wantsProducts(request,conditions) {
+    const text=request.message;
+    const action=/추천|찾아|찾고|검색|보여|골라|구매|\b(?:recommend|find|search|show|buy|suggest)\b/i.test(text);
+    // A garment noun in a question does not request products. An explicit
+    // recommendation/search verb still permits a constrained garment request.
+    const advice=/세탁|관리법|관리\s*방법|무슨\s*뜻|차이|설명|어떻게|어때요|어울|뭐(?:예요|야)|\b(?:wash|care|explain|meaning|difference|how)\b|\bwhat\s+(?:is|are)\b/i.test(text);
+    if(advice&&!action)return false;
+    const refinement=request.previewPreviousNeeds&&/좀\s*더|조금\s*더|그\s*조건|같은\s*조건|\b(?:more|those conditions|same conditions|instead)\b/i.test(text);
+    const typed=Query.parse(text);
+    return meaningfulConditions(conditions)&&(action||refinement||typed.type!=='clothing'||['compare','discount'].includes(request.intent));
+  }
+  function localAdvice(request,conditions,base) {
+    const styles={
+      minimal:'미니멀 코디는 셔츠나 단색 니트와 일자 팬츠를 기본으로 두고, 전체 색을 두세 가지로 맞춰보세요.',
+      casual:'캐주얼 코디는 티셔츠나 편한 니트에 데님 또는 면 팬츠를 조합하고, 외출 시간에 맞춰 가벼운 겉옷을 더해보세요.',
+      classic:'클래식 코디는 셔츠·슬랙스·재킷 중 두 가지를 기본으로 고르고, 네이비나 베이지 계열로 색을 연결해보세요.',
+      streetwear:'스트리트 코디는 여유 있는 상의와 일자 또는 와이드 팬츠를 비교하고, 상의와 하의 중 한쪽에 색이나 패턴 포인트를 주세요.'
+    };
+    const seasons={
+      winter:'겨울에는 얇은 이너와 니트, 겉옷을 겹쳐 입고 활동 장소의 실내외 온도에 맞춰 조절해보세요.',
+      summer:'여름에는 움직임이 편한 여유와 밝은 색을 먼저 비교하고, 실제 상품 설명에서 소재와 비침 여부를 확인하세요.',
+      spring:'봄에는 셔츠나 얇은 니트 위에 벗기 쉬운 가벼운 겉옷을 더해 일교차에 대비해보세요.',
+      autumn:'가을에는 셔츠나 니트에 가벼운 재킷을 더하고, 베이지·네이비·차콜 중 두 색으로 연결해보세요.'
+    };
+    if(/세탁|관리|\b(?:wash|care)\b/i.test(request.message))base.advice=[{id:'care',text:t('세탁 전 의류 안쪽의 관리 라벨을 먼저 확인하세요. 물세탁·건조기 가능 여부를 확인하고, 색이 진한 옷과 밝은 옷은 분리해 관리하세요.')}];
+    else{
+      if(styles[conditions.style])base.advice.unshift({id:'style',text:t(styles[conditions.style])});
+      if(seasons[conditions.season])base.advice.push({id:'season',text:t(seasons[conditions.season])});
+      if(/색|컬러|\bcolou?r\b/i.test(request.message)&&!base.advice.some(row=>row.id==='color'))base.advice.push({id:'color',text:t('기본 색 한두 가지에 포인트 색 하나를 더해보세요. 검정·네이비에는 아이보리, 베이지에는 흰색이나 차콜을 비교할 수 있습니다.')});
+    }
+    base.advice=base.advice.slice(0,5);
+    base.reply=t(base.catalogRequested?'요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'지금 입력한 내용으로 코디 방향을 정리했습니다. 상품을 보려면 원하는 옷의 종류나 색상·용도를 함께 알려주세요.');
   }
   function catalogAnswer(request){
-    if(!Query)return preview.consult(request);
+    if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
     let conditions;try{conditions=resolvePreviewNeeds(request);}catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[t('조건을 확인한 뒤 다시 보내주세요. 상품 추천과 판매처 검색은 준비하지 않았습니다.')]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
-    const base=preview.consult({...request,message:boundedMessage});
-    base.clothingConditions=conditions;
+    const base=local.consult({...request,message:boundedMessage});
+    base.clothingConditions=conditions;base.catalogRequested=wantsProducts(request,conditions);
+    localAdvice(request,conditions,base);
+    base.products=[];base.catalogSearchRows=[];base.searchLinks=[];base.bodySearchSuggestions=[];
+    // Default form values and a generic greeting must never list arbitrary clothes.
+    if(!base.catalogRequested)return base;
     base.bodySearchSuggestions=request.consents?.analysis===true?Query.bodySuggestions(conditions,{metrics:request.metrics,consent:true}):[];
     base.catalogSearchRows=Query.links(conditions);base.searchLinks=base.catalogSearchRows.map(row=>({label:row.name,url:row.searchUrl}));
-    if(previewCatalogError)base.notices.push(t('등록 상품 자료를 확인하지 못했습니다. 공식 검색 대안을 이용해주세요.'));
-    if(!Catalog)return base;
-    const prefs=request.preferences||{},profile=discoveryProfile(request);
-    const ranked=Catalog.search(previewCatalog,conditions,{query:boundedMessage,size:conditions.size||'',profile});
-    base.products=ranked.matches.slice(0,12).map(row=>({...row.product,matchReasons:row.reasons,proportionReasons:row.proportionReasons,suitability:row.suitability}));base.catalogRows=ranked.matches.slice(0,4);base.catalogComparisonOptions={destination:prefs.destination||'KR',currency:conditions.currency};
-    if(base.products.length){base.dataStatus='registered';base.notices=[t('판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.')];}return base;
+    return base;
   }
   function catalogProductLink(product,label,{purchase=false}={}){
     const current=()=>{
@@ -194,8 +233,8 @@
     if(!groups)section.append(node('p',t('동일 상품으로 확인된 다른 판매처 자료가 없습니다. 후보 비교만 제공합니다.')));
     return section;
   }
-  if(preview)I.register({'등록 상품 자료를 확인하지 못했습니다. 공식 검색 대안을 이용해주세요.':'Registered product data could not be verified. Use official search alternatives.','예산 범위':'Within budget','스타일 일치':'Style matches','색상 일치':'Color matches','용도 일치':'Occasion matches','사이즈 표기 일치':'Listed size matches','컬렉션 일치':'Collection matches','사진상 비율 참고 규칙':'Photo-ratio reference rule','등록 후보 상품 비교 · 동일 상품 최저가 비교가 아닙니다.':'Registered candidate comparison · not a lowest-price comparison of identical items.','판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.':'Based on registered seller data; live prices, shipping, taxes and fit are not guaranteed.','조건 일치 점수':'Condition-match score','사이즈표 미제공':'Size chart not supplied'});
-  if(preview)I.register({
+  if(local)I.register({'등록 상품 자료를 확인하지 못했습니다. 공식 검색 대안을 이용해주세요.':'Registered product data could not be verified. Use official search alternatives.','예산 범위':'Within budget','스타일 일치':'Style matches','색상 일치':'Color matches','용도 일치':'Occasion matches','사이즈 표기 일치':'Listed size matches','컬렉션 일치':'Collection matches','사진상 비율 참고 규칙':'Photo-ratio reference rule','등록 후보 상품 비교 · 동일 상품 최저가 비교가 아닙니다.':'Registered candidate comparison · not a lowest-price comparison of identical items.','판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.':'Based on registered seller data; live prices, shipping, taxes and fit are not guaranteed.','조건 일치 점수':'Condition-match score','사이즈표 미제공':'Size chart not supplied'});
+  if(local)I.register({
     '해석한 검색 조건':'Interpreted search conditions','예산':'Budget','예산 미지정':'No budget specified',
     '일부 검색 조건을 해석하지 못했습니다. 원하는 의류와 예산 상한을 다시 입력해주세요.':'Some search conditions could not be interpreted. Re-enter the clothing you want and one upper budget.',
     '동일성 기준':'Identity basis','배송 목적지 {destination} · 비교 통화 {currency}':'Delivery destination {destination} · comparison currency {currency}',
@@ -211,7 +250,7 @@
     '미확인 금액을 0으로 계산하거나 임의 환율을 적용하지 않습니다. 전 세계 최저가·최종 결제금액 보장이 아닙니다.':'Unknown amounts are not treated as zero and exchange rates are not invented. This is not a worldwide lowest-price or final checkout guarantee.',
     '동일 상품으로 확인된 다른 판매처 자료가 없습니다. 후보 비교만 제공합니다.':'No other seller is confirmed for the same product. Only candidate comparison is available.'
   });
-  if(preview)I.register({
+  if(local)I.register({
     '제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':'Exclusion conditions are not supported yet. Enter only the color and fit you want.',
     '예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'Enter one upper budget, such as “50,000원 이하”.',
     '사이즈는 ‘사이즈 M’처럼 하나만 입력해주세요.':'Enter one explicit size, such as “size M”.',
@@ -230,36 +269,24 @@
     '선택한 상품으로 사진 미리보기':'Preview this product on my photo'
   });
   function rerenderPreviewAnswer(){
-    if(!preview||!previewAnswer)return;const {request,question}=previewAnswer;
+    if(!local||!previewAnswer)return;const {request,question}=previewAnswer;
     const result=catalogAnswer({...request,language:I.language});for(const view of discoveryViews)view.dispose();discoveryViews.clear();chat.replaceChildren();
     const bubble=node('article',undefined,'stylist-message is-user');bubble.dataset.i18nIgnore='';bubble.append(node('h3',t('나의 질문')),node('p',question));chat.append(bubble);renderAnswer(result,request.intent,request);
   }
   function schedulePreviewCatalogRefresh(){
-    clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;if(!preview||!previewAnswer)return;
+    clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;if(!local||!previewAnswer)return;
     const now=Date.now(),deadlines=previewCatalog.products.filter(p=>!p.commercial?.sponsored).flatMap(p=>[p.expiresAt,p.checkedAt+86400000+1]).filter(n=>Number.isSafeInteger(n)&&n>now);if(!deadlines.length)return;
     previewCatalogTimer=setTimeout(()=>{if(!previewAnswer)return;try{rerenderPreviewAnswer();}catch{clearConversation();status('등록 상품 자료를 확인하지 못했습니다. 공식 검색 대안을 이용해주세요.',true);}},Math.min(Math.min(...deadlines)-now,2147483647));
   }
   async function api(method, value) {
-    if (preview) {
-      if (method==='GET') return {mode:'DEMO',liveEnabled:false,previewLocal:true,available:true};
-      const token=generation,controller=new AbortController();pending.add(controller);const timer=setTimeout(()=>controller.abort(),10000);
-      try{if(Catalog){try{const response=await fetch('/assets/approved-products.json',{credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});if(!response.ok||!/application\/json/i.test(response.headers.get('content-type')||''))throw Error('catalog');const text=await response.text();if(text.length>1000000)throw Error('catalog');const snapshot=JSON.parse(text);Catalog.validateSnapshot(snapshot);previewCatalog=snapshot;previewCatalogError=false;}catch{previewCatalogError=true;previewCatalog={version:1,generatedAt:null,products:[]};}}if(token!==generation)throw Error('session-changed');return catalogAnswer(value);}finally{clearTimeout(timer);pending.delete(controller);}
-    }
-    const token = generation, controller = new AbortController();
-    pending.add(controller);
-    const timer = setTimeout(() => controller.abort(), 25000);
-    try {
-      const response = await fetch('api/stylist', {method,credentials:'same-origin',cache:'no-store',signal:controller.signal,
-        headers:{Accept:'application/json','Accept-Language':I.language,...(value === undefined ? {} : {'Content-Type':'application/json'})},
-        ...(value === undefined ? {} : {body:JSON.stringify(value)})});
-      let result; try { result = await response.json(); } catch { result = {}; }
-      if (token !== generation) throw new Error('session-changed');
-      if (!response.ok) { const error = new Error('request-failed'); error.status = response.status; error.code = result.error; throw error; }
-      return result;
-    } finally { clearTimeout(timer); pending.delete(controller); }
+    if (!local) throw new Error('local-unavailable');
+    if (method==='GET') return {mode:'DEMO',liveEnabled:false,previewLocal:true,freeBetaMode:true,available:true};
+    // Advice must remain usable when API/policy/catalogue requests are blocked.
+    // Product data is fetched separately by the request-gated discovery view.
+    return catalogAnswer(value);
   }
   function errorMessage(error) {
-    if (preview) return preview.source('invalid');
+    if (local) return local.source('invalid');
     if (error.status === 401) return '회원가입·로그인 후 유효한 구독을 확인해주세요.';
     if (error.status === 403) return form.elements.intent.value === 'style' ? '스타일 상담에는 유효한 일반 또는 프리미엄 구독이 필요합니다.' : '가격 비교와 할인 추천에는 유효한 프리미엄 구독이 필요합니다.';
     if (error.code === 'external_ai_consent_required') return '실제 GPT 상담을 이용하려면 외부 AI 전송에 별도로 동의해주세요.';
@@ -271,24 +298,24 @@
   }
   function productCard(product) {
     if (!product || typeof product.name !== 'string' || !finitePrice(product.price) || !currencies.has(product.currency)) return null;
-    const link = preview?catalogProductLink(product,t('판매처에서 상품 확인')):safeLink(product.productUrl, t('확인된 상품 보기 →')); if (!link) return null;
+    const link = local?catalogProductLink(product,t('판매처에서 상품 확인')):safeLink(product.productUrl, t('확인된 상품 보기 →')); if (!link) return null;
     const card = node('article', undefined, 'stylist-product'); card.dataset.i18nIgnore = '';
     card.append(node('h4', product.name), node('p', [product.brand,product.color,product.size,product.condition].filter(Boolean).join(' / ')), node('p', money(product.price, product.currency), 'stylist-price'));
     card.append(node('p', t('판매처: {name}',{name:product.retailerName||t('미확인')})), node('p', t('가격 확인: {time}',{time:time(product.checkedAt)}),'stylist-source'));
     if (product.source) card.append(node('p',t('가격 출처: {source}',{source:product.source}),'stylist-source'));
     if (product.sku || product.gtin) card.append(node('p', ['SKU '+(product.sku||'—'),'GTIN '+(product.gtin||'—')].join(' · '),'stylist-source'));
-    if(preview&&Catalog){const img=node('img');img.src=product.imageUrl;img.alt=product.name;img.referrerPolicy='no-referrer';img.height=180;card.prepend(img);const reasons=node('ul');for(const reason of product.matchReasons||[]){const label={within_budget:'예산 범위',style_match:'스타일 일치',color_match:'색상 일치',occasion_match:'용도 일치',listed_size_match:'사이즈 표기 일치',collection_match:'컬렉션 일치',photo_ratio_reference:'사진상 비율 참고 규칙'}[reason];if(label)reasons.append(node('li',t(label)));}card.append(reasons,node('p',t('판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.')));}
-    if(preview&&product.proportionReasons?.length){
+    if(local&&Catalog){const img=node('img');img.src=product.imageUrl;img.alt=product.name;img.referrerPolicy='no-referrer';img.height=180;card.prepend(img);const reasons=node('ul');for(const reason of product.matchReasons||[]){const label={within_budget:'예산 범위',style_match:'스타일 일치',color_match:'색상 일치',occasion_match:'용도 일치',listed_size_match:'사이즈 표기 일치',collection_match:'컬렉션 일치',photo_ratio_reference:'사진상 비율 참고 규칙'}[reason];if(label)reasons.append(node('li',t(label)));}card.append(reasons,node('p',t('판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.')));}
+    if(local&&product.proportionReasons?.length){
       const reasons=product.proportionReasons.map(reason=>window.A1ProductDiscoveryView?.proportionText(reason,{evidence:true})).filter(Boolean);
       if(reasons.length){const list=node('ul');list.dataset.stylistCatalogProportions='';for(const reason of reasons)list.append(node('li',reason));card.append(list);}
     }
-    if(preview){window.A1ProductDiscoveryView?.appendSuitability?.(card,product.suitability);const disclosure=affiliateDisclosure(product);if(disclosure)card.append(disclosure);
+    if(local){window.A1ProductDiscoveryView?.appendSuitability?.(card,product.suitability);const disclosure=affiliateDisclosure(product);if(disclosure)card.append(disclosure);
       const expected=Catalog?.fittingProduct?.(previewCatalog,product.id);
       if(expected&&window.A1CatalogFitting){const fit=node('button',t('선택한 상품으로 사진 미리보기'));fit.type='button';fit.dataset.stylistCatalogFitting=product.id;fit.addEventListener('click',event=>{if(event.isTrusted&&Catalog.fittingProduct(previewCatalog,product.id))window.A1CatalogFitting.open(product.id,expected);});card.append(fit);}
     }card.append(link); return card;
   }
   function renderBodySuggestions(result) {
-    if(!preview||!Query||!$('#stylist-analysis-consent').checked||!Array.isArray(result.bodySearchSuggestions)||!result.bodySearchSuggestions.length)return null;
+    if(!local||!Query||!$('#stylist-analysis-consent').checked||!Array.isArray(result.bodySearchSuggestions)||!result.bodySearchSuggestions.length)return null;
     const section=node('section',undefined,'stylist-comparison');section.dataset.stylistBodySuggestions='';
     section.append(node('h4',t('체형 참고 검색 제안 · 실제 상품 목록 아님')),node('p',t('선택하면 상담 내용에 의류 조건만 채웁니다. 보내기를 직접 눌러야 적용하며 사진·신체 수치는 검색어에 넣지 않습니다.')));
     const reasons={shoulder_balance:'사진의 어깨·골반 기준점 비율을 참고해 단정한 상의와 여유 있는 하의 조합을 비교해보세요.',light_layers:'사진상 비율을 참고해 가벼운 상의 레이어와 일자 하의 조합을 비교해보세요.',balanced_lengths:'사진상 비율을 참고해 상의 끝선과 바지 길이가 다른 조합을 비교해보세요.'},token=generation;
@@ -318,8 +345,7 @@
     if (value.fx) block.append(node('p',t('환율 출처: {source} · 적용 시각: {time}',{source:value.fx.source||t('미확인'),time:time(value.fx.asOf)}),'stylist-source'));
     return block;
   }
-  // This is a public, static-data supplement to a successful server response.
-  // It never replaces the Production request, membership checks or live reply.
+  // Only explicit clothing requests may attach public catalogue results.
   // Keep consented, dimensionless styling ratios only in this page's memory.
   // Never put them into the catalog URL, storage, or a retailer link.
   function discoveryProfile(request){
@@ -331,45 +357,39 @@
     }catch{return null;}
   }
   function queuePublicDiscovery(bubble,result,request){
-    if(preview||result.mode!=='DEMO'||result.freeBetaMode!==true||!request||!Query||result.needsClarification)return;
-    let conditions;try{conditions=resolvePreviewNeeds({message:request.message,preferences:request.preferences});}catch{return;}
-    publicDiscoveryPending.set(bubble,{conditions:Object.freeze({...conditions}),profile:discoveryProfile(request),generation});
+    if(!result.catalogRequested||!result.clothingConditions||result.needsClarification)return;
+    publicDiscoveryPending.set(bubble,{conditions:Object.freeze({...result.clothingConditions}),profile:discoveryProfile(request),generation});
     attachPublicDiscoveries();
   }
   function attachPublicDiscoveries(){
     for(const [bubble,record]of publicDiscoveryPending){
       if(record.generation!==generation||!bubble.isConnected){publicDiscoveryPending.delete(bubble);continue;}
-      if(window.A1PublicBeta?.mode!=='server-free-beta-local'||!window.A1ProductDiscoveryView?.create)continue;
+      if(!window.A1ProductDiscoveryView?.create)continue;
       if(bubble.querySelector('[data-stylist-discovery]')){publicDiscoveryPending.delete(bubble);continue;}
-      const supplement=node('section');supplement.dataset.stylistPublicBeta='';
-      const note=node('p');I.setText(note,'서버 DEMO 상담 후 공개 상품 자료를 별도로 표시합니다. 실시간 상품 검증이나 AI 착용 결과가 아닙니다.');
-      const section=node('section');section.dataset.stylistDiscovery='';supplement.append(note,section);bubble.append(supplement);
+      const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);
       const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(record.profile),includeApproved:true});
-      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile});}else supplement.remove();
-      publicDiscoveryPending.delete(bubble);
+      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile,requested:true});bubble.querySelector('[data-stylist-catalog-pending]')?.remove();publicDiscoveryPending.delete(bubble);}else section.remove();
     }
   }
-  // Bootstrap listeners initialize the shared view first. A microtask also
-  // handles a policy response that arrives after a completed DEMO conversation.
   document.addEventListener('a1:public-beta-ready',()=>queueMicrotask(attachPublicDiscoveries));
+  document.addEventListener('a1:public-local-ready',()=>queueMicrotask(attachPublicDiscoveries));
   function renderAnswer(result, intent, request) {
     const bubble = node('article',undefined,'stylist-message'); bubble.dataset.i18nIgnore = '';
-    bubble.append(node('h3','A1 AI STYLIST'), node('p',result.mode === 'LIVE' ? t('GPT · 검증된 데이터 기반') : t('DEMO · 실제 GPT 호출 없음'),'stylist-answer-mode'));
+    bubble.append(node('h3','A1 AI STYLIST'), node('p',t('무료 기기 내 상담 · 규칙 기반 안내'),'stylist-answer-mode'));
     if (typeof result.reply === 'string') bubble.append(node('p',result.reply));
-    if(preview&&result.clothingConditions&&Query){const conditions=node('section',undefined,'stylist-comparison');conditions.dataset.stylistConditions='';conditions.append(node('h4',t('해석한 검색 조건')),node('p',Query.term(result.clothingConditions,I.language)),node('p',t('예산')+': '+(result.clothingConditions.budget==null?t('예산 미지정'):money(result.clothingConditions.budget,result.clothingConditions.currency))));if(result.clothingConditions.type==='clothing'&&result.clothingConditions.category!=='all')conditions.append(node('p',t('카테고리')+': '+t({tops:'상의',bottoms:'하의',outerwear:'아우터',dresses:'원피스',accessories:'액세서리'}[result.clothingConditions.category])));if(result.clothingConditions.size)conditions.append(node('p',t('사이즈')+': '+result.clothingConditions.size));bubble.append(conditions);}
+    if(local&&result.catalogRequested&&result.clothingConditions&&Query){const conditions=node('section',undefined,'stylist-comparison');conditions.dataset.stylistConditions='';conditions.append(node('h4',t('해석한 검색 조건')),node('p',Query.term(result.clothingConditions,I.language)),node('p',t('예산')+': '+(result.clothingConditions.budget==null?t('예산 미지정'):money(result.clothingConditions.budget,result.clothingConditions.currency))));if(result.clothingConditions.type==='clothing'&&result.clothingConditions.category!=='all')conditions.append(node('p',t('카테고리')+': '+t({tops:'상의',bottoms:'하의',outerwear:'아우터',dresses:'원피스',accessories:'액세서리'}[result.clothingConditions.category])));if(result.clothingConditions.size)conditions.append(node('p',t('사이즈')+': '+result.clothingConditions.size));bubble.append(conditions);}
     if (Array.isArray(result.advice)) { const list=node('ul'); for (const item of result.advice.slice(0,8)) if (typeof item?.text === 'string') list.append(node('li',item.text)); bubble.append(list); }
     const products = (Array.isArray(result.products)?result.products:[]).slice(0,12);
     if (products.length) for (const product of products) { const card = productCard(product); if (card) bubble.append(card); }
-    else if(!result.needsClarification)bubble.append(node('p',t(preview&&window.A1ProductDiscoveryView?'현재 조건에 맞는 승인 피드 상품은 없습니다. 공식페이지 확인 후보는 별도로 표시합니다.':'현재 조건에 맞는 검증 상품이 없습니다. 상품·가격·할인율을 생성하지 않습니다.')));
-    if(preview&&result.clothingConditions&&!result.needsClarification&&window.A1ProductDiscoveryView){const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);const profile=discoveryProfile(request);const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(profile)});if(view){discoveryViews.add(view);view.search(result.clothingConditions,{profile});}}
+    else if(result.catalogRequested&&!result.needsClarification&&!window.A1ProductDiscoveryView){const waiting=node('p',t('상품 자료 연결을 기다리고 있습니다. 코디 안내와 공식 판매처 검색은 바로 이용할 수 있습니다.'));waiting.dataset.stylistCatalogPending='';bubble.append(waiting);}
     const bodySuggestions=renderBodySuggestions(result);if(bodySuggestions)bubble.append(bodySuggestions);
     if (Array.isArray(result.searchLinks) && result.searchLinks.length) {
-      const links = node('div',undefined,'stylist-search-links'); links.append(node('p',t('판매처 검색 연결 · 개별 상품 연동이 아닙니다.')));
-      if (preview) { for(const row of (result.catalogSearchRows||preview.retailers(Object.fromEntries(new FormData(form)),I.language).retailers)) links.append(preview.retailerActions(row)); }
+      const links = node('details',undefined,'stylist-search-links'); links.append(node('summary',t('공식 판매처에서 직접 찾기')),node('p',t('판매처 검색 연결 · 개별 상품 연동이 아닙니다.')));
+      if (local) { for(const row of (result.catalogSearchRows||local.retailers(Object.fromEntries(new FormData(form)),I.language).retailers)) links.append(local.retailerActions(row)); }
       else for (const item of result.searchLinks.slice(0,12)) { const link=safeLink(item.url,item.label||item.store||t('판매처 검색 열기 →')); if(link) links.append(link); }
       bubble.append(links);
     }
-    if(preview&&result.catalogRows?.length)bubble.append(catalogComparison(result.catalogRows,result.catalogComparisonOptions));else if (intent === 'compare' || result.comparison) bubble.append(renderComparison(result.comparison));
+    if(local&&result.catalogRequested&&result.catalogRows?.length)bubble.append(catalogComparison(result.catalogRows,result.catalogComparisonOptions));else if (intent === 'compare' || result.comparison) bubble.append(renderComparison(result.comparison));
     if (Array.isArray(result.discounts) && result.discounts.length) {
       bubble.append(node('h4',t('확인된 기간 내 할인 정보')));
       for (const discount of result.discounts.slice(0,12)) {
@@ -378,54 +398,53 @@
     } else if (intent === 'discount') bubble.append(node('p',t('현재 확인된 할인 정보가 없습니다. 할인율을 만들어 표시하지 않습니다.')));
     if (Array.isArray(result.notices)) for (const notice of result.notices.slice(0,6)) if (typeof notice === 'string') bubble.append(node('p',notice,'stylist-source'));
     if (Number.isSafeInteger(result.usage?.remainingUserRequests) && result.usage.remainingUserRequests >= 0) bubble.append(node('p',t('오늘 남은 상담: {count}',{count:result.usage.remainingUserRequests}),'stylist-source'));
-    chat.append(bubble); while (chat.children.length > 16) chat.firstElementChild.remove();for(const view of discoveryViews)if(!view.target.isConnected){view.dispose();discoveryViews.delete(view);}if(preview)schedulePreviewCatalogRefresh();
+    chat.append(bubble); while (chat.children.length > 16) chat.firstElementChild.remove();for(const view of discoveryViews)if(!view.target.isConnected){view.dispose();discoveryViews.delete(view);}if(local)schedulePreviewCatalogRefresh();
     queuePublicDiscovery(bubble,result,request);
     bubble.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   }
   form.addEventListener('submit',async event => {
     event.preventDefault(); if (busy) return;
-    const message = $('#stylist-message').value.trim(); if (!message) return;
-    const token = generation, externalAI = $('#stylist-external-consent').checked, analysis = $('#stylist-analysis-consent').checked;
+    const message = $('#stylist-message').value.trim(); if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
+    const token = generation, externalAI = false, analysis = $('#stylist-analysis-consent').checked;
     const values = Object.fromEntries(new FormData(form));
-    const preferences = Object.fromEntries(['gender','style','category','currency','destination'].map(name=>[name,values[name]])); preferences.budget=Number(values.budget);
+    const preferences = Object.fromEntries(['gender','style','category','currency','destination'].map(name=>[name,values[name]])); preferences.budget=values.budget===''?null:Number(values.budget);
+    if(preferences.budget!==null&&(!Number.isFinite(preferences.budget)||preferences.budget<=0||preferences.budget>100000000)){status('예산은 0보다 큰 금액으로 입력하거나 비워두세요.',true);const details=form.elements.budget.closest?.('details');if(details)details.open=true;form.elements.budget.focus();return;}
     const request = {message,language:I.language,preferences,intent:values.intent,history:conversations.slice(-4).map(item=>({...item,content:item.content.slice(0,1200)})),consents:{externalAI,analysis}};
-    if(preview){request.previewPreviousNeeds=previewNeeds?{...previewNeeds}:null;request.previewControlEdits=[...previewControlEdits];}
+    if(local){request.previewPreviousNeeds=previewNeeds?{...previewNeeds}:null;request.previewControlEdits=[...previewControlEdits];}
     if (analysis) {
       const shoulderHipRatio=Number(values.shoulderHipRatio),legTorsoRatio=Number(values.legTorsoRatio);
-      if (!values.shoulderHipRatio || !values.legTorsoRatio || !Number.isFinite(shoulderHipRatio) || !Number.isFinite(legTorsoRatio) || shoulderHipRatio<0.45 || shoulderHipRatio>2.5 || legTorsoRatio<0.6 || legTorsoRatio>3.5) { status('체형 참고 수치를 사용하려면 별도 동의와 두 비율을 확인해주세요.',true);return; }
+      if (!values.shoulderHipRatio || !values.legTorsoRatio || !Number.isFinite(shoulderHipRatio) || !Number.isFinite(legTorsoRatio) || shoulderHipRatio<0.45 || shoulderHipRatio>2.5 || legTorsoRatio<0.6 || legTorsoRatio>3.5) { status('체형 참고 수치를 사용하려면 별도 동의와 두 비율을 확인해주세요.',true);const details=form.elements.shoulderHipRatio.closest?.('details');if(details)details.open=true;form.elements.shoulderHipRatio.focus();return; }
       request.metrics={shoulderHipRatio,legTorsoRatio};
     }
-    setBusy(true); status(configuration.freeBetaMode ? '무료 베타 이용 중' : '서버에서 구독·이용량과 검증 데이터를 확인하고 있습니다.');
+    setBusy(true); status('기기 안에서 요청한 스타일 조건을 확인하고 있습니다.');
     try {
-      // The free-beta server supplies general advice; vetted catalog ranking
-      // uses the consented proportions in this document only.
-      const {metrics,...publicRequest}=request;
-      const localProfileOnly=!preview&&(configuration.freeBetaMode===true||window.A1PublicBeta?.mode==='server-free-beta-local');
-      const result = await api('POST',localProfileOnly?{...publicRequest,consents:{analysis:false,externalAI:false}}:request); if(token!==generation)return;
+      const result = await api('POST',request); if(token!==generation)return;
       protectResponse(result);
       $('#stylist-welcome')?.remove();
       const question=node('article',undefined,'stylist-message is-user');question.dataset.i18nIgnore='';question.append(node('h3',t('나의 질문')),node('p',message));chat.append(question);
-      if (preview){previewAnswer={request,question:message};if(result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
+      if (local){previewAnswer={request,question:message};if(result.catalogRequested&&result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
       renderAnswer(result,request.intent,request); conversations.push({role:'user',content:message},{role:'assistant',content:typeof result.reply==='string'?result.reply.slice(0,1200):''});while(conversations.length>8)conversations.shift();
-      $('#stylist-message').value='';status(result.needsClarification?'조건을 확인한 뒤 다시 보내주세요. 상품 추천과 판매처 검색은 준비하지 않았습니다.':result.mode==='LIVE'?'검증된 정보로 GPT 상담을 완료했습니다.':'모의 상담을 완료했습니다. 실제 GPT를 호출하지 않았습니다.',result.needsClarification===true);
+      if(!result.needsClarification)$('#stylist-message').value='';
+      status(result.needsClarification?'조건을 확인한 뒤 다시 보내주세요. 상품 추천과 판매처 검색은 준비하지 않았습니다.':'무료 스타일 안내를 준비했습니다. 실제 GPT를 호출하지 않았습니다.',result.needsClarification===true);
     } catch(error) {
       if(token===generation){const source=errorMessage(error);if(error.status===401||error.status===403)clearConversation({resetProfile:false,clearMetrics:true});status(source,true);}
     } finally {if(token===generation)setBusy(false);}
   });
-  if(preview)for(const name of ['gender','style','category','budget','currency','destination'])for(const type of ['input','change'])form.elements[name].addEventListener(type,()=>previewControlEdits.add(name));
+  if(local)for(const name of ['gender','style','category','budget','currency','destination'])for(const type of ['input','change'])form.elements[name].addEventListener(type,()=>previewControlEdits.add(name));
   $('#stylist-clear').addEventListener('click',()=>{clearConversation();status('대화를 지웠습니다. 진행 중인 요청과 체형 참고 수치도 제거했습니다.');});
   $('#stylist-analysis-consent').addEventListener('change',()=>{if(!$('#stylist-analysis-consent').checked){clearConversation();status('체형 수치 사용 동의를 철회했습니다. 대화와 진행 중인 요청을 지웠습니다.');}else ratioInputs();});
   $('#stylist-external-consent').addEventListener('change',()=>{if(!$('#stylist-external-consent').checked){clearConversation();status('외부 AI 전송 동의를 철회하고 대화를 지웠습니다. 이미 전송된 정보의 회수나 처리 취소는 보장할 수 없습니다.');}});
-  window.addEventListener('storage',event=>{if(event.key==='a1-fashion:auth-event'){clearConversation({resetProfile:true});status('로그인 상태가 바뀌었습니다. 이전 대화를 지웠으며 구독을 다시 확인합니다.');}});
-  document.addEventListener('a1:auth-changed',()=>{clearConversation({resetProfile:true});status('로그인 상태가 바뀌었습니다. 이전 대화를 지웠으며 구독을 다시 확인합니다.');});
+  window.addEventListener('storage',event=>{if(event.key==='a1-fashion:auth-event'){clearConversation({resetProfile:true});status('로그인 상태가 바뀌어 이전 대화와 체형 참고 수치를 지웠습니다.');}});
+  document.addEventListener('a1:auth-changed',()=>{clearConversation({resetProfile:true});status('로그인 상태가 바뀌어 이전 대화와 체형 참고 수치를 지웠습니다.');});
   window.addEventListener('pagehide',()=>clearConversation({resetProfile:true}));
   window.addEventListener('focus', refreshPrivateContext);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPrivateContext();});
   document.addEventListener('a1:language-changed',()=>{
     readiness();
-    if (preview && previewAnswer) rerenderPreviewAnswer();
+    // Keep existing messages in their original language; new replies use the selection.
+    // Each discovery view refreshes its labels without changing accepted filters.
   });
-  if (preview) preview.hydrateStylist();
+  if (previewExperience) previewExperience.hydrateStylist();
   // A user-opened analysis page may transfer just two numbers over an exact-
   // origin, exact-opener, one-use nonce handshake. Consent remains unchecked.
   const nonce = new URLSearchParams(location.hash.slice(1)).get('analysis');
@@ -442,5 +461,6 @@
     });
     opener.postMessage({type:'a1:request-analysis',nonce},location.origin);
   }
-  api('GET').then(result=>{configuration=result;readiness();}).catch(()=>{configuration={mode:'UNAVAILABLE',liveEnabled:false};readiness();});
+  $('#stylist-external-consent').checked=false;$('#stylist-external-consent').disabled=true;
+  api('GET').then(result=>{configuration=result;readiness();status('찾는 옷이나 코디 상황을 입력하면 무료로 안내합니다.');}).catch(()=>{configuration={mode:'UNAVAILABLE',liveEnabled:false};readiness();});
 })();

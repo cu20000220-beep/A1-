@@ -12,6 +12,8 @@
   const explanation = /^(?:왜\s*(?:추천(?:했어|했어요|하나요)?|잘\s*맞(?:아|아요|나요)?)?|추천\s*이유(?:를)?\s*(?:알려\s*(?:줘(?:요)?|주세요))?|why(?: (?:this|these|do you recommend (?:this|these|it)))?)[.!?\s]*$/i;
   const comparison = /^(?:(?:추천\s*(?:상품|후보)(?:을|를)?|이\s*상품들(?:을)?|(?:상위\s*)?(?:두|2)\s*(?:상품|개)(?:를)?)\s*)?비교(?:해)?\s*(?:주세요|줘(?:요)?)?[.!?\s]*$|^compare(?: (?:these(?: products)?|both(?: products)?|the (?:top two|two) (?:products|options|picks)))?[.!?\s]*$/i;
   const reset = /^(?:처음부터(?:\s*다시)?|조건\s*초기화|start over|reset filters)[.!?\s]*$/i;
+  const searchAction = /추천|찾아|검색|보여|골라|\b(?:find|search|show|recommend|suggest)\b/i;
+  const styleQuestion = /어울|어떻게|어떤가요|괜찮(?:아|을)|뭐(?:예요|야)|무슨\s*뜻|차이|(?:색|핏|스타일|옷).*좋을까|\bhow (?:do|should|can|to)\b|\b(?:does|would|will).*(?:suit|match|work with)\b|\bwhat (?:colou?r|style|fit).*(?:suit|match|wear)\b|\bwhat (?:is|are)\b|\bdifference\b/i;
   const unsupportedColor = /빨간|빨강|분홍|핑크|초록|녹색|노랑|보라|주황|갈색|파랑|하늘색|\b(?:red|pink|green|yellow|purple|orange|brown|blue)\b/i;
   const substitutions = [
     ['color', /^(?:색(?:상|깔)?(?:은|는)?\s*(?:상관없(?:어|어요)?|아무거나)|any color|no color preference)[.!?\s]*$/i],
@@ -26,6 +28,14 @@
       throw new TypeError('unsupported_budget');
     }
     return query.parse(normalized.replace(/\b(?:under|less than)\s+([\d,]+)원/gi, '$1원 미만'));
+  }
+
+  function requestIntent(message) {
+    const text = typeof message === 'string' ? message.trim().normalize('NFKC') : '';
+    if (reset.test(text)) return 'reset';
+    if (explanation.test(text)) return 'explain';
+    if (comparison.test(text)) return 'compare';
+    return styleQuestion.test(text) && !searchAction.test(text) ? 'advice' : 'search';
   }
 
   function refine(message, previous) {
@@ -71,6 +81,10 @@
       '예: 출근용 셔츠 8만원 이하, 흰색으로': 'e.g. office shirts up to ₩80,000, then “make it white”',
       '답변 받기': 'Get a reply',
       '대화 지우기': 'Clear conversation',
+      '검색 조건을 초기화했습니다. 찾는 옷의 종류나 용도를 알려주세요.': 'Search conditions have been reset. Tell us the clothing type or occasion.',
+      '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠': 'Tell us the clothing type or occasion. For example: black slacks or office shirts.',
+      '색상은 상하의 중 한쪽을 중심으로 정하고, 다른 쪽은 차분한 색부터 비교해보세요. 핏은 한쪽에 여유를 주면 실루엣을 조절하기 쉽습니다.': 'Choose one main color for your top or bottoms, then try a quieter color for the other. Giving one piece more room can help balance the silhouette.',
+      '특정 옷을 찾고 싶다면 종류와 용도를 말해 주세요. 요청한 조건으로만 상품을 찾습니다.': 'To find clothes, tell us the type and occasion. Products are shown only for your requested conditions.',
       '적용한 조건 {terms}': 'Using {terms}',
       '{amount}원 이하': 'up to ₩{amount}',
       '판매처에서 확인한 상품을 비교하고 있습니다.': 'Checking clothes against verified retailer listings.',
@@ -196,7 +210,13 @@
       const token = ++revision;
       const panel = reply();
       let conditions;
+      const intent = requestIntent(message);
       try {
+        if (intent === 'advice') {
+          parseClothing(message);
+          panel.append(element('p', '색상은 상하의 중 한쪽을 중심으로 정하고, 다른 쪽은 차분한 색부터 비교해보세요. 핏은 한쪽에 여유를 주면 실루엣을 조절하기 쉽습니다.'), element('p', '특정 옷을 찾고 싶다면 종류와 용도를 말해 주세요. 요청한 조건으로만 상품을 찾습니다.'));
+          return true;
+        }
         conditions = refine(message, getConditions?.());
       } catch (error) {
         const errors = {
@@ -209,6 +229,16 @@
           unsupported_exclusion: '원하는 조건을 직접 알려 주세요. 예를 들어 “검정 말고 네이비”는 네이비로 바꿉니다.'
         };
         panel.append(element('p', errors[error.message] || '옷 종류, 색상, 핏, 계절, 용도 또는 예산을 말해 주세요. 예를 들어 “검정 슬랙스” 또는 “여름용으로”라고 물을 수 있습니다.'));
+        return false;
+      }
+      if (intent === 'reset') {
+        // The search owner clears its requested state for default conditions.
+        try { await search(conditions); } catch { return false; }
+        if (revision === token) panel.append(element('p', '검색 조건을 초기화했습니다. 찾는 옷의 종류나 용도를 알려주세요.'));
+        return true;
+      }
+      if (!root.A1ProductDiscoveryView?.hasRequestedConditions(conditions)) {
+        panel.append(element('p', '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠'));
         return false;
       }
       const phrase = query.term(conditions, i18n.language);
@@ -280,5 +310,5 @@
     return Object.freeze({ ask, clear });
   }
 
-  return Object.freeze({ create, refine });
+  return Object.freeze({ create, refine, requestIntent });
 });
