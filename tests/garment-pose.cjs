@@ -241,3 +241,31 @@ test('optional garment inference checks WebGL before loading or starting MediaPi
     if (support === 'webgl') assert.ok(probes.includes('webgl'));
   }
 });
+
+function openJacket({center=120,half=6,from=0,to=240}={}) {
+  const pixels=isolatedJacket();
+  for(let y=from;y<to;y++)for(let x=center-half;x<=center+half;x++)pixels.data[(y*width+x)*4+3]=0;
+  return pixels;
+}
+
+test('a centered open jacket aligns the bent sleeve without closing its placket', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  const pixels=openJacket(), originalAlpha=Buffer.from(pixels.data);
+  const src=isolatedGarmentPose(pixels,'outerwear');
+  assert.ok(src);
+  const pose=src.map(p=>p&&{...p});Object.assign(pose[14],{x:210,y:91});Object.assign(pose[16],{x:184,y:157});
+  const bent=makeMesh(width,height,src,pose);
+  assert.ok(bent);
+  assert.ok(vertexAt(bent,src[16].x,src[16].y).x<src[16].x-28);
+  const placket=vertexAt(bent,120,125);
+  assert.ok(Math.abs(placket.x-120)<1);
+  assert.deepEqual(Buffer.from(pixels.data),originalAlpha,'geometry does not fill the transparent source');
+  assert.equal(pixels.data[(125*width+120)*4+3],0);
+});
+
+test('wide, off-center, and interrupted gaps do not qualify for open-jacket alignment', () => {
+  const {isolatedGarmentPose} = require('../assets/garment-pose.js');
+  for(const options of [{half:18},{center:104},{from:80,to:150}]){
+    assert.equal(isolatedGarmentPose(openJacket(options),'outerwear'),null);
+  }
+});
