@@ -203,3 +203,14 @@ test('conversation does not search for unspecified recommendations or style ques
   assert.equal(calls[0].type, 'shirt');
   assert.equal(calls[0].purpose, 'work');
 });
+
+test('other-product phrasing keeps all existing filters and requests an explicit new search for changes', () => {
+  const conversation = require('../assets/shopping-conversation.js');
+  const current = {...require('../assets/shopping-query.js').parse('검정 티셔츠'), size:'S',currency:'USD'};
+  for(const message of ['다른 상품 보기','다른 검정 티셔츠','show more','another black t-shirt']){
+    assert.equal(conversation.requestIntent(message),'more');
+    assert.deepEqual(conversation.moreConditions(message,current),current);
+  }
+  assert.throws(()=>conversation.moreConditions('다른 흰색 티셔츠',current),/different_conditions/);
+  assert.throws(()=>conversation.moreConditions('다른 검정 셔츠',current),/different_conditions/);
+});

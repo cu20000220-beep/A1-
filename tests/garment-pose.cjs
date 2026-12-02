@@ -216,10 +216,11 @@ test('optional garment inference checks WebGL before loading or starting MediaPi
     if (support === 'none') delete window.Pose;
     const document = {
       currentScript: {src: 'https://a1.example/assets/ai-studio.js'},
-      querySelector: () => ({addEventListener() {}}),
+      querySelector: () => ({addEventListener() {}, before() {}}),
       addEventListener() {},
       head: {append() { throw new Error('Model download must not start without WebGL'); }},
       createElement(tag) {
+        if (tag === 'button') return {addEventListener() {}};
         assert.equal(tag, 'canvas');
         return {getContext(type) {
           probes.push(type);

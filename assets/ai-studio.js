@@ -28,11 +28,16 @@
   const analysisStages = Object.freeze({
     library: 'AI 분석 실행 파일을 불러오지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     runtime: 'AI 모델 또는 WASM을 시작하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
-    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
+    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
+    result: '기준점은 찾았지만 분석 화면을 표시하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
   });
   window.A1I18n?.register({
     [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
     [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
+    '분석 취소': 'Cancel analysis',
+    '분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.': 'Analysis canceled. Retry with this photo or choose a different one.',
+    '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.': 'Retake the photo in good light with one person facing forward and space around the shoulders and both ankles. You can also use the manual 2D preview without body landmarks.',
+    [analysisStages.result]: 'Landmarks were found, but the analysis could not be displayed. Retry or use the photo-only 2D preview.',
     [analysisStages.inference]: 'AI could not process the photo landmarks. Try another photo or use the photo-only 2D preview.',
     'AI 분석에는 인터넷 연결과 WebGL이 필요합니다. 사진 선택 후 AI 분석 없이 내 사진으로 2D 미리보기도 사용할 수 있습니다.': 'AI analysis requires an internet connection and WebGL. After choosing a photo, you can also use the photo-only 2D preview without AI analysis.',
     'AI 분석 없이 내 사진으로 2D 미리보기': 'Preview my photo in 2D without AI analysis',
@@ -104,7 +109,24 @@
     $('#ai-status').classList.toggle('is-error', error);
   }
 
+  const cancelAnalysis = document.createElement('button');
+  cancelAnalysis.id = 'ai-analysis-cancel';
+  cancelAnalysis.type = 'button';
+  cancelAnalysis.hidden = true;
+  text(cancelAnalysis, '분석 취소');
+  $('#ai-clear').before(cancelAnalysis);
+  cancelAnalysis.addEventListener('click', () => {
+    if (!activeRun) return;
+    revision++;
+    activeRun.cancel();
+    activeRun = null;
+    busy = false;
+    status('분석을 취소했습니다. 같은 사진으로 다시 분석하거나 다른 사진을 선택할 수 있습니다.');
+    controls();
+  });
+
   function controls() {
+    cancelAnalysis.hidden = !busy;
     $('#ai-analyze').disabled = busy || !photograph;
     const fit = $('#ai-analyze-fit');
     if (fit) fit.disabled = $('#ai-analyze').disabled;
@@ -379,6 +401,7 @@
     referencePanel.className = 'ai-guide';
     const summary = element('summary', 'AI 분석 없이 내 사진으로 2D 미리보기');
     summary.style.cursor = 'pointer'; summary.style.minHeight = '44px';
+    const retake = element('p', '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.');
     const description = element('p', 'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.');
     const cropLabel = element('label', '사진 위쪽에서 잘라낼 범위');
     referenceCrop = element('input'); referenceCrop.id = 'ai-reference-crop'; referenceCrop.type = 'range';
@@ -394,7 +417,7 @@
     consentLabel.append(referenceConsent, element('span', '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.'));
     referenceApply = element('button', '이 사진을 2D 미리보기에 사용'); referenceApply.id = 'ai-reference-apply';
     referenceApply.type = 'button'; referenceApply.className = 'dark-button'; referenceApply.disabled = true;
-    referencePanel.append(summary, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
+    referencePanel.append(summary, retake, description, cropLabel, referenceCanvas, consentLabel, referenceApply);
     $('#ai-clear').before(referencePanel);
     referenceCrop.addEventListener('input', () => { referenceConsent.checked = false; renderReferenceCrop(); controls(); });
     referenceConsent.addEventListener('change', controls);
@@ -516,6 +539,11 @@
     } catch (error) {
       if (token === revision) {
         eraseCanvas($('#ai-clean-canvas'));
+        eraseCanvas($('#ai-canvas'));
+        $('#ai-result').hidden = true;
+        delete $('#ai-result').dataset.photoMode;
+        analysis = null;
+        $('#ai-metrics').replaceChildren();
         const message = stage === 'validation' ? error.message : resultError || analysisStages[stage];
         status(message || analysisStages.inference, true);
         if (photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }

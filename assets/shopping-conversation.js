@@ -12,6 +12,12 @@
   const explanation = /^(?:왜\s*(?:추천(?:했어|했어요|하나요)?|잘\s*맞(?:아|아요|나요)?)?|추천\s*이유(?:를)?\s*(?:알려\s*(?:줘(?:요)?|주세요))?|why(?: (?:this|these|do you recommend (?:this|these|it)))?)[.!?\s]*$/i;
   const comparison = /^(?:(?:추천\s*(?:상품|후보)(?:을|를)?|이\s*상품들(?:을)?|(?:상위\s*)?(?:두|2)\s*(?:상품|개)(?:를)?)\s*)?비교(?:해)?\s*(?:주세요|줘(?:요)?)?[.!?\s]*$|^compare(?: (?:these(?: products)?|both(?: products)?|the (?:top two|two) (?:products|options|picks)))?[.!?\s]*$/i;
   const reset = /^(?:처음부터(?:\s*다시)?|조건\s*초기화|start over|reset filters)[.!?\s]*$/i;
+  const more = /^(?:다른\s*(?:상품|추천|후보|옷)(?:을|를)?(?:\s*(?:보기|보여\s*(?:줘(?:요)?|주세요)?|추천(?:해\s*(?:줘(?:요)?|주세요))?))?|(?:show (?:me )?)?(?:more|other) (?:products|options|matches)|show more)[.!?\s]*$/i;
+  const another = /^(?:다른\s+|another\s+)(.+)$/i;
+  function alternativeTerms(text) {
+    if (more.test(text)) return '';
+    return styleQuestion.test(text) ? null : text.match(another)?.[1] ?? null;
+  }
   const searchAction = /추천|찾아|검색|보여|골라|\b(?:find|search|show|recommend|suggest)\b/i;
   const styleQuestion = /어울|어떻게|어떤가요|괜찮(?:아|을)|뭐(?:예요|야)|무슨\s*뜻|차이|(?:색|핏|스타일|옷).*좋을까|\bhow (?:do|should|can|to)\b|\b(?:does|would|will).*(?:suit|match|work with)\b|\bwhat (?:colou?r|style|fit).*(?:suit|match|wear)\b|\bwhat (?:is|are)\b|\bdifference\b/i;
   const unsupportedColor = /빨간|빨강|분홍|핑크|초록|녹색|노랑|보라|주황|갈색|파랑|하늘색|\b(?:red|pink|green|yellow|purple|orange|brown|blue)\b/i;
@@ -35,6 +41,7 @@
     if (reset.test(text)) return 'reset';
     if (explanation.test(text)) return 'explain';
     if (comparison.test(text)) return 'compare';
+    if (alternativeTerms(text) !== null) return 'more';
     return styleQuestion.test(text) && !searchAction.test(text) ? 'advice' : 'search';
   }
 
@@ -70,6 +77,17 @@
     return next;
   }
 
+  function moreConditions(message, previous) {
+    const terms = alternativeTerms(message.trim().normalize('NFKC'));
+    if (terms === null) throw new TypeError('unknown_clothing_request');
+    if (!terms) return { ...previous };
+    const proposed = refine(terms, previous);
+    if (Object.keys(defaults).some(key => proposed[key] !== (previous?.[key] ?? defaults[key]))) {
+      throw new TypeError('different_conditions');
+    }
+    return proposed;
+  }
+
   function create(target, { prefix = 'shopping', getConditions, getProfile, search, resultId = 'shopping-discovery' } = {}) {
     const i18n = root.A1I18n;
     if (!target || !i18n || typeof search !== 'function') return null;
@@ -80,6 +98,9 @@
       '스타일 질문': 'Style question',
       '예: 출근용 셔츠 8만원 이하, 흰색으로': 'e.g. office shirts up to ₩80,000, then “make it white”',
       '답변 받기': 'Get a reply',
+      '다른 상품 보기': 'See other products',
+      '기존 조건으로 다른 상품을 찾습니다. 새 색상이나 품목을 원하면 새 검색을 요청해 주세요.': 'Other products use your current filters. Start a new search to change the color or clothing type.',
+      '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.': 'You have seen all available matches. Try changing the color, fit, or clothing type.',
       '대화 지우기': 'Clear conversation',
       '검색 조건을 초기화했습니다. 찾는 옷의 종류나 용도를 알려주세요.': 'Search conditions have been reset. Tell us the clothing type or occasion.',
       '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠': 'Tell us the clothing type or occasion. For example: black slacks or office shirts.',
@@ -148,7 +169,11 @@
     erase.type = 'button';
     erase.hidden = true;
     form.append(label, input, send, erase);
-    target.append(heading, description, replies, form);
+    const moreButton = element('button', '다른 상품 보기');
+    moreButton.type = 'button';
+    moreButton.id = id('more');
+    moreButton.addEventListener('click', () => void ask('다른 상품 보기'));
+    target.append(heading, description, replies, form, moreButton);
 
     let revision = 0;
     function reply() {
@@ -217,9 +242,10 @@
           panel.append(element('p', '색상은 상하의 중 한쪽을 중심으로 정하고, 다른 쪽은 차분한 색부터 비교해보세요. 핏은 한쪽에 여유를 주면 실루엣을 조절하기 쉽습니다.'), element('p', '특정 옷을 찾고 싶다면 종류와 용도를 말해 주세요. 요청한 조건으로만 상품을 찾습니다.'));
           return true;
         }
-        conditions = refine(message, getConditions?.());
+        conditions = intent === 'more' ? moreConditions(message, getConditions?.()) : refine(message, getConditions?.());
       } catch (error) {
         const errors = {
+          different_conditions: '기존 조건으로 다른 상품을 찾습니다. 새 색상이나 품목을 원하면 새 검색을 요청해 주세요.',
           private_query: '연락처, 이메일, 사진, 링크 대신 의류 조건만 입력해 주세요.',
           unsupported_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           invalid_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
@@ -249,7 +275,7 @@
       const wantsBody = /체형|proportions?|my body|my figure/i.test(message);
       let result;
       try {
-        result = await search(conditions);
+        result = await search(conditions, { more: intent === 'more' });
       } catch {
         result = null;
       }
@@ -266,7 +292,9 @@
       const products = Array.isArray(result.products) ? result.products : [];
       if (count) i18n.setText(pending, '조건에 맞는 추천 후보 {count}개를 찾았습니다.', { count });
       else if (unconfirmed) pending.remove();
-      else i18n.setText(pending, '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
+      else i18n.setText(pending, intent === 'more'
+        ? '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.'
+        : '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
       if (unconfirmed) panel.append(element('p', '가격 확인이 필요한 후보가 {count}개 있습니다.', { count: unconfirmed }));
       if (hasProfile && products.length) {
         const reasons = products.some(product => product.proportionReasons?.length);
@@ -310,5 +338,5 @@
     return Object.freeze({ ask, clear });
   }
 
-  return Object.freeze({ create, refine, requestIntent });
+  return Object.freeze({ create, refine, moreConditions, requestIntent });
 });

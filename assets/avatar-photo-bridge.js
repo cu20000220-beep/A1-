@@ -78,6 +78,7 @@
  let portrait, portraitTitle, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
  let defaultPortraitRequested=false;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
+ const seenAvatarUrls = new Set();
  let avatarConditions = clothingConditions, avatarRequested = false;
  const valid = value => value && Object.keys(value).sort().join(',') === 'legTorsoRatio,shoulderHipRatio'
   && Number.isFinite(value.shoulderHipRatio) && value.shoulderHipRatio >= .45 && value.shoulderHipRatio <= 2.5
@@ -144,10 +145,13 @@
  async function recommend(filters = avatarConditions, options = {}) {
   const profile=studioMeasurements?.current();
   if(!recommendations||personal.hidden||!filters)return {state:'empty',count:0,unconfirmed:0};
+  if(options.more){
+   for(const url of recommendations.summary()?.productUrls||[])seenAvatarUrls.add(url);
+  }else if(options.requested&&Object.keys(filters).some(key=>avatarConditions[key]!==filters[key]))seenAvatarUrls.clear();
   if(options.requested){avatarConditions=filters;avatarRequested=Boolean(window.A1ProductDiscoveryView.hasRequestedConditions(filters));}
   if(!avatarRequested){recommendations.clear();return {state:'idle',count:0,unconfirmed:0};}
   avatarConditions=filters;
-  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true});
+  await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true,excludeProductUrls:[...seenAvatarUrls]});
   return recommendations.summary();
  }
  function setViewerFit(sample) {
@@ -187,6 +191,7 @@
   if(chatTarget)chatTarget.hidden=true;
   avatarConditions=clothingConditions;
   avatarRequested=false;
+  seenAvatarUrls.clear();
   if (recommendedButton) recommendedButton.hidden = true;
   clearReference();
  }
@@ -264,12 +269,12 @@
   const target = document.createElement('section'); target.id = 'avatar-recommendation-results';
   const wardrobeControls=element('section');
   wardrobePreferences=window.A1WardrobePreferences?.create(wardrobeControls,()=>void recommend(),{prefix:'avatar',includeMeasurements:true});
-  recommendations = window.A1ProductDiscoveryView?.create(target, {requireProportionEvidence:true,includeApproved:true});
+  recommendations = window.A1ProductDiscoveryView?.create(target, {requireProportionEvidence:true,includeApproved:true,cardOnly:true,pageSize:2});
   if (recommendations) {
    chatTarget=document.createElement('section');chatTarget.id='avatar-conversation';chatTarget.hidden=true;
    conversation=window.A1ShoppingConversation?.create(chatTarget,{
     prefix:'avatar',getConditions:()=>avatarConditions,getProfile:()=>studioMeasurements?.current(),
-    search:filters=>recommend(filters,{requested:true}),resultId:target.id
+    search:(filters,{more=false}={})=>recommend(filters,{requested:true,more}),resultId:target.id
    });
    recommendedButton = document.createElement('button'); recommendedButton.type = 'button'; recommendedButton.id = 'avatar-recommended-clothes'; recommendedButton.hidden = true;
    recommendedButton.addEventListener('click',()=>reveal(avatarRequested?target:chatTarget));

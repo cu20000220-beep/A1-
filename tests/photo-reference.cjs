@@ -204,3 +204,22 @@ test('a stalled model script is removed and a new photo can cancel the retry', a
   assert.equal(f.timers.size, 0);
   assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });
+
+test('cancel preserves the decoded photo and blocks the pending run from publishing', async () => {
+  const f = fixture({ webgl: true });
+  const cancel = f.get('ai-analysis-cancel');
+  assert.equal(cancel.hidden, true);
+  await f.choose(jpg);
+  const run = f.get('ai-form').emit('submit');
+  await flush();
+  assert.equal(cancel.hidden, false);
+  await cancel.emit('click');
+  await run;
+  assert.equal(cancel.hidden, true);
+  assert.equal(f.get('ai-analyze').disabled, false);
+  assert.equal(f.get('ai-photo-preview').hidden, false);
+  assert.equal(f.get('ai-result').hidden, true);
+  f.document.head.children[0].onerror();
+  await flush();
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+});
