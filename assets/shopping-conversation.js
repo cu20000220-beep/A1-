@@ -12,7 +12,7 @@
   const explanation = /^(?:왜\s*(?:추천(?:했어|했어요|하나요)?|잘\s*맞(?:아|아요|나요)?)?|추천\s*이유(?:를)?\s*(?:알려\s*(?:줘(?:요)?|주세요))?|why(?: (?:this|these|do you recommend (?:this|these|it)))?)[.!?\s]*$/i;
   const comparison = /^(?:(?:추천\s*(?:상품|후보)(?:을|를)?|이\s*상품들(?:을)?|(?:상위\s*)?(?:두|2)\s*(?:상품|개)(?:를)?)\s*)?비교(?:해)?\s*(?:주세요|줘(?:요)?)?[.!?\s]*$|^compare(?: (?:these(?: products)?|both(?: products)?|the (?:top two|two) (?:products|options|picks)))?[.!?\s]*$/i;
   const reset = /^(?:처음부터(?:\s*다시)?|조건\s*초기화|start over|reset filters)[.!?\s]*$/i;
-  const more = /^(?:다른\s*(?:상품|추천|후보|옷)(?:을|를)?(?:\s*(?:보기|보여\s*(?:줘(?:요)?|주세요)?|추천(?:해\s*(?:줘(?:요)?|주세요))?))?|(?:show (?:me )?)?(?:more|other) (?:products|options|matches)|show more)[.!?\s]*$/i;
+  const more = /^(?:다른\s*(?:상품|추천|후보|옷|거|것|걸)(?:을|를)?(?:\s*(?:보기|보여\s*(?:줘(?:요)?|주세요)?|추천(?:해\s*(?:줘(?:요)?|주세요))?))?|(?:show (?:me )?)?(?:more|other) (?:products|options|matches)|show more)[.!?\s]*$/i;
   const another = /^(?:다른\s+|another\s+)(.+)$/i;
   function alternativeTerms(text) {
     if (more.test(text)) return '';

@@ -21,7 +21,7 @@
   // concatenated into search terms. Only real control edits replace a prior turn.
   const previewControlEdits = new Set();
   const seenProductUrls = new Set();
-  let previewNeeds = null;
+  let previewNeeds = null, latestDiscovery = null;
   let generation = 0, busy = false, configuration = { mode: 'DEMO', liveEnabled: false }, accessUntil = 0, expiryTimer;
   const node = (tag, text, className) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element; };
   const finitePrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -35,7 +35,7 @@
     } catch { return null; }
   }
   function status(source, error = false, values) { tx('#stylist-status', source, values); $('#stylist-status').classList.toggle('is-error', error); }
-  function setBusy(value) { busy = value; $('#stylist-send').disabled = value; form.setAttribute('aria-busy', String(value)); }
+  function setBusy(value) { busy = value; $('#stylist-send').disabled = value; if(latestDiscovery?.moreButton)latestDiscovery.moreButton.disabled=value; form.setAttribute('aria-busy', String(value)); }
   function ratioInputs() { for (const name of ['shoulderHipRatio','legTorsoRatio']) form.elements[name].disabled = !$('#stylist-analysis-consent').checked; }
   function readiness() {
     tx('#stylist-config', local ? '무료 기기 내 스타일 상담 · 입력은 이 화면에서만 처리합니다. 규칙 기반 안내이며 실제 GPT를 호출하지 않습니다.' : configuration.liveEnabled === true && configuration.mode === 'LIVE'
@@ -52,7 +52,7 @@
   }
   function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
     for(const view of discoveryViews)view.dispose();discoveryViews.clear();
-    publicDiscoveryPending.clear();
+    publicDiscoveryPending.clear(); latestDiscovery=null;
     previewAnswer = null; previewNeeds = null; previewControlEdits.clear(); seenProductUrls.clear();clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
     generation++;
     clearTimeout(expiryTimer); expiryTimer = undefined; accessUntil = 0;
@@ -279,7 +279,10 @@
     '이 조건을 상담 내용에 넣기':'Use these conditions in my message',
     '선택한 의류 조건을 상담 내용에 넣었습니다. 확인한 뒤 보내기를 눌러주세요.':'The clothing conditions were added to your message. Review them and press Send.',
     '판매처에서 이 상품 구매하기':'Buy this product at the seller',
-    '선택한 상품으로 사진 미리보기':'Preview this product on my photo'
+    '선택한 상품으로 사진 미리보기':'Preview this product on my photo',
+    '다른 상품 보기':'See other products',
+    '이전 상품을 아직 불러오는 중입니다. 잠시 뒤 다시 요청해 주세요.':'Your previous results are still loading. Try again in a moment.',
+    '상품 자료를 연결하는 중입니다.':'Connecting to product data.'
   });
   function rerenderPreviewAnswer(){
     if(!local||!previewAnswer)return;const {request,question}=previewAnswer;
@@ -371,10 +374,10 @@
   }
   function queuePublicDiscovery(bubble,result,request){
     if(!result.catalogRequested||!result.clothingConditions||result.needsClarification)return;
-    if(result.moreProducts){
-      for(const view of discoveryViews)for(const url of view.summary()?.productUrls||[])seenProductUrls.add(url);
-    }else seenProductUrls.clear();
-    publicDiscoveryPending.set(bubble,{excludeProductUrls:[...seenProductUrls],conditions:Object.freeze({...result.clothingConditions}),profile:discoveryProfile(request),generation});
+    if(!result.moreProducts)seenProductUrls.clear();
+    latestDiscovery?.moreButton?.remove();
+    latestDiscovery={excludeProductUrls:[...seenProductUrls],conditions:Object.freeze({...result.clothingConditions}),profile:discoveryProfile(request),generation};
+    publicDiscoveryPending.set(bubble,latestDiscovery);
     attachPublicDiscoveries();
   }
   function attachPublicDiscoveries(){
@@ -384,7 +387,19 @@
       if(bubble.querySelector('[data-stylist-discovery]')){publicDiscoveryPending.delete(bubble);continue;}
       const section=node('section');section.dataset.stylistDiscovery='';bubble.append(section);
       const view=window.A1ProductDiscoveryView.create(section,{requireProportionEvidence:Boolean(record.profile),includeApproved:true,cardOnly:true,pageSize:2});
-      if(view){discoveryViews.add(view);view.search(record.conditions,{profile:record.profile,requested:true,excludeProductUrls:record.excludeProductUrls});bubble.querySelector('[data-stylist-catalog-pending]')?.remove();publicDiscoveryPending.delete(bubble);}else section.remove();
+      if(!view){section.remove();continue;}
+      discoveryViews.add(view);
+      bubble.querySelector('[data-stylist-catalog-pending]')?.remove();publicDiscoveryPending.delete(bubble);
+      record.ready=Promise.resolve(view.search(record.conditions,{profile:record.profile,requested:true,excludeProductUrls:record.excludeProductUrls})).then(()=>{
+        if(record!==latestDiscovery||record.generation!==generation||!bubble.isConnected)return;
+        const urls=view.summary?.()?.productUrls||[];
+        for(const url of urls)seenProductUrls.add(url);
+        if(!urls.length)return;
+        const moreButton=node('button',t('다른 상품 보기'),'text-button');moreButton.type='button';moreButton.dataset.stylistMore='';
+        record.moreButton=moreButton;moreButton.disabled=busy;
+        moreButton.addEventListener('click',()=>{if(record===latestDiscovery)return submitMessage('다른 상품 보기');});
+        bubble.append(moreButton);
+      }).catch(()=>{});
     }
   }
   document.addEventListener('a1:public-beta-ready',()=>queueMicrotask(attachPublicDiscoveries));
@@ -397,7 +412,7 @@
     if (Array.isArray(result.advice)) { const list=node('ul'); for (const item of result.advice.slice(0,8)) if (typeof item?.text === 'string') list.append(node('li',item.text)); bubble.append(list); }
     const products = (Array.isArray(result.products)?result.products:[]).slice(0,12);
     if (products.length) for (const product of products) { const card = productCard(product); if (card) bubble.append(card); }
-    else if(result.catalogRequested&&!result.needsClarification&&!window.A1ProductDiscoveryView){const waiting=node('p',t('상품 자료 연결을 기다리고 있습니다. 코디 안내와 공식 판매처 검색은 바로 이용할 수 있습니다.'));waiting.dataset.stylistCatalogPending='';bubble.append(waiting);}
+    else if(result.catalogRequested&&!result.needsClarification&&!window.A1ProductDiscoveryView){const waiting=node('p',t('상품 자료를 연결하는 중입니다.'));waiting.dataset.stylistCatalogPending='';bubble.append(waiting);}
     const bodySuggestions=renderBodySuggestions(result);if(bodySuggestions)bubble.append(bodySuggestions);
     if (Array.isArray(result.searchLinks) && result.searchLinks.length) {
       const links = node('details',undefined,'stylist-search-links'); links.append(node('summary',t('공식 판매처에서 직접 찾기')),node('p',t('판매처 검색 연결 · 개별 상품 연동이 아닙니다.')));
@@ -418,13 +433,15 @@
     queuePublicDiscovery(bubble,result,request);
     bubble.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   }
-  form.addEventListener('submit',async event => {
-    event.preventDefault(); if (busy) return;
-    const message = $('#stylist-message').value.trim(); if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
+  form.addEventListener('submit',event=>{event.preventDefault();return submitMessage();});
+  async function submitMessage(followUp) {
+    if(busy)return;
+    const message = followUp ?? $('#stylist-message').value.trim(); if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
+    const isMore=local&&window.A1ShoppingConversation?.requestIntent(message)==='more';
     const token = generation, externalAI = false, analysis = $('#stylist-analysis-consent').checked;
     const values = Object.fromEntries(new FormData(form));
     const preferences = Object.fromEntries(['gender','style','category','currency','destination'].map(name=>[name,values[name]])); preferences.budget=values.budget===''?null:Number(values.budget);
-    if(preferences.budget!==null&&(!Number.isFinite(preferences.budget)||preferences.budget<=0||preferences.budget>100000000)){status('예산은 0보다 큰 금액으로 입력하거나 비워두세요.',true);const details=form.elements.budget.closest?.('details');if(details)details.open=true;form.elements.budget.focus();return;}
+    if(!isMore&&preferences.budget!==null&&(!Number.isFinite(preferences.budget)||preferences.budget<=0||preferences.budget>100000000)){status('예산은 0보다 큰 금액으로 입력하거나 비워두세요.',true);const details=form.elements.budget.closest?.('details');if(details)details.open=true;form.elements.budget.focus();return;}
     const request = {message,language:I.language,preferences,intent:values.intent,history:conversations.slice(-4).map(item=>({...item,content:item.content.slice(0,1200)})),consents:{externalAI,analysis}};
     if(local){request.previewPreviousNeeds=previewNeeds?{...previewNeeds}:null;request.previewControlEdits=[...previewControlEdits];}
     if (analysis) {
@@ -434,18 +451,23 @@
     }
     setBusy(true); status('기기 안에서 요청한 스타일 조건을 확인하고 있습니다.');
     try {
+      if(isMore&&latestDiscovery){
+        if(!latestDiscovery.ready){status('이전 상품을 아직 불러오는 중입니다. 잠시 뒤 다시 요청해 주세요.',true);return;}
+        await latestDiscovery.ready;
+        if(token!==generation)return;
+      }
       const result = await api('POST',request); if(token!==generation)return;
       protectResponse(result);
       $('#stylist-welcome')?.remove();
       const question=node('article',undefined,'stylist-message is-user');question.dataset.i18nIgnore='';question.append(node('h3',t('나의 질문')),node('p',message));chat.append(question);
-      if (local){previewAnswer={request,question:message};if(result.catalogRequested&&result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
+      if (local){previewAnswer={request,question:message};if(result.catalogRequested&&result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};if(!result.moreProducts)for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
       renderAnswer(result,request.intent,request); conversations.push({role:'user',content:message},{role:'assistant',content:typeof result.reply==='string'?result.reply.slice(0,1200):''});while(conversations.length>8)conversations.shift();
-      if(!result.needsClarification)$('#stylist-message').value='';
+      if(!result.needsClarification&&followUp===undefined)$('#stylist-message').value='';
       status(result.needsClarification?'조건을 확인한 뒤 다시 보내주세요. 상품 추천과 판매처 검색은 준비하지 않았습니다.':'무료 스타일 안내를 준비했습니다. 실제 GPT를 호출하지 않았습니다.',result.needsClarification===true);
     } catch(error) {
       if(token===generation){const source=errorMessage(error);if(error.status===401||error.status===403)clearConversation({resetProfile:false,clearMetrics:true});status(source,true);}
     } finally {if(token===generation)setBusy(false);}
-  });
+  }
   if(local)for(const name of ['gender','style','category','budget','currency','destination'])for(const type of ['input','change'])form.elements[name].addEventListener(type,()=>previewControlEdits.add(name));
   $('#stylist-clear').addEventListener('click',()=>{clearConversation();status('대화를 지웠습니다. 진행 중인 요청과 체형 참고 수치도 제거했습니다.');});
   $('#stylist-analysis-consent').addEventListener('change',()=>{if(!$('#stylist-analysis-consent').checked){clearConversation();status('체형 수치 사용 동의를 철회했습니다. 대화와 진행 중인 요청을 지웠습니다.');}else ratioInputs();});
