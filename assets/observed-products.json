@@ -215,6 +215,24 @@
         "M",
         "L"
       ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "S",
+            "length": 62
+          },
+          {
+            "size": "M",
+            "length": 64
+          },
+          {
+            "size": "L",
+            "length": 66
+          }
+        ]
+      },
       "productUrl": "https://www.29cm.co.kr/products/3487996",
       "sourceUrl": "https://www.29cm.co.kr/products/3487996",
       "checkedAt": 1794913605000,
