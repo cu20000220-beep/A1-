@@ -23,7 +23,8 @@ function fixture({ webgl = false, Pose } = {}) {
     get id() { return this._id; }
     addEventListener(name, callback) { const callbacks = this.listeners.get(name) || []; callbacks.push(callback); this.listeners.set(name, callbacks); }
     async emit(name, detail = {}) { for (const callback of this.listeners.get(name) || []) await callback({ type: name, target: this, preventDefault() {}, ...detail }); }
-    append(...items) { this.children.push(...items); }
+    append(...items) { for (const item of items) item.parent = this; this.children.push(...items); }
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter(item => item !== this); }
     after(...items) { this.append(...items); }
     before(...items) { this.append(...items); }
     replaceChildren(...items) { this.children = [...items]; }
@@ -169,4 +170,37 @@ test('stalled decoding times out, remains replaceable, and duplicate initializat
   assert.equal(f.get('ai-photo').listeners.get('change').length, handlers);
   f.settings.decode = 'ok'; await f.choose(jpg);
   assert.equal(f.get('ai-analyze').disabled, false);
+});
+
+
+test('a stalled model script is removed and a new photo can cancel the retry', async () => {
+  const f = fixture({ webgl: true });
+  await f.choose(jpg);
+  const first = f.get('ai-form').emit('submit');
+  await flush();
+  const oldScript = f.document.head.children[0];
+  const timer = [...f.timers.values()].find(item => item.delay === 45000);
+  assert.ok(timer, 'a script request has a deadline even without a browser error event');
+  timer.callback();
+  await first;
+  assert.match(f.get('ai-status').textContent, /AI 분석 실행 파일/);
+  assert.equal(f.document.head.children.length, 0);
+  assert.equal(f.get('ai-photo-reference').open, true);
+
+  const retry = f.get('ai-form').emit('submit');
+  await flush();
+  const newScript = f.document.head.children[0];
+  assert.ok(newScript);
+  assert.notEqual(newScript, oldScript);
+  assert.equal(f.get('ai-photo').disabled, false);
+  await f.choose({ ...jpg, name: 'replacement.jpg' });
+  await retry;
+  assert.equal(f.get('ai-output').attributes['aria-busy'], 'false');
+  assert.match(f.get('ai-file-info').textContent, /replacement.jpg/);
+  assert.equal(f.get('ai-result').hidden, true);
+  assert.equal(f.get('ai-analyze').disabled, false);
+  newScript.onerror();
+  await flush();
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });

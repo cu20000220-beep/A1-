@@ -156,11 +156,14 @@
     return patches;
   }
 
-  function outfitSilhouette(pixels, crop, category) {
+  function outfitSilhouette(pixels, crop, category, centerOpening) {
     const {left, top, width, height} = crop;
     const lower = category === 'bottoms';
     if (width < 24 || height < 24 || !['tops', 'bottoms', 'outerwear'].includes(category)) return null;
-    const solid = (x, y) => pixels.data[((y + top) * pixels.width + x + left) * 4 + 3] >= 160;
+    const solid = (x, y) => {
+      const gap = centerOpening?.(y);
+      return (gap && x >= gap.left && x <= gap.right) || pixels.data[((y + top) * pixels.width + x + left) * 4 + 3] >= 160;
+    };
     const middle = Math.floor(width / 2), rows = [];
     // A center-connected span omits sleeves with a gap between them and the
     // body, and keeps a wide trouser leg from being mistaken for the waistband.
@@ -188,6 +191,100 @@
       if (consecutive === stabilizer) return {x, y: y - stabilizer + 1, span};
     }
     return null;
+  }
+
+  function stableCenterOpening(width, height, alpha) {
+    const middle = Math.floor(width/2), rows = new Map();
+    function opening(y) {
+      if (rows.has(y)) return rows.get(y);
+      let left = middle, right = middle, gap = null;
+      if (!alpha(middle,y)) {
+        while (left > 0 && !alpha(left-1,y) && middle-left <= width*.08) left--;
+        while (right+1 < width && !alpha(right+1,y) && right-middle <= width*.08) right++;
+        const size = right-left+1, panel = Math.max(5,Math.floor(width*.10));
+        if (size >= 3 && size <= width*.13 && Math.abs(left+right-2*middle) <= width*.045 &&
+            left >= panel && right+panel < width) {
+          let bounded = true;
+          for(let i=1;i<=panel && bounded;i++) bounded=alpha(left-i,y)&&alpha(right+i,y);
+          if (bounded) gap={left,right};
+        }
+      }
+      rows.set(y,gap);
+      return gap;
+    }
+    // Only a narrow opening consistently bounded by both front panels is
+    // treated as a single torso for landmark estimation. Raster alpha is
+    // never changed, including in the actual rendering path.
+    const row = opening(Math.round(height*.65));
+    if (!row) return null;
+    for (let i=0;i<13;i++) {
+      const gap=opening(Math.round(height*(.44+i*.035)));
+      if (!gap || Math.abs(gap.left-row.left)>width*.035 || Math.abs(gap.right-row.right)>width*.035) return null;
+    }
+    return opening;
+  }
+
+  // Source landmarks for a front-facing transparent garment with two
+  // visibly separate sleeves. No person, generated pixels, or remote analysis.
+  function isolatedGarmentPose(pixels, category) {
+    const {width, height, data} = pixels || {};
+    if (!data || !Number.isInteger(width) || !Number.isInteger(height) ||
+        width < 48 || height < 48 || width > 1600 || height > 1600 ||
+        data.length !== width * height * 4 || !['tops', 'outerwear'].includes(category)) return null;
+    const alpha = (x,y) => data[(y*width+x)*4+3] >= 160;
+    const opening=category==='outerwear'?stableCenterOpening(width,height,alpha):null;
+    const body = outfitSilhouette(pixels, {left: 0, top: 0, width, height}, category, opening);
+    if (!body) return null;
+    const sections = [];
+    for (let i = 0; i < 29; i++) {
+      const y = Math.round(height * (.40 + i * .019)), runs = [];
+      const gap = opening?.(y);
+      let start = -1;
+      for (let x = 0; x <= width; x++) {
+        const solid = x < width && (alpha(x,y) || gap && x>=gap.left && x<=gap.right);
+        if (solid && start < 0) start = x;
+        if (!solid && start >= 0) {
+          if (x - start >= Math.max(3, width * .023)) runs.push({start, end:x, x:(start + x) / 2, span:x-start});
+          start = -1;
+        }
+      }
+      if (runs.length !== 3) continue;
+      const [left, torso, right] = runs;
+      if (Math.abs(torso.x - body.x) > body.span * .12 || torso.span < body.span * .67 || torso.span > body.span * 1.22 ||
+          [left, right].some(run => run.span < body.span * .12 || run.span > body.span * .54) ||
+          Math.min(torso.start-left.end, right.start-torso.end) < width*.016 ||
+          Math.abs((torso.x-left.x)-(right.x-torso.x)) > body.span*.20) continue;
+      sections.push({y,left,right,i});
+    }
+    const last = sections.at(-1);
+    if (!last || last.y < height*.66 || last.i >= 27) return null;
+    // A final continuous segment is required; visible gaps or one sleeve
+    // folded over the torso must not produce fabricated cuff positions.
+    const tail = [last];
+    for (let i = sections.length-2; i >= 0 && sections[i].i === tail[0].i-1; i--) tail.unshift(sections[i]);
+    if (tail.length < 5) return null;
+    if (['left','right'].some(side => Math.abs(last[side].x - tail.at(-3)[side].x) > body.span*.10)) return null;
+    const below = [last.y + Math.ceil(height*.024), last.y + Math.ceil(height*.04)];
+    // A real cuff must end against transparency while the bodice continues.
+    // Otherwise this could be the hem ending before a long or occluded sleeve.
+    if (!below.every(y => y < height && (alpha(Math.floor(body.x),y) || opening?.(y)) &&
+        ['left','right'].every(side => {
+          const run = last[side];
+          return [run.x-run.span*.18,run.x,run.x+run.span*.18].every(x => !alpha(Math.floor(x),y));
+        }))) return null;
+    const points = [], add = (id,x,y) => { points[id] = {x,y,visibility:1}; };
+    const shoulderY = body.y + height*.075;
+    const hipY = Math.max(shoulderY + height*.55, Math.min(height*.86,last.y-height*.025));
+    for (const [side, id, direction] of [['left',11,-1],['right',12,1]]) {
+      const shoulder = {x:body.x + direction*body.span*.43,y:shoulderY};
+      const cuff = {x:(last[side].x + tail.at(-2)[side].x)/2,y:last.y};
+      const elbow = mix(shoulder,cuff,.53);
+      add(id, shoulder.x, shoulder.y);
+      add(id+2, elbow.x, elbow.y);
+      add(id+4, cuff.x, cuff.y);
+      add(id+12, body.x + direction*body.span*.41, hipY);
+    }
+    return frame(points) ? points : null;
   }
 
   function outfitPlacement(garment, source, category, {silhouette, fit, cropTop = 0} = {}) {
@@ -262,7 +359,7 @@
     return canvas;
   }
 
-  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitSilhouette, outfitPlacement};
+  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitSilhouette, outfitPlacement, isolatedGarmentPose};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A1GarmentMesh = Object.freeze(api);
 })(globalThis);

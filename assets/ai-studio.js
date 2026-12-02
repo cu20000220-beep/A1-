@@ -25,7 +25,15 @@
   let fileParams = {};
 
   window.A1PhotoProportions = Object.freeze({ proportions: () => analysis?.photoProportions || null });
+  const analysisStages = Object.freeze({
+    library: 'AI 분석 실행 파일을 불러오지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
+    runtime: 'AI 모델 또는 WASM을 시작하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
+    inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다른 사진으로 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.'
+  });
   window.A1I18n?.register({
+    [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
+    [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
+    [analysisStages.inference]: 'AI could not process the photo landmarks. Try another photo or use the photo-only 2D preview.',
     'AI 분석에는 인터넷 연결과 WebGL이 필요합니다. 사진 선택 후 AI 분석 없이 내 사진으로 2D 미리보기도 사용할 수 있습니다.': 'AI analysis requires an internet connection and WebGL. After choosing a photo, you can also use the photo-only 2D preview without AI analysis.',
     'AI 분석 없이 내 사진으로 2D 미리보기': 'Preview my photo in 2D without AI analysis',
     'AI 분석이 안 되거나 기다리지 않으려면 얼굴 아래로 자른 사진을 직접 사용할 수 있습니다. 체형 수치나 신체 기준점은 만들지 않습니다.': 'If AI analysis is unavailable or you do not want to wait, use a photo cropped below the face. No body measurements or landmarks are created.',
@@ -101,7 +109,6 @@
     const fit = $('#ai-analyze-fit');
     if (fit) fit.disabled = $('#ai-analyze').disabled;
     text($('#ai-analyze'), busy ? 'AI 분석 중…' : analysis ? '무료 분석 완료' : '무료로 사진 분석하기');
-    $('#ai-photo').disabled = busy;
     if (referencePanel) referencePanel.hidden = !photograph;
     if (referenceApply) referenceApply.disabled = !photograph || !referenceConsent.checked;
     $('#ai-clear').disabled = !photograph && !analysis && !photoReference && !busy && !pendingPhoto;
@@ -200,13 +207,17 @@
   function loadLibrary() {
     if (window.Pose) return Promise.resolve();
     if (libraryPromise) return libraryPromise;
-    libraryPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = new URL('pose.js', vendor).href;
-      script.onload = () => window.Pose ? resolve() : reject(new Error('AI 모델 실행 파일을 열지 못했습니다.'));
-      script.onerror = () => { script.remove(); reject(new Error('AI 모델을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해주세요.')); };
+    const script = document.createElement('script');
+    script.src = new URL('pose.js', vendor).href;
+    libraryPromise = timeout(new Promise((resolve, reject) => {
+      script.onload = () => window.Pose ? resolve() : reject(new Error(analysisStages.library));
+      script.onerror = () => reject(new Error(analysisStages.library));
       document.head.append(script);
-    }).catch(error => { libraryPromise = null; throw error; });
+    }), 45000, analysisStages.library).catch(error => {
+      script.remove();
+      libraryPromise = null;
+      throw error;
+    }).finally(() => { script.onload = script.onerror = null; });
     return libraryPromise;
   }
 
@@ -218,10 +229,10 @@
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
-  function timeout(promise, milliseconds) {
+  function timeout(promise, milliseconds, message = 'AI 분석 시간이 길어졌습니다. 다른 앱을 닫고 페이지를 새로고침한 뒤 다시 시도해주세요.') {
     let timer;
     return Promise.race([promise, new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('AI 분석 시간이 길어졌습니다. 다른 앱을 닫고 페이지를 새로고침한 뒤 다시 시도해주세요.')), milliseconds);
+      timer = setTimeout(() => reject(new Error(message)), milliseconds);
     })]).finally(() => clearTimeout(timer));
   }
 
@@ -455,36 +466,40 @@
     if (!photograph) return;
     const source = photograph;
     const token = revision;
-    const run = { cancelled: false, work: null };
+    const run = { work: null };
     run.cancellation = new Promise((_, reject) => {
-      run.cancel = () => { run.cancelled = true; reject(new Error('분석을 취소했습니다.')); };
+      run.cancel = () => reject(new Error('분석을 취소했습니다.'));
     });
     // Static asset downloads may finish, but cancellation releases the UI now.
-    const wait = (promise, milliseconds) => timeout(Promise.race([promise, run.cancellation]), milliseconds);
+    const wait = (promise, milliseconds, message) => timeout(Promise.race([promise, run.cancellation]), milliseconds, message);
     activeRun = run;
-    let pose;
+    let pose, stage = 'validation', resultError;
     busy = true;
     controls();
     try {
       checkWebGL();
       if (!advisor?.analyzePose) throw new Error('AI 분석 실행 파일을 불러오지 못했습니다. 페이지를 새로고침해주세요.');
+      stage = 'library';
       status('무료 AI 모델을 불러오는 중입니다. 첫 실행에는 시간이 걸릴 수 있어요.');
-      await wait(loadLibrary(), 45000);
+      await Promise.race([loadLibrary(), run.cancellation]);
       if (token !== revision) return;
+      stage = 'runtime';
       pose = createPose();
       let points;
       pose.onResults(result => { points = bodyLandmarks(result.poseLandmarks); });
       run.work = pose.initialize();
-      await wait(run.work, 90000);
+      await wait(run.work, 90000, analysisStages.runtime);
       if (token !== revision) return;
+      stage = 'inference';
       status('AI가 사진 속 어깨·골반·다리 기준점을 찾고 있습니다.');
       run.work = pose.reset();
-      await wait(run.work, 10000);
+      await wait(run.work, 10000, analysisStages.inference);
       run.work = pose.send({image: source});
-      await wait(run.work, 45000);
+      await wait(run.work, 45000, analysisStages.inference);
       if (token !== revision) return;
+      stage = 'result';
       const result = advisor.analyzePose(points, source.width, source.height);
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) { resultError = result.error; throw new Error(resultError); }
       drawResult(source, points);
       analysis = result;
       photoReference = false;
@@ -499,9 +514,12 @@
       eraseCanvas(source);
       photograph = null;
     } catch (error) {
-      if (token === revision) eraseCanvas($('#ai-clean-canvas'));
-      if (token === revision) status(error.message?.includes('WebGL') || error.message?.includes('사진') || error.message?.includes('AI') ? error.message : '사진을 분석하지 못했습니다. 정면 전신 사진으로 다시 시도하거나 페이지를 새로고침해주세요.', true);
-      if (token === revision && photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }
+      if (token === revision) {
+        eraseCanvas($('#ai-clean-canvas'));
+        const message = stage === 'validation' ? error.message : resultError || analysisStages[stage];
+        status(message || analysisStages.inference, true);
+        if (photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }
+      }
     } finally {
       if (pose) {
         // Do not destroy WASM memory while an outstanding operation is using it.

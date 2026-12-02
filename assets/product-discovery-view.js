@@ -291,9 +291,8 @@
  function hasRequestedConditions(conditions){
   if(!conditions||typeof conditions!=='object'||Array.isArray(conditions))return false;
   const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',style:'all',gender:'all',occasion:'all'};
-  return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value)
-   ||Number.isFinite(conditions.budget)&&conditions.budget>0
-   ||typeof conditions.size==='string'&&conditions.size.trim()!=='';
+  // Size and budget refine clothing requests without identifying what to show.
+  return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value);
  }
  function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false,compareObserved=false}={}){
   if(!target||target.dataset.discoveryView)return null;
