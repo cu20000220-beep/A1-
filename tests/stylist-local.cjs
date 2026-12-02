@@ -19,7 +19,7 @@ class Element {
   scrollIntoView(){this.scrolled=true;}
   focus(){this.focused=true;}
 }
-function setup({view=true}={}){
+function setup({view=true,results=null}={}){
   const document=new Element('document');document.root=true;document.createElement=tag=>new Element(tag);document.hidden=false;
   const mount=(id,tag='div',parent=document)=>{const el=new Element(tag);el.id=id;parent.append(el);return el;};
   const form=mount('stylist-form','form');form.elements={};
@@ -38,9 +38,17 @@ function setup({view=true}={}){
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id);},navigator:{}};
   vm.createContext(context);
   vm.runInContext(read('shopping-query.js'),context);window.A1ShoppingQuery=context.A1ShoppingQuery;
+  vm.runInContext(read('shopping-conversation.js'),context);window.A1ShoppingConversation=context.A1ShoppingConversation;
   vm.runInContext(read('local-fashion-core.js'),context);
   vm.runInContext(read('i18n-stylist.js'),context);
-  function attachView(){window.A1ProductDiscoveryView={create(target,options){return{target,search(conditions,flags){searches.push({conditions:JSON.parse(JSON.stringify(conditions)),flags,options});},dispose(){}};}};}
+  function attachView(){window.A1ProductDiscoveryView={create(target,options){
+    let productUrls=[];
+    return{target,search(conditions,flags){
+      searches.push({conditions:JSON.parse(JSON.stringify(conditions)),flags,options});
+      if(!results)return;
+      return Promise.resolve(results(conditions,flags)).then(urls=>{productUrls=urls;});
+    },summary(){return {productUrls};},dispose(){}};
+  }};}
   if(view)attachView();
   vm.runInContext(read('stylist.js'),context);
   const message=document.querySelector('#stylist-message'),chat=document.querySelector('#stylist-chat');
@@ -92,4 +100,41 @@ test('garment questions stay advisory while explicit garment recommendations tak
   const answer=await f.send(message);assert.equal(f.searches.length,0,message);assert.equal(answer.querySelector('[data-stylist-discovery]'),null,message);
  }
  await f.send('어울리는 색의 셔츠 추천해줘');assert.equal(f.searches.length,1);assert.equal(f.searches[0].conditions.type,'shirt');assert.equal(f.searches[0].flags.requested,true);assert.equal(f.requests.length,0);
+});
+
+test('other-product button and typed reply keep the accepted conditions and never re-show earlier pages',async()=>{
+ const catalog=['https://example.test/1','https://example.test/2','https://example.test/3'];
+ const f=setup({results:(_conditions,flags)=>catalog.filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+ let answer=await f.send('남성 검정 출근 바지 20만원 이하 사이즈 M');
+ let more=answer.querySelector('[data-stylist-more]');
+ assert.ok(more);assert.equal(more.type,'button');assert.equal(f.searches[0].options.cardOnly,true);
+ await f.change('budget','150000');
+ f.message.value='아직 보내지 않은 입력';
+ await more.dispatchEvent({type:'click'});
+ assert.equal(f.message.value,'아직 보내지 않은 입력');
+ assert.equal(answer.querySelector('[data-stylist-more]'),null);
+ assert.deepEqual(f.searches[1].conditions,f.searches[0].conditions);
+ assert.deepEqual(Array.from(f.searches[1].flags.excludeProductUrls),catalog.slice(0,2));
+ answer=await f.send('다른 거');
+ assert.deepEqual(f.searches[2].conditions,f.searches[0].conditions);
+ assert.deepEqual(Array.from(f.searches[2].flags.excludeProductUrls),catalog);
+ assert.equal(answer.querySelector('[data-stylist-more]'),null);
+ assert.equal(answer.textContent.includes('공식 판매처에서 직접 찾기'),false);
+ // The (unused) budget edit still applies to an explicitly submitted search.
+ await f.send('그 조건으로 찾아주세요');
+ assert.equal(f.searches[3].conditions.budget,150000);
+});
+
+test('rapid typed follow-up waits for the current page before excluding its items',async()=>{
+ let finish;
+ const f=setup({results:(_conditions,flags)=>flags.excludeProductUrls.length?[]:new Promise(resolve=>{finish=resolve;})});
+ const first=await f.send('검정 티셔츠 추천해줘');
+ assert.equal(first.querySelector('[data-stylist-more]'),null);
+ const pending=f.send('다른 거 보여줘');
+ await Promise.resolve();
+ assert.equal(f.searches.length,1);
+ finish(['https://example.test/1']);
+ await pending;
+ assert.equal(f.searches.length,2);
+ assert.deepEqual(Array.from(f.searches[1].flags.excludeProductUrls),['https://example.test/1']);
 });
