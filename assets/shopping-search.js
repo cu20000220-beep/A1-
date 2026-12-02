@@ -111,7 +111,7 @@
  const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;},tx=(s,t)=>I.setText($(s),t);
 
  const discoveryTarget=$('#shopping-discovery');
- const discoveryView=window.A1ProductDiscoveryView.create(discoveryTarget,{requireProportionEvidence:true});
+ const discoveryView=window.A1ProductDiscoveryView.create(discoveryTarget,{requireProportionEvidence:true,compareObserved:true});
  const proportionControl=window.A1ProportionControls?.create($('#shopping-proportion-input'),$('#shopping-analysis-consent'),()=>{
   renderCatalog();
  });
