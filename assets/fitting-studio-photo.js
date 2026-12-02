@@ -39,7 +39,10 @@
     '사진 피팅 다시 시도': 'Retry photo fitting',
     '실행 파일 연결이 지연되어 준비를 중단했습니다. 페이지를 새로고침한 뒤 다시 여세요. 선택한 사진은 다시 선택해야 합니다.': 'The viewer files took too long to load. Reload this page and reopen the tools. Any selected photo must be selected again.',
     '실행 파일 초기화에 실패했습니다. 페이지를 새로고침한 뒤 다시 여세요. 선택한 사진은 다시 선택해야 합니다.': 'The viewer files could not initialize. Reload this page and reopen the tools. Any selected photo must be selected again.',
-    '페이지 새로고침': 'Reload page'
+    '페이지 새로고침': 'Reload page',
+    '원하는 의류 조건': 'Your clothing preferences',
+    '요청한 조건의 의류 추천': 'Clothing for your requested preferences',
+    '내 사진과 선택한 의류 2D 미리보기': '2D preview with my photo and selected garment'
   });
   const allowed = () => Boolean(window.A1Preview || window.A1PublicLocal?.mode === 'server-public-local' || window.A1PublicBeta?.mode === 'server-free-beta-local');
   function productHandoff() {
@@ -66,6 +69,58 @@
     element.setAttribute('tabindex', '-1');
     element.scrollIntoView({ block: 'start', behavior: 'auto' });
     element.focus({ preventScroll: true });
+  }
+  function showFlowSection(target) {
+    const lab = mount.querySelector('#lab-root');
+    if (!lab) return;
+    const analysis = lab.querySelector('#ai-studio');
+    const fitting = lab.querySelector('#lab-fitting');
+    const preferences = lab.querySelector('#lab-preferences')?.closest('section');
+    const catalog = lab.querySelector('#lab-catalog');
+    const personal = lab.querySelector('#studio-personal-workbench');
+    // The shared template also contains internal diagram/research screens.
+    // Keep their DOM for existing cleanup handlers, but never expose them in
+    // this public studio, including Preview mode and language rerenders.
+    for (const child of lab.children) {
+      if (child === personal) {
+        // The bridge owns this hidden flag: fittingTarget() uses it as a
+        // readiness check, and prepareDefault() is intentionally one-shot.
+        // Routing must never invalidate an already prepared MODEL A/B canvas.
+        if (target === 'fitting') child.style.removeProperty('display');
+        else child.style.setProperty('display', 'none', 'important');
+        continue;
+      }
+      const section = child === analysis ? 'analysis' : child === fitting ? 'fitting'
+        : child === preferences || child === catalog ? 'recommendations' : null;
+      const visible = section === target;
+      child.hidden = !visible;
+      if (visible) child.style.removeProperty('display');
+      else child.style.setProperty('display', 'none', 'important');
+    }
+    const portrait = personal?.querySelector('#studio-personal-model');
+    if (portrait) {
+      // Keep MODEL A/B choice, image and retry controls accessible; the shared
+      // workbench's chat and broad preference UI are separate from fitting.
+      for (const child of personal.children) {
+        const gallery = child === portrait || child.contains(portrait);
+        if (!gallery) child.style.setProperty('display', 'none', 'important');
+        else if (child !== portrait) {
+          for (const sibling of child.children) if (sibling !== portrait) sibling.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }
+    for (const child of fitting?.children || []) {
+      if (child.id === 'lab-local-photo-fitting' || child.tagName === 'H2') continue;
+      child.hidden = true; child.style.setProperty('display', 'none', 'important');
+    }
+    for (const selector of ['#lab-fixtures', '#lab-show-all', '#lab-reload-image', '#lab-open-compare']) {
+      const control = lab.querySelector(selector);
+      if (control) { control.hidden = true; control.disabled = true; control.style.setProperty('display', 'none', 'important'); }
+    }
+    for (const [section, title] of [[preferences, '원하는 의류 조건'], [catalog, '요청한 조건의 의류 추천'], [fitting, '내 사진과 선택한 의류 2D 미리보기']]) {
+      const heading = section?.querySelector(':scope > h2');
+      if (heading) I.setText(heading, title);
+    }
   }
   function loadScript(path) {
     if (scripts.has(path)) return scripts.get(path);
@@ -170,6 +225,7 @@
       }
       if (token !== revision) return false;
       host.dataset.state = 'ready';
+      showFlowSection(target);
       mount.hidden = false;
       delete status.dataset.errorCode;
       message(currentAnalysis()
@@ -221,6 +277,14 @@
     });
   }
   document.addEventListener('a1:studio-photo-open', event => open(event.detail?.target));
+  document.addEventListener('a1:lab-navigate', event => {
+    if (!mounted) return;
+    if (event.detail?.target === '#lab-preferences') showFlowSection('recommendations');
+    else if (['#lab-local-photo-fitting', '#lab-fitting'].includes(event.detail?.target)) showFlowSection('fitting');
+  });
+  document.addEventListener('a1:catalog-fitting-selected', () => {
+    if (mounted) showFlowSection('fitting');
+  });
   document.addEventListener('a1:analysis-cleared', () => {
     if (mounted) message('사진을 선택한 뒤 AI 분석 또는 AI 분석 없이 내 사진으로 2D 미리보기를 이용하세요.');
   });
