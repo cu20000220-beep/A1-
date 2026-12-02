@@ -529,6 +529,10 @@ function initializeProductLab(){
   '공개 라이선스 상품 사진 · 내 사진 사용에는 별도 동의가 필요합니다.':'Publicly licensed product photograph · using your own photo requires separate consent.',
   '운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'The operator authorized product-image display and local 2D placement. Personal-photo consent is separate; this is not a separately verified retailer contract.',
   '판매처 원격 상품사진 · 브라우저에서 이미지 처리가 허용되는 경우에만 배치할 수 있습니다.':'Remote seller product photo · placement requires the image to permit processing in this browser.',
+  '자세 맞춤 2D가 준비됐습니다. 동의한 뒤 피팅을 실행하세요.':'Pose-aligned 2D is ready. Give consent before running the preview.',
+  '소매나 자세 기준점을 확인할 수 없어 기본 사진 겹치기만 가능합니다.':'Sleeve or pose landmarks could not be verified. Only a basic photo overlay is available.',
+  '자세에 맞춰 소매와 몸통을 정렬한 2D 미리보기입니다. 실제 핏이나 원단 움직임은 재현하지 않습니다.':'This 2D preview aligns the sleeves and torso with the pose. It does not simulate fit or fabric movement.',
+  '이 상품은 자세 맞춤을 적용할 수 없어 기본 사진 겹치기로 표시합니다.':'Pose alignment is unavailable for this item. Showing a basic photo overlay.',
   '사이즈와 최종 가격은 판매처에서 확인하세요.':'Check available sizes and the final price at the retailer.',
   '판매처 표기 옵션 {size}':'Retailer-listed option {size}',
   '의류 종류와 사진의 자세를 참고해 배치합니다. 위치와 크기를 조절할 수 있으며 실제 치수·핏을 판정하지 않습니다.':'Starting placement uses the garment type and body pose. You can adjust position and scale. It does not determine measurements or fit.'
@@ -590,7 +594,7 @@ function initializeProductLab(){
   if(lastTarget!=='photo'||lastTarget!==fitTarget.value)resetFitTarget();
  });
  function eraseLocalResult(){
-  const result=$('#lab-local-photo-result');delete result.dataset.productId;delete result.dataset.outfitIds;delete result.dataset.fitTarget;
+  const result=$('#lab-local-photo-result');delete result.dataset.productId;delete result.dataset.outfitIds;delete result.dataset.fitTarget;delete result.dataset.poseAlignment;
   localPhotoCanvas.width=localPhotoCanvas.height=1;$('#lab-local-photo-result').hidden=true;
   releasePoseLayers();
  }
@@ -613,9 +617,24 @@ function initializeProductLab(){
  }
  async function preparePoseFit(){
   const renderer=window.A1GarmentMesh,estimator=window.A1GarmentPose;
-  if(!renderer||!estimator||localCatalogProduct&&!['tops','outerwear'].includes(localCatalogProduct.category))return;
-  if(localCatalogProduct?.imageKind==='isolated-garment')return;
-  const source=fittingSource(),target=fittingPose(source);
+  if(!renderer||!preparedGarment||localCatalogProduct&&!['tops','outerwear'].includes(localCatalogProduct.category))return;
+  const source=fittingSource();if(!source)return;
+  const target=fittingPose(source);
+  if(localCatalogProduct?.imageKind==='isolated-garment'){
+   if(renderer.usablePose(target)){
+    try{
+     const {width,height}=preparedGarment;
+     const pixels=preparedGarment.getContext('2d').getImageData(0,0,width,height);
+     const anchors=renderer.isolatedGarmentPose(pixels,localCatalogProduct.category);
+     const mesh=anchors&&renderer.makeMesh(width,height,anchors,target);
+     if(mesh)poseFit={mesh,target,baseline:fittingControls(),isolated:true};
+    }catch{/* Unknown silhouettes fall back to the labelled basic preview. */}
+   }
+   localMessage(poseFit?.isolated?'자세 맞춤 2D가 준비됐습니다. 동의한 뒤 피팅을 실행하세요.':
+    '소매나 자세 기준점을 확인할 수 없어 기본 사진 겹치기만 가능합니다.');
+   return;
+  }
+  if(!estimator)return;
   if(!renderer.usablePose(target))return;
   const controller=new AbortController(), image=localGarment, garment=preparedGarment, baseline=fittingControls();
   const deadline=setTimeout(()=>controller.abort(),25000);
@@ -1047,10 +1066,13 @@ function initializeProductLab(){
     for(const {canvas,left,top} of handPatches||[])ctx.drawImage(canvas,left*scale,top*scale,canvas.width*scale,canvas.height*scale);
    }
    ctx.restore();
-   const footer=Math.max(28,localPhotoCanvas.width/25);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(0,localPhotoCanvas.height-footer,localPhotoCanvas.width,footer);ctx.fillStyle='#253b25';ctx.font=Math.max(11,localPhotoCanvas.width/45)+'px sans-serif';ctx.fillText(portrait?'MODEL A/B / ORIGINAL GARMENT 2D PREVIEW':'LOCAL PHOTO OVERLAY / NOT AI TRY-ON',8,localPhotoCanvas.height-footer*.3);
+   const footer=Math.max(28,localPhotoCanvas.width/25);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(0,localPhotoCanvas.height-footer,localPhotoCanvas.width,footer);ctx.fillStyle='#253b25';ctx.font=Math.max(11,localPhotoCanvas.width/45)+'px sans-serif';ctx.fillText(poseFit?.isolated?'POSE-ALIGNED 2D / NOT ACTUAL FIT':portrait?'MODEL A/B / ORIGINAL GARMENT 2D PREVIEW':'LOCAL PHOTO OVERLAY / NOT AI TRY-ON',8,localPhotoCanvas.height-footer*.3);
    if(localCatalogProduct)$('#lab-local-photo-result').dataset.productId=localCatalogProduct.id;
    $('#lab-local-photo-result').dataset.fitTarget=fitTarget.value;
-   $('#lab-local-photo-result').hidden=false;localMessage(portrait?portraitResultText:poseFit?'자세를 반영한 2D 피팅 · 소매와 몸통을 맞췄습니다.':photoResultText);if(showResult)reveal('#lab-local-photo-result');
+   const alignment=poseFit?.isolated?'자세에 맞춰 소매와 몸통을 정렬한 2D 미리보기입니다. 실제 핏이나 원단 움직임은 재현하지 않습니다.':
+    localCatalogProduct?.imageKind==='isolated-garment'?'이 상품은 자세 맞춤을 적용할 수 없어 기본 사진 겹치기로 표시합니다.':null;
+   $('#lab-local-photo-result').dataset.poseAlignment=poseFit?'mesh':'overlay';
+   $('#lab-local-photo-result').hidden=false;localMessage(alignment||(portrait?portraitResultText:poseFit?'자세를 반영한 2D 피팅 · 소매와 몸통을 맞췄습니다.':photoResultText));if(showResult)reveal('#lab-local-photo-result');
   }catch{eraseLocalResult();localMessage('의류 미리보기를 그리지 못했습니다. 사진을 다시 선택해주세요.');}
  }
  $('#lab-garment-photo').addEventListener('change',async()=>{
@@ -1101,3 +1123,4 @@ if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded'
 document.addEventListener('a1:lab-mounted',initializeProductLab);
 document.addEventListener('a1:public-beta-ready',initializeProductLab);
 document.addEventListener('a1:public-local-ready',initializeProductLab);
+
