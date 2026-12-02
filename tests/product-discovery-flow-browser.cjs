@@ -156,6 +156,24 @@ try{
   assert.deepEqual(trial.errors,[]);report.cases.push({mode,passed:true});await trial.context.close();
  }
  {const trial=await prepare(browser,{width:820,lang:'ko'},{delayed:true});await trial.page.goto(origin+'/stylist',{waitUntil:'networkidle'});await trial.page.locator('#stylist-message').fill('남성 검정 슬랙스 5만원 이하');await trial.page.locator('#stylist-send').click();await trial.seen;await trial.page.locator('#stylist-clear').click();trial.release();await trial.page.waitForLoadState('networkidle');assert.equal(await trial.page.locator('[data-discovery-id]').count(),0);assert.equal(await trial.page.locator('.stylist-message').count(),0);assert.deepEqual(trial.errors,[]);report.cases.push({name:'clear-during-metadata-load',passed:true});await trial.context.close();}
+ {const trial=await prepare(browser,{width:390,lang:'ko'},{published:true}),{page}=trial;
+  await page.goto(origin+'/',{waitUntil:'networkidle'});await searchMain(page,'검정 슬랙스');
+  const panel=page.locator('[data-observed-comparison]');
+  assert.equal(await panel.isVisible(),false);
+  for(const id of ['musinsa-1168906','musinsa-4644434'])await page.locator('[data-observed-compare="'+id+'"]').click();
+  assert.equal(await panel.locator('[data-observed-comparison-item]').count(),2);
+  for(const id of ['1168906','4644434']){
+   const item=panel.locator('[data-observed-comparison-item="musinsa-'+id+'"]');
+   assert.equal(await item.locator('a').getAttribute('href'),'https://www.musinsa.com/products/'+id);
+   assert.match(await item.innerText(),/실측 미확인/);
+  }
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('[data-observed-compare="musinsa-1168906"]').click();
+  assert.equal(await panel.locator('[data-observed-comparison-item]').count(),1);
+  await searchMain(page,'여성 네이비 가디건');assert.equal(await panel.isVisible(),false);
+  report.cases.push({name:'observed-items-compared-without-price-or-photo',passed:true});
+  await trial.context.close();
+ }
  if(fs.existsSync(path.join(root,'assets/observed-products.json'))){const trial=await prepare(browser,{width:820,lang:'ko'},{published:true});await trial.page.goto(origin+'/',{waitUntil:'networkidle'});await trial.page.waitForFunction(()=>document.querySelector('#shopping-discovery')?.dataset.state==='ready');assert.equal(await trial.page.locator('#shopping-discovery').getAttribute('data-snapshot-count'),String(trial.data.products.length));assert.ok(trial.data.products.length>=10);
  const first=trial.page.locator('#shopping-discovery [data-discovery-id]').first(),expected=await first.locator('[data-discovery-buy]').getAttribute('href');
  await first.locator('details').last().locator('summary').click();

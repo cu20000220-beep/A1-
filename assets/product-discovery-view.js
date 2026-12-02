@@ -7,6 +7,11 @@
  document.removeEventListener('a1:public-local-ready',initialize);document.removeEventListener('a1:public-beta-ready',initialize);
  I.register({
   '의류 추천 후보':'Clothing recommendations',
+  '선택한 의류 비교':'Compare selected garments',
+  '선택 1개 · 후보를 하나 더 추가하면 비교할 수 있어요.':'One selected. Add another garment to compare.',
+  '상품 두 벌의 정보 비교입니다. 같은 상품의 가격 비교가 아닙니다.':'Compare the details of two garments, not prices for the same item.',
+  '비교에 추가':'Add to comparison',
+  '비교에서 제외':'Remove from comparison',
   '공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 옵션은 판매처에서 확인하세요.':'Recommendations are based on official product pages. Check current prices and options at the retailer.',
   '실제 상품사진 · 운영자 이용 승인':'Actual product photo · operator-authorized use',
   '상품 사진 · 판매처 이용 범위 확인':'Product image · retailer usage scope reviewed',
@@ -276,12 +281,14 @@
   const excludedIds=new Set(excluded.map(row=>row.id));
   return {rows,excluded,blockedUrls:products.filter(product=>excludedIds.has(product.id)).map(product=>new URL(product.productUrl).href)};
  }
- function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false}={}){
+ function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false,compareObserved=false}={}){
   if(!target||target.dataset.discoveryView)return null;
   target.dataset.discoveryView='true';target.classList.add('product-discovery-view');
   const harmonized=target.id==='shopping-discovery'&&document.body.classList.contains('a1-harmonized');
   let revision=0,disposed=false,last=null,lastProfile=null,lastPreferences={},lastExcluded=[],reported=null;
   const heading=node('h3'),notice=node('p'),status=node('p'),sourceStatus=node('p'),imageStatus=node('p'),approvedGroup=node('section'),officialGroup=node('section'),unknown=node('section'),retry=node('button');
+  const comparison=node('section'),selected=new Set(),comparisonCards=new Map();
+  comparison.className='product-discovery-unknown';comparison.dataset.observedComparison='';comparison.hidden=true;
   const guide=node('section'),outfitGroup=node('section'),excludedStatus=node('p');
   guide.hidden=outfitGroup.hidden=excludedStatus.hidden=true;
   guide.className='product-discovery-guide';outfitGroup.className='product-discovery-outfit';excludedStatus.dataset.suitabilityExclusions='';
@@ -306,7 +313,7 @@
   imageStatus.setAttribute('role','status');imageStatus.className='product-discovery-image-status';
   officialGroup.className='product-discovery-unknown';officialGroup.hidden=true;officialGroup.dataset.discoveryOfficial='';
   approvedGroup.hidden=true;
-  target.replaceChildren(heading,notice,guide,status,sourceStatus,fallback,imageStatus,retry,excludedStatus,approvedGroup,officialGroup,outfitGroup,unknown);target.hidden=true;
+  target.replaceChildren(heading,notice,guide,status,sourceStatus,fallback,imageStatus,retry,excludedStatus,approvedGroup,comparison,officialGroup,outfitGroup,unknown);target.hidden=true;
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
    available:'상품 원본으로 2D 피팅을 이용할 수 있습니다.',
@@ -315,6 +322,10 @@
   };
   function setFitState(note,state){
    note.dataset.discoveryFitState=state;
+   if(compareObserved){
+    const entry=[...comparisonCards.values()].find(record=>record.fitNote===note);
+    if(entry?.comparedNote)entry.comparedNote.textContent=I.t(fitStatusText[state]);
+   }
    if(!harmonized){note.textContent=I.t(fitStatusText[state]);return;}
    note.classList.add('product-discovery-readiness');
    const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
@@ -541,7 +552,53 @@
     catch{if(disposed||token!==revision)return;address.focus();address.select();copyStatus.textContent=I.t('자동 복사가 제한됐습니다. 아래 상품 주소를 길게 눌러 복사한 뒤 Safari에서 여세요.');}
    });
    details.append(node('p',I.t('앱에서 접속이 제한되면 Safari에서 열기')),address,copy,copyStatus);
-   content.append(details);return article;
+   content.append(details);
+   if(compareObserved){
+    const button=node('button');button.type='button';button.dataset.observedCompare=p.id;
+    comparisonCards.set(p.id,{product:p,button,reasons,fitNote:fittingNote});
+    button.addEventListener('click',()=>toggleComparison(p.id,token));
+    actions.append(button);
+   }
+   return article;
+  }
+  function toggleComparison(id,token){
+   if(disposed||token!==revision||!comparisonCards.has(id))return;
+   if(selected.has(id))selected.delete(id);else if(selected.size<2)selected.add(id);
+   renderComparison(token);
+  }
+  function renderComparison(token){
+   if(!compareObserved)return;
+   for(const id of selected)if(!comparisonCards.has(id))selected.delete(id);
+   for(const [id,card] of comparisonCards){
+    const chosen=selected.has(id);
+    card.button.textContent=I.t(chosen?'비교에서 제외':'비교에 추가');
+    card.button.setAttribute('aria-pressed',String(chosen));
+    card.button.disabled=!chosen&&selected.size>=2;
+    card.comparedNote=null;
+   }
+   comparison.replaceChildren();comparison.hidden=!selected.size;
+   if(!selected.size)return;
+   const title=node('h4',I.t('선택한 의류 비교')),summary=node('p',I.t(selected.size===1?'선택 1개 · 후보를 하나 더 추가하면 비교할 수 있어요.':'상품 두 벌의 정보 비교입니다. 같은 상품의 가격 비교가 아닙니다.'));
+   summary.setAttribute('role','status');comparison.append(title,summary);
+   const grid=node('div');grid.className='product-discovery-grid';
+   for(const id of selected){
+    const record=comparisonCards.get(id),{product:p,fitNote,button}=record;
+    const article=node('article');article.className='product-discovery-card';article.dataset.observedComparisonItem=id;
+    const content=node('div');content.className='product-discovery-content';article.append(content);
+    content.append(node('h5',p.name),node('p',p.brand+' · '+p.retailerName));
+    if(p.fit&&p.fit!=='any'&&fitLabels[p.fit])content.append(node('p',I.t('판매처 표시 핏 {fit}',{fit:I.t(fitLabels[p.fit])})));
+    if(record.reasons.children.length)content.append(record.reasons.cloneNode(true));
+    if(p.sizeChart?.rows?.length)appendSizeChart(content,p.sizeChart);
+    else content.append(node('p',I.t('실측 미확인')));
+    const state=fitNote.dataset.discoveryFitState;
+    record.comparedNote=node('p',I.t(fitStatusText[state]));content.append(record.comparedNote);
+    const link=node('a',I.t('판매처에서 상품 보기'));link.href=p.productUrl;link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
+    link.addEventListener('click',event=>{if(!event.isTrusted||disposed||token!==revision||!selected.has(id)||!D.safeProductUrl(p.productUrl)||link.href!==p.productUrl)event.preventDefault();});
+    const remove=node('button',I.t('비교에서 제외'));remove.type='button';
+    remove.addEventListener('click',()=>{toggleComparison(id,token);button.focus();});
+    const actions=node('div');actions.className='product-discovery-actions';actions.append(link,remove);content.append(actions);grid.append(article);
+   }
+   comparison.append(grid);
   }
   async function decorateImages(data,token,refresh,showSummary){
    target.dataset.imageState='loading';
@@ -596,6 +653,7 @@
    if(!last){clear();return false;}
    lastProfile=validProfile(profile);lastPreferences={...preferences,measurements:{...preferences?.measurements}};lastExcluded=[...excludeProductUrls];
    reported=null;
+   comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;
    target.hidden=false;target.dataset.state='loading';target.dataset.imageState='idle';
    delete target.dataset.count;delete target.dataset.snapshotCount;delete target.dataset.imageCount;
    imageStatus.textContent='';sourceStatus.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;retry.hidden=true;resetFallback();I.setText(status,'상품 정보를 불러오는 중입니다.');
@@ -640,12 +698,13 @@
     }
     renderGroup(officialGroup,'공식 상품 페이지 기반 추천',candidates);
     renderGroup(unknown,'가격 미확인 · 예산 충족 여부 미확정',budgetUnconfirmed);
+    renderComparison(token);
     try{renderOutfit(catalog,token,now);}catch{renderOutfit(null,token,now);}
     if(showImages&&(candidates.length||budgetUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);
     return true;
    }catch{if(disposed||token!==revision)return false;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=false;return false;}
   }
-  function clear(){revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();outfitGroup.replaceChildren();excludedStatus.textContent='';approvedGroup.replaceChildren();officialGroup.replaceChildren();unknown.replaceChildren();status.textContent='';imageStatus.textContent='';delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
+  function clear(){selected.clear();comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();outfitGroup.replaceChildren();excludedStatus.textContent='';approvedGroup.replaceChildren();officialGroup.replaceChildren();unknown.replaceChildren();status.textContent='';imageStatus.textContent='';delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}
   function language(){if(last&&!disposed)search(last,{profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded});}
   retry.addEventListener('click',()=>{if(last)search(last,{refresh:true,profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded});});document.addEventListener('a1:language-changed',language);
