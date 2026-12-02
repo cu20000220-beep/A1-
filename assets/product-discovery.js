@@ -86,11 +86,16 @@
   return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
  }
  const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
+ const wikimediaPilot=Object.freeze({
+  url:'https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289193',
+  id:'wikimedia-144573623-330289193',variantId:'330289193',color:'black',offerSize:'Small'
+ });
  function safeProductUrl(value){
   try{
    if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f]/u.test(value))return false;
    const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||url.port||url.hash||url.href!==value)return false;
    if(['www.musinsa.com','musinsa.com','www.29cm.co.kr','29cm.co.kr'].includes(url.hostname))return /^\/products\/[1-9]\d*$/.test(url.pathname)&&!url.search;
+   if(url.hostname==='store.wikimedia.org')return value===wikimediaPilot.url;
    if(url.hostname==='groovend.com')return value===groovendPilot.url||(url.pathname==='/product/detail.html'&&/^\?product_no=[1-9]\d*$/.test(url.search));
    if(!['www.uniqlo.com','uniqlo.com'].includes(url.hostname)||!/^\/kr\/ko\/products\/E\d+-\d+\/\d+$/.test(url.pathname))return false;
    const seen=new Set();for(const[key,item]of url.searchParams){if(!['colorDisplayCode','sizeDisplayCode'].includes(key)||seen.has(key)||!/^\d{1,4}$/.test(item))return false;seen.add(key);}return true;
@@ -102,14 +107,16 @@
   const observedAt=time(snapshot.observedAt,now),ids=new Set(),urls=new Set();
   return Object.freeze(snapshot.products.map(value=>{
    record(value,rowFields);
+   const exactVariant=[groovendPilot,wikimediaPilot].find(pilot=>pilot.url===value.productUrl);
    const stock=value.stock===undefined?'unknown':value.stock;
    if(typeof value.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(value.id)||ids.has(value.id)||!types.includes(value.type)||!categories.includes(value.category)
     ||typeCategory[value.type]&&typeCategory[value.type]!==value.category||value.color!==null&&!colors.includes(value.color)||!['men','women','unisex','unknown'].includes(value.gender)
-    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!=='KRW'||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
+    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!==(exactVariant===wikimediaPilot?'USD':'KRW')||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
    if(!safeProductUrl(value.productUrl)||value.sourceUrl!==value.productUrl||urls.has(value.productUrl))fail('discovery_product_url_invalid');
    const source=new URL(value.sourceUrl);
-   if(value.productUrl===groovendPilot.url){
-    for(const key of ['id','variantId','color','offerSize'])if(value[key]!==groovendPilot[key])fail('discovery_product_url_invalid');
+   if(exactVariant){
+    for(const key of ['id','variantId','color','offerSize'])if(value[key]!==exactVariant[key])fail('discovery_product_url_invalid');
+    if(exactVariant===wikimediaPilot&&(value.type!=='tshirt'||value.gender!=='unisex'||value.sizes?.length!==1))fail('discovery_product_invalid');
     if(!Array.isArray(value.sizes)||!value.sizes.includes(value.offerSize))fail('discovery_product_invalid');
    }else{
     if(Object.hasOwn(value,'variantId')||Object.hasOwn(value,'offerSize'))fail('discovery_product_url_invalid');
@@ -178,13 +185,14 @@
    const suitability=purposeMatch(product,purpose,observedText);
    const seasonEvidence=seasonMatch(product,p.season);
    const stale=now-product.checkedAt>24*3600000;
+   const comparablePrice=product.currency===p.currency?product.price:null;
    if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
    else if(!typeMatches(product,p.type))reason='type_mismatch';
    else if(p.color!=='any'&&knownChoice(product.color)&&product.color!==p.color)reason='color_mismatch';
    else if(p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
    else if(p.fit!=='any'&&knownChoice(product.fit)&&product.fit!==p.fit)reason='fit_mismatch';
    else if(p.size&&product.sizes.length&&!product.sizes.some(s=>s.toLowerCase()===p.size.toLowerCase()))reason='size_mismatch';
-   else if(p.budget!==null&&product.price!==null&&product.price>p.budget)reason='over_observed_budget';
+   else if(p.budget!==null&&comparablePrice!==null&&comparablePrice>p.budget)reason='over_observed_budget';
    else if(suitability<0)reason='purpose_not_supported';
    else if(p.season!=='any'&&!seasonEvidence)reason=product.seasons?'season_mismatch':'season_unconfirmed';
    if(reason){excluded.push(Object.freeze({product,reason}));continue;}
@@ -210,7 +218,8 @@
     if(suitability===1)reasons.push('purpose_coordination_hint');
     warnings.push('occasion_unconfirmed');
    }
-   if(product.price===null)warnings.push('price_unconfirmed');else{warnings.push('price_not_live');if(p.budget!==null)reasons.push('observed_price_within_budget');}
+   if(product.price===null)warnings.push('price_unconfirmed');else{warnings.push('price_not_live');if(p.budget!==null&&comparablePrice!==null)reasons.push('observed_price_within_budget');}
+   if(p.budget!==null&&product.price!==null&&comparablePrice===null)warnings.push('budget_currency_unconfirmed');
    if(stale)warnings.push('observation_stale');
    if(seasonEvidence)reasons.push(seasonEvidence.basis==='source-label'?'season_label_matches':'season_feature_hint');
    const matches=proportions?.evidence(product,profile)||[];
@@ -222,7 +231,7 @@
    const proportionCount=proportions?.weight(matches,{ignoreFit:p.fit!=='any'})||0;
    const seasonConfidence=seasonEvidence?.basis==='source-label'?2:seasonEvidence?1:0;
    const priceFreshness=!stale&&product.price!==null?1:0;
-   (p.budget!==null&&product.price===null?budgetUnconfirmed:candidates).push({row,confirmed,purpose:suitability,style,proportionCount,seasonConfidence,priceFreshness});
+   (p.budget!==null&&comparablePrice===null?budgetUnconfirmed:candidates).push({row,confirmed,purpose:suitability,style,proportionCount,seasonConfidence,priceFreshness});
   }
   return Object.freeze({candidates:Object.freeze(candidates.sort(rank).map(item=>item.row)),budgetUnconfirmed:Object.freeze(budgetUnconfirmed.sort(rank).map(item=>item.row)),excluded:Object.freeze(excluded),snapshotCount:products.length});
  }
@@ -230,5 +239,5 @@
   return Number.isSafeInteger(now)&&product?.stock==='in_stock'&&Number.isSafeInteger(product.checkedAt)
    &&product.checkedAt>0&&product.checkedAt<=now&&now-product.checkedAt<24*3600000;
  }
- return Object.freeze({validateSnapshot,search,safeProductUrl,currentlyAvailable});
+ return Object.freeze({wikimediaPilot,validateSnapshot,search,safeProductUrl,currentlyAvailable});
 });

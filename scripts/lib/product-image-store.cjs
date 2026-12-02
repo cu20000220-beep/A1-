@@ -1,6 +1,8 @@
 'use strict';
 // Offline operator files only; no consumer-photo endpoint or analysis hook.
 const fs=require('node:fs'),path=require('node:path');
+const {createHash}=require('node:crypto');
+const {wikimediaPhoto}=require('../../assets/product-images.js');
 const {inspectProductImage}=require('./product-image-file.cjs');
 const fail=code=>{throw TypeError(code);};
 function noSymlinks(file){
@@ -28,6 +30,7 @@ function validateLocalCopies(root,entries){
   if(typeof entry.imageUrl!=='string'||!/^\/assets\/catalog-images\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/.test(entry.imageUrl)||!entry.imageUrl.split('/').at(-1).startsWith(entry.id+'.')||seen.has(entry.imageUrl))fail('product_image_copy_path');
   seen.add(entry.imageUrl);const relative=entry.imageUrl.slice(1),bytes=readBoundedFile(path.join(base,relative)),inspection=inspectProductImage(bytes),extension=path.extname(relative).slice(1).replace('jpeg','jpg');
   if(inspection.extension!==extension||inspection.bytes!==entry.bytes||inspection.sha256!==entry.sha256||inspection.width!==entry.width||inspection.height!==entry.height)fail('product_image_copy_mismatch');
+  if(entry.publicLicense&&createHash('sha1').update(bytes).digest('hex')!==wikimediaPhoto.sha1)fail('product_image_public_original_mismatch');
   copies.push({relative,bytes,inspection});
  }
  return copies;

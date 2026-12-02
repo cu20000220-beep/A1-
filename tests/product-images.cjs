@@ -162,3 +162,37 @@ test('a reviewed grant can never be assigned to a different original or permit c
  const other=structuredClone(manifest);const row=other.products[0];row.productUrl=row.supplierGrant.productUrl='https://www.musinsa.com/products/9999999';
  assert.throws(()=>M.publicManifest(other,facts,{now}),/product_image_identity/);
 });
+
+test('Wikimedia public photo review is bound to an exact USD listing and same-site original',()=>{
+ const now=Date.now(),pilot=D.wikimediaPilot,photo=M.wikimediaPhoto;
+ const row={
+  id:pilot.id,name:'Private Wikimedia validation row',brand:'Wikimedia',retailerName:'Wikimedia',
+  variantId:pilot.variantId,offerSize:pilot.offerSize,sizes:[pilot.offerSize],
+  color:pilot.color,gender:'unisex',type:'tshirt',category:'tops',fit:null,
+  currency:'USD',price:2600,priceKind:'page-observation',priceNote:'Test in USD cents',
+  productUrl:pilot.url,sourceUrl:pilot.url,checkedAt:now-1000,
+  imageUrl:null,imageRights:'unverified',fittingRights:'unverified',
+  sourceNote:'Private validation only',observedFeatures:[]
+ };
+ const facts={version:1,observedAt:now,products:[row]};
+ const entry={
+  id:row.id,productUrl:row.productUrl,sourceImageUrl:photo.sourceImageUrl,
+  imageUrl:'/assets/catalog-images/'+row.id+'.jpg',delivery:'local-copy',
+  sha256:'a'.repeat(64),bytes:photo.bytes,width:photo.width,height:photo.height,
+  imageKind:'unverified',checkedAt:now-500,productCheckedAt:row.checkedAt,productValidUntil:now+1000,
+  publicLicense:{basis:'cc-by-sa-3.0',matchedAt:now-500}
+ };
+ const manifest={version:2,products:[entry]};
+ const fitting=M.fittingProduct(manifest,facts,row.id,{now});
+ assert.equal(fitting.fittingImageUrl,entry.imageUrl);
+ assert.equal(fitting.credit.licenseUrl,photo.licenseUrl);
+ assert.equal(fitting.variantId,'330289193');
+ assert.equal(M.fittingProduct(manifest,facts,row.id,{now:now+1000}),null);
+ assert.equal(M.fittingProduct({version:2,products:[{...entry,sourceImageUrl:photo.sourcePage}]},facts,row.id,{now}),null);
+ assert.equal(M.fittingProduct(manifest,{...facts,products:[{...row,offerSize:'Medium'}]},row.id,{now}),null);
+ assert.equal(D.safeProductUrl(pilot.url.replace('330289193','330289194')),false);
+ const query=D.search(facts,'검정 티셔츠 5만원 이하',{now});
+ assert.equal(query.candidates.length,0);
+ assert.ok(query.budgetUnconfirmed[0].warnings.includes('budget_currency_unconfirmed'));
+ assert.equal(D.search(facts,'검정 티셔츠',{now}).candidates[0].product.id,row.id);
+});

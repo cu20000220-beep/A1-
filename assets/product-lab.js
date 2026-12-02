@@ -509,6 +509,9 @@ function initializeProductLab(){
   '상품 이미지를 2D 피팅에 사용할 수 없습니다.':'The product image could not be used for 2D fitting.',
   '이 상품의 공식 페이지를 확인하거나 이용 권한이 있는 의류 사진을 직접 선택하세요.':'Visit the official product page or choose a garment image you have permission to use.',
   '상품 원본 이미지':'Original product image',
+  '원본 사진 · 변형 없음':'Original photo · unmodified',
+  '의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'Local 2D composite with the garment photo cropped, resized and positioned',
+  '공개 라이선스 상품 사진 · 내 사진 사용에는 별도 동의가 필요합니다.':'Publicly licensed product photograph · using your own photo requires separate consent.',
   '운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'The operator authorized product-image display and local 2D placement. Personal-photo consent is separate; this is not a separately verified retailer contract.',
   '판매처 원격 상품사진 · 브라우저에서 이미지 처리가 허용되는 경우에만 배치할 수 있습니다.':'Remote seller product photo · placement requires the image to permit processing in this browser.',
   '사이즈와 최종 가격은 판매처에서 확인하세요.':'Check available sizes and the final price at the retailer.',
@@ -855,7 +858,7 @@ function initializeProductLab(){
   photoRights.checked=true;photoRights.closest('label').hidden=true;localFile.closest('label').hidden=true;
   photoFitButton.disabled=true;
   const observed=product.sourceKind==='operator-authorized-observation';
-  const permissionCopy=product.authorizationBasis==='supplier-reviewed'?'판매처의 이미지 이용 범위를 확인했습니다. 내 사진 사용에는 별도 동의가 필요합니다.':
+  const permissionCopy=product.credit?'공개 라이선스 상품 사진 · 내 사진 사용에는 별도 동의가 필요합니다.':product.authorizationBasis==='supplier-reviewed'?'판매처의 이미지 이용 범위를 확인했습니다. 내 사진 사용에는 별도 동의가 필요합니다.':
    observed?'운영자가 상품 이미지 표시·로컬 2D 배치를 승인했습니다. 내 사진 사용 동의는 별도이며 판매처의 별도 계약 확인을 뜻하지 않습니다.':'상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.';
   catalogPanel.hidden=false;catalogPanel.append(node('h4',t('선택한 상품')+': '+product.name),node('p',product.brand+' · '+product.retailerName),node('p',t(permissionCopy)));
   appendCatalogOption(catalogPanel,product);
@@ -877,11 +880,13 @@ function initializeProductLab(){
    if(product.fittingImageUrl===product.imageUrl){
     // Reuse the loaded source and keep crop and pose operations on the canvas.
     catalogOriginal=image;image.id='lab-retailer-original-image';image.className='product-discovery-photo';image.alt=product.name;
-    const figure=node('figure'),caption=node('figcaption');figure.className='product-discovery-media';I.setText(caption,'상품 원본 이미지');
+    const figure=node('figure'),caption=node('figcaption');figure.className='product-discovery-media';if(product.credit)window.A1ProductImages.appendCredit(caption,product.credit,I);else I.setText(caption,'상품 원본 이미지');
     figure.append(image,caption);imageStatus.before(figure);
    }
    const resultLink=productLink();resultLink.dataset.resultCatalogBuy=product.id;resultLink.className='text-link';
-   resultProduct.replaceChildren(node('p',product.name));appendCatalogOption(resultProduct,product);resultProduct.append(resultLink);resultProduct.hidden=false;
+   resultProduct.replaceChildren(node('p',product.name));appendCatalogOption(resultProduct,product);resultProduct.append(resultLink);
+   if(product.credit){const credit=node('p');window.A1ProductImages.appendCredit(credit,product.credit,I,true);resultProduct.append(credit);}
+   resultProduct.hidden=false;
    photoFitButton.disabled=false;updateImageState('ready');
    syncFitTarget();
    $('#lab-local-photo-remove-bg').closest('label').hidden=true;
