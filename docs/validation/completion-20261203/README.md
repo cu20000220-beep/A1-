@@ -23,7 +23,7 @@ Royal keeps a manual outline. The automatic contour is permitted only for the ex
 
 The repository's full CI-listed Node tests, static build, public-artifact exposure checks and whitespace checks are run against this change. The final count and command results are in `local-gates.json`. Separate review checked option URLs, price/size filtering, family deduplication, image provenance, contour identity, body cancellation guards and retry synchronization.
 
-Automated body tests use controlled Pose fixtures and real ratio calculations. They are not evidence of actual MediaPipe inference, iPad/Safari compatibility, a personal 3D reconstruction or generated garment synthesis. Candidate and production browser checks are separately recorded in the release PR. GPU-dependent analysis may be checked through the connected TinyFish browser using only the site's public example image; no personal photo or account data is needed.
+Automated body tests use controlled Pose fixtures and real ratio calculations. They are not evidence of actual MediaPipe inference, iPad/Safari compatibility, a personal 3D reconstruction or generated garment synthesis. Candidate observations and conservatively graded TinyFish results are in `browser-verification.json`; the release PR records final candidate and production verification. GPU-dependent analysis may be checked through the connected TinyFish browser using only the site's public example image; no personal photo or account data is needed.
 
 ## Still not proven or delivered by this patch
 
