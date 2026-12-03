@@ -30,14 +30,29 @@
  ];
  const SEASONS=Object.freeze(seasons.map(([code])=>code));
  const colors=[['black',/검정|검은|블랙|\bblack\b/i,'검정','black'],['navy',/네이비|남색|\bnavy\b/i,'네이비','navy'],['white',/흰(?:색)?|하얀|화이트|\bwhite\b/i,'흰색','white'],['beige',/베이지|\bbeige\b/i,'베이지','beige'],['grey',/회색|그레이|차콜|\bgr[ae]y\b|charcoal/i,'회색','grey']];
+ // A known unsupported condition must stop the request, not disappear and
+ // broaden it to unrelated clothing. These guards do not claim full language
+ // understanding or infer an unreviewed product attribute.
+ const unsupportedTypes=/패딩|푸퍼|다운\s*(?:재킷|자켓|코트)|후드|맨투맨|스커트|치마|반바지|조끼|베스트|수영복|속옷|한복|신발|운동화|모자|가방|\b(?:puffers?|down\s+(?:jackets?|coats?)|hoodies?|sweatshirts?|skirts?|shorts?|vests?|swimwear|underwear|shoes?|sneakers?|hats?|bags?)\b/i;
+ const unsupportedColors=/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|레드|브라운|갈색|파란(?:색)?|파랑(?:색)?|청색|블루|하늘색|초록(?:색)?|녹색|그린|노란(?:색)?|노랑(?:색)?|옐로|분홍|핑크|보라|퍼플|주황|오렌지|카키|민트|\b(?:red|brown|blue|green|yellow|pink|purple|orange|khaki|mint)\b/i;
+ const unsupportedBrands=/브랜드|\bbrand\b|나이키|아디다스|뉴발란스|유니클로|무신사\s*스탠다드|그루브엔드|송지오|노스페이스|파타고니아|라코스테|구찌|프라다|샤넬|\b(?:nike|adidas|new\s*balance|uniqlo|musinsa\s*standard|groovend|songzio|north\s*face|patagonia|lacoste|gucci|prada|chanel|zara|h\s*&\s*m|wikimedia|jaju)\b/i;
+ function parseSize(text){
+  const sizes=[...text.matchAll(/(?:\bsize\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b|\b(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\s*사이즈|사이즈(?:는|은|가)?\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b)/gi)].map(match=>(match[1]||match[2]||match[3]).toUpperCase());
+  // Apostrophe fragments in "men's" or "women’s" are not size S.
+  for(const match of text.matchAll(/(^|[^A-Za-z0-9_'’‘])(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL)(?=$|[^A-Za-z0-9_'’‘])/gi))sizes.push(match[2].toUpperCase());
+  if(new Set(sizes).size>1||!sizes.length&&/사이즈(?!표)|\bsize\b(?!\s+chart)/i.test(text.replace(/오버\s*사이즈/gi,'')))throw TypeError('unsupported_size');
+  return sizes[0]||'';
+ }
  function parse(text){if(typeof text!=='string'||!text.trim()||text.length>300)throw TypeError('invalid_query');
   const normalized=text.normalize('NFKC');if(/https?:|data:|blob:|@|<|base64|\bsk-[\w-]{12,}|\d{2,3}[- ]\d{3,4}[- ]\d{4}/i.test(normalized))throw TypeError('private_query');
+  if(/하지\s*말|하지마|추천\s*(?:안|싫)|추천(?:은|이|을)?\s*필요\s*없|\b(?:do\s+not|don't|stop)\s+(?:recommend|suggest|show|search)/i.test(normalized))throw TypeError('recommendation_declined');
   if(/말고|아닌|제외|빼고|\bwithout\b|\bexcept\b|\bnot\b/i.test(normalized))throw TypeError('unsupported_exclusion');
+  if(unsupportedTypes.test(normalized))throw TypeError('unsupported_type');
+  if(unsupportedBrands.test(normalized))throw TypeError('unsupported_brand');
   const type=types.find(x=>x[1].test(normalized)) || (/반팔/.test(normalized) ? types[0] : null);
   const category=type?.[4] || categories.find(x=>x[1].test(normalized))?.[0] || 'all';
   const color=colors.find(x=>x[1].test(normalized));
-  // Do not silently widen red or brown requests, even when a supported color is also named.
-  if(/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|(?:^|\s)레드(?=$|\s)|\bred\b|브라운|갈색|\bbrown\b/i.test(normalized))throw TypeError('unsupported_color');
+  if(unsupportedColors.test(normalized))throw TypeError('unsupported_color');
   const gender=/공용|유니섹스|\bunisex\b/i.test(normalized)?'all':/여성|여자|\bwomen\b|\bfemale\b/i.test(normalized)?'women':/남성|남자|\bmen\b|\bmale\b/i.test(normalized)?'men':'all';
   if(/원\s*(?:이상|초과|부터|대|정도|내외|안팎)|\d[\d,.]*\s*(?:만|천)?\s*원?\s*(?:~|〜|～|–|-|부터)\s*\d|(?:^|\s)-\s*\d[\d,.]*\s*(?:만|천)?\s*원/.test(normalized))throw TypeError('unsupported_budget');
   const amounts=[...normalized.matchAll(/\d[\d,]*(?:\.\d+)?\s*만\s*(?:\d+\s*천\s*)?원|\d[\d,]*\s*천\s*원|\d[\d,]*\s*원/g)];if(amounts.length>1)throw TypeError('unsupported_budget');
@@ -49,7 +64,7 @@
   const fit=fits.find(x=>x[1].test(normalized)),purpose=purposes.find(x=>x[1].test(normalized));
   const matchedSeasons=seasons.filter(x=>x[1].test(normalized));
   if(matchedSeasons.length>1)throw TypeError('unsupported_season');
-  return {fit:fit?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/스트릿|스트리트웨어|\bstreetwear\b/i.test(normalized)?'streetwear':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all'};
+  return {fit:fit?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/스트릿|스트리트웨어|\bstreetwear\b/i.test(normalized)?'streetwear':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all',size:parseSize(normalized)};
  }
  function garmentLabel(p,at){return (types.find(x=>x[0]===p.type)||categories.find(x=>x[0]===p.category))?.[at]||(at===2?'의류':'clothing');}
  function term(p,language='ko'){const type=types.find(x=>x[0]===p.type),color=colors.find(x=>x[0]===p.color);if(!['ko','en'].includes(language)||!['all','men','women'].includes(p.gender)||!['any',...colors.map(c=>c[0])].includes(p.color)||p.type!=='clothing'&&!type)throw TypeError('invalid_conditions');

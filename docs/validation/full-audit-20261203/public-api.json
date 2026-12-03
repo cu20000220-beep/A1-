@@ -1,0 +1,81 @@
+{
+  "checked_at_utc": "2026-12-03T10:13:36.695205+00:00",
+  "source_commit": "610d196297376198b237b6dc1d28110a811fb964",
+  "checks": [
+    {
+      "path": "/api/policy",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/api/policy",
+      "content_type": "application/json; charset=utf-8",
+      "public_values": {
+        "localFashionEnabled": true,
+        "freeBetaMode": false,
+        "billingEnabled": false,
+        "accountRequiredForSaving": true
+      }
+    },
+    {
+      "path": "/api/stylist",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/api/stylist",
+      "content_type": "application/json; charset=utf-8",
+      "public_values": {
+        "mode": "DEMO",
+        "liveEnabled": false,
+        "photoUploads": false,
+        "available": true,
+        "plans": {
+          "style": "GENERAL",
+          "compare": "PREMIUM",
+          "discount": "PREMIUM"
+        }
+      }
+    },
+    {
+      "path": "/api/auth/config",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/api/auth/config",
+      "content_type": "application/json; charset=utf-8",
+      "public_values": {
+        "configured": true
+      }
+    },
+    {
+      "path": "/assets/ai-studio.js",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/assets/ai-studio.js",
+      "content_type": "application/javascript",
+      "bytes": 44834,
+      "sha256": "45faf71f37ccdc12477bd208f8afded95f8ad42c31cb6b1b304cf8c8469acc65",
+      "matches_deployed_source": true
+    },
+    {
+      "path": "/assets/estimated-body-avatar.js",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/assets/estimated-body-avatar.js",
+      "content_type": "application/javascript",
+      "bytes": 26336,
+      "sha256": "325c8e988bf013611b626dceafef889abbb54e42bbcf6b7a42d853a47f1f74a3",
+      "matches_deployed_source": true
+    },
+    {
+      "path": "/assets/avatar-photo-bridge.js",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/assets/avatar-photo-bridge.js",
+      "content_type": "application/javascript",
+      "bytes": 32236,
+      "sha256": "d984410c84c9785e6ebef7e6162a776385e88c7a4696a480c910f8ffcae1e0fd",
+      "matches_deployed_source": true
+    },
+    {
+      "path": "/assets/fitting-studio-photo.js",
+      "status": 200,
+      "final_url": "https://a1fashion.pages.dev/assets/fitting-studio-photo.js",
+      "content_type": "application/javascript",
+      "bytes": 21922,
+      "sha256": "e16ac14761c6ab619e368b97b2b1d22d17d5d3c8e5021e0fbd8ff1f3c613d230",
+      "matches_deployed_source": true
+    }
+  ],
+  "limits": "Read-only public GETs. No login, account writes, paid API calls, configuration changes, or private fields."
+}

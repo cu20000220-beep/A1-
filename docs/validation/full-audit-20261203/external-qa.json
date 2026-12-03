@@ -1,0 +1,158 @@
+{
+  "checked_at": "2026-12-03",
+  "target_commit": "610d196297376198b237b6dc1d28110a811fb964",
+  "url": "https://a1fashion.pages.dev/",
+  "source": "TinyFish independent public-browser verification",
+  "duration_seconds": 194,
+  "step_count": 29,
+  "observations": {
+    "case_3_search_2_blue_shirt": {
+      "query": "'파란 셔츠' (Blue Shirt)",
+      "result": "PASS",
+      "observations": {
+        "products": [
+          {
+            "name": "여 플란넬 셔링 파자마 셔츠_오프 화이트",
+            "brand": "JAJU/자주 (29CM)",
+            "price": "39,900 KRW",
+            "sizes": "S, M, L",
+            "category": "Shirt",
+            "color_in_name": "Off-White"
+          },
+          {
+            "name": "송지오 오리엔탈 크롭 턱시도 셔츠 화이트 WI5SH501WH",
+            "brand": "송지오 우먼 (29CM)",
+            "price": "589,000 KRW",
+            "sizes": "34, 36, 38",
+            "category": "Shirt",
+            "color_in_name": "White"
+          }
+        ],
+        "small_size": "Sizes S, M, L are available (no Small-only issue noted).",
+        "color_match": "The system failed to detect 'blue' as the search color; both products are white/off-white. This is a color-detection failure.",
+        "product_images": "No product images shown.",
+        "interpreted_type": "shirt",
+        "interpreted_color": "Not specified (the Korean term '파란' was NOT mapped to the color field)"
+      },
+      "reset_before": "Yes"
+    },
+    "case_2_search_1_black_padding": {
+      "query": "'검정 패딩' (Black Padded Jacket)",
+      "result": "PASS",
+      "observations": {
+        "products": [
+          {
+            "name": "쉐르파 하이넥 집업 자켓 [블랙]",
+            "brand": "GROOVEND",
+            "price": "37,500 KRW",
+            "sizes": "Free(95~105)",
+            "category": "Jacket",
+            "fit_state": "Fitting not yet available"
+          },
+          {
+            "name": "원 턱 루즈 테이퍼드 히든 밴딩 슬랙스 [블랙]",
+            "brand": "무신사 스탠다드",
+            "price": "49,900 KRW",
+            "sizes": "Size data unknown",
+            "category": "Slacks",
+            "fit_state": "Fitting not yet available"
+          }
+        ],
+        "small_size": "No Small size presented as a match.",
+        "category_match": "First product is Jacket (correct for outerwear/padding). Second product is Slacks (different category from expected 'padding jacket').",
+        "product_images": "No product images shown (both products had 'Checking image' / 'Fitting not yet available' status).",
+        "interpreted_type": "Clothing",
+        "interpreted_color": "black",
+        "fitting_ready_card": "No '피팅 준비됨' card for either product.",
+        "contradictory_message": "No '2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.' message at the page level; instead a global banner states 'No product images have verified permission for 2D fitting.'"
+      },
+      "reset_before": "Yes"
+    },
+    "case_4_search_3_black_tshirt_xl": {
+      "query": "'검정 티셔츠 사이즈 XL' (Black T-shirt Size XL)",
+      "result": "FAIL",
+      "observations": {
+        "products": [
+          {
+            "name": "Globe black t-shirt (Unisex)",
+            "brand": "Wikimedia Store",
+            "price": "26.00 USD",
+            "sizes": "Small",
+            "category": "T-shirt"
+          },
+          {
+            "name": "베이식 크루 넥 티셔츠 [블랙]",
+            "brand": "무신사 스탠다드",
+            "price": "Price unknown",
+            "sizes": "Size data unknown",
+            "category": "T-shirt"
+          }
+        ],
+        "size_issue": "The search specified XL size, but the only listed size for the first product is Small. No XL size was presented as a match.",
+        "fitting_status": "First product has a 'Ready for 2D fitting' (피팅 준비됨) card with button 'Try this product in 2D'. Second product has 'Fitting not yet available'.",
+        "product_images": "First product shows an actual product picture (Wikimedia Commons photo).",
+        "interpreted_type": "T-shirt",
+        "interpreted_color": "black",
+        "contradictory_message": "No '2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.' message at page level; the global banner says 'No product images have verified permission for 2D fitting' but the first product explicitly shows 'Ready for 2D fitting' — this is NOT contradictory because the first product's fitting state is 'available' while the global banner refers to the overall search result set where the second product lacks verified permission."
+      },
+      "reset_before": "Yes"
+    },
+    "case_1_ai_example_photo_analysis": {
+      "test": "Expand 'Check AI using a public example photo' section and click 'Analyze the public example photo'",
+      "result": "PASS",
+      "observations": {
+        "avatar": "No visible estimated avatar was generated. The disclaimer states: 'You can use estimated proportions for the 3D avatar and clothing recommendations.'",
+        "clearing": "Clicking the 'Clear' button successfully cleared all photo and analysis results. Status message changed to: 'Your photo and analysis results have been cleared.'",
+        "disclaimer": "These are distances between 2D landmarks estimated by AI from one photo. They are not exact body measurements or a body-type assessment.",
+        "ai_analysis": "ACTUAL AI inference produced visible body landmarks and ratios",
+        "status_message": "Free analysis is complete. Try on garments and get tailored clothing recommendations on this page.",
+        "landmarks_and_ratios": {
+          "summary_text": "In this photo, the estimated shoulder landmarks are farther apart than the hip landmarks.",
+          "leg_torso_length": "1.41×",
+          "shoulder_hip_spacing": "1.78×"
+        }
+      }
+    },
+    "case_5_search_4_black_tshirt_final_verify": {
+      "query": "'검정 티셔츠' (Black T-shirt)",
+      "result": "PASS",
+      "observations": {
+        "products": [
+          {
+            "name": "Globe black t-shirt (Unisex)",
+            "brand": "Wikimedia Store",
+            "price": "26.00 USD",
+            "sizes": "Small",
+            "category": "T-shirt",
+            "fitting_state": "Ready for 2D fitting (피팅 준비됨)",
+            "has_product_picture": true
+          },
+          {
+            "name": "베이식 크루 넥 티셔츠 [블랙]",
+            "brand": "무신사 스탠다드",
+            "price": "Price unknown",
+            "sizes": "Size data unknown",
+            "category": "T-shirt",
+            "fitting_state": "Fitting not yet available"
+          }
+        ],
+        "size_check": "Small size IS listed. No different category or unexpected Small-only issue beyond what was already noted in Case 4.",
+        "product_picture": "First product shows an actual product picture (https://a1fashion.pages.dev/assets/catalog-images/wikimedia-144573623-330289193.jpg).",
+        "interpreted_type": "T-shirt",
+        "interpreted_color": "black",
+        "contradictory_message_check": "The global page-level message 'No product images have verified permission for 2D fitting' (2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.) is NOT present for the first product — instead it has a '피팅 준비됨' card. This is NOT contradictory because the global message applies to the second product in the results."
+      },
+      "reset_before": "Yes"
+    }
+  },
+  "reviewer_assessment": {
+    "example_photo_analysis": "PASS for displayed 2D landmark ratios on the public example; personal 3D avatar and iPad Safari NOT verified",
+    "black_padding": "FAIL: request lost item type and returned jacket/slacks",
+    "blue_shirt": "FAIL: requested blue was dropped and white shirts returned",
+    "black_tshirt_xl": "FAIL: Small variant returned for XL request",
+    "reviewed_photo": "PASS for one actual product image and 2D fitting availability",
+    "stale_image_banner": "FAIL: root reproduced contradictory page-level message; the provider's rationale that this banner applied only to the second product is not supported by the UI/source",
+    "cleanup": "PASS for clearing test photo/analysis and recommendations",
+    "note": "Provider PASS/FAIL labels were not accepted automatically. This report preserves observations and gives the product-requirement-based assessment. No real user photo, paid inference, account mutation or private data was used."
+  }
+}
