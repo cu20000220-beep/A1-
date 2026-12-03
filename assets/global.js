@@ -1,6 +1,8 @@
 'use strict';
 (() => {
-  const preview=window.A1Preview;
+  const preview=window.A1Preview, publicShopping=window.A1GlobalPublicShopping;
+  const publicCore=()=>window.A1PublicLocal||preview;
+  let publicSnapshot=null;
   const $=s=>document.querySelector(s), I=window.A1I18n, t=(s,p)=>I.t(s,p), tx=(el,s,p)=>I.setText(typeof el==='string'?$(el):el,s,p);
   let busy=false, generation=0, currentTab='shopping';
   const data={account:null,retailers:null,products:null,comparison:null,watchlist:[],history:[],preview:null,simulation:null,consentHistory:null};
@@ -23,7 +25,41 @@
     if(response.status===400)return '입력값과 별도 동의 여부를 확인해주세요.';
     return '서비스 연결 또는 DB 설정을 준비 중입니다. 실제 상품 연동·발송은 활성화되지 않았습니다.';
   }
+  async function publicRead(path,value){
+    const core=publicCore(),token=generation;
+    if(path==='retailers')return publicShopping.retailers(core,value,I.language);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);activeRequests.add(controller);
+    try{
+      if(!publicSnapshot){
+        const url=new URL('assets/observed-products.json',location.href).href;
+        const response=await fetch(url,{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin',signal:controller.signal,headers:{Accept:'application/json'}});
+        if(response.status!==200||response.redirected||response.url!==url||(response.headers.get('Content-Type')||'').split(';')[0].trim()!=='application/json')throw Error('public_catalog_unavailable');
+        const raw=await response.text();if(raw.length>1000000)throw Error('public_catalog_unavailable');
+        const snapshot=JSON.parse(raw);window.A1ProductDiscovery.validateSnapshot(snapshot);
+        if(token!==generation||controller.signal.aborted)throw Error('session_changed');
+        publicSnapshot=snapshot;
+      }
+      if(token!==generation||controller.signal.aborted)throw Error('session_changed');
+      return path==='products'?publicShopping.browse(publicSnapshot,value):publicShopping.comparison(publicSnapshot,value);
+    }finally{clearTimeout(timer);activeRequests.delete(controller);}
+  }
   async function api(path,method='GET',body){
+    if(publicShopping?.supports(path,method)){
+      const startedGeneration=generation;
+      if(!publicCore()&&location.hostname==='a1fashion.pages.dev')await new Promise(resolve=>{
+        const done=()=>{clearTimeout(timer);document.removeEventListener('a1:public-local-ready',done);resolve();};
+        const timer=setTimeout(done,5500);document.addEventListener('a1:public-local-ready',done,{once:true});
+        if(publicCore())done();
+      });
+      if(startedGeneration!==generation)throw Error('session_changed');
+      if(publicCore()){
+        try{return await publicRead(path,body);}catch(error){
+          const unsupported=['unsupported_type','unsupported_brand','unsupported_color','unsupported_size','unsupported_exclusion','unsupported_season','unsupported_budget'];
+          error.publicMessage=error.message==='recommendation_declined'?'요청에 따라 상품을 추천하지 않았습니다.':unsupported.includes(error.message)?'입력한 조건을 현재 공개 상품 자료에서 처리할 수 없습니다. 다른 상품으로 대신 바꾸지 않았습니다.':error.message==='private_query'?'의류 조건만 입력해주세요. 연락처나 사진 정보는 검색하지 않습니다.':error.message==='conflicting_filters'?'검색어와 선택 조건이 서로 다릅니다. 같은 조건으로 맞춰주세요.':error.message==='invalid_filters'?'국가·통화·가격 범위 등 입력 조건을 확인해주세요.':'공개 상품 자료를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.';
+          throw error;
+        }
+      }
+    }
     if (preview) {
       try {
         if (path==='retailers' && method==='POST') return preview.retailers(body,I.language);
@@ -39,16 +75,37 @@
       if(!response.ok){const e=new Error('request_failed');e.publicMessage=err(response,result);e.status=response.status;throw e;}return result;
     }finally{clearTimeout(timer);activeRequests.delete(controller);}
   }
-  function clearPrivate(){generation++;for(const controller of activeRequests)controller.abort();activeRequests.clear();setBusy(false);Object.assign(data,{account:null,retailers:null,products:null,comparison:null,watchlist:[],history:[],preview:null,simulation:null,consentHistory:null});for(const id of ['retailer-results','product-results','comparison-results','watchlist-results','notification-history','notification-preview','simulation-results','consent-history','global-account'])$('#'+id).replaceChildren();$('#preferences-form').reset();$('#watchlist-form').reset();$('#comparison-form').reset();$('#comparison-form [name=productId]').querySelectorAll('[data-official-product]').forEach(n=>n.remove());$('#preferences-form').elements.phone.value='';$('#preferences-form').elements.phone.placeholder='+821012345678';for(const channel of ['email','sms'])tx('#'+channel+'-consent-status','미동의');}
+  function clearPrivate(){generation++;publicSnapshot=null;for(const controller of activeRequests)controller.abort();activeRequests.clear();setBusy(false);Object.assign(data,{account:null,retailers:null,products:null,comparison:null,watchlist:[],history:[],preview:null,simulation:null,consentHistory:null});for(const id of ['retailer-results','product-results','comparison-results','watchlist-results','notification-history','notification-preview','simulation-results','consent-history','global-account'])$('#'+id).replaceChildren();$('#preferences-form').reset();$('#watchlist-form').reset();$('#comparison-form').reset();$('#comparison-form [name=productId]').querySelectorAll('[data-official-product]').forEach(n=>n.remove());$('#preferences-form').elements.phone.value='';$('#preferences-form').elements.phone.placeholder='+821012345678';for(const channel of ['email','sms'])tx('#'+channel+'-consent-status','미동의');}
   async function run(action,success='요청을 완료했습니다.'){
-    if(busy)return;const token=generation;setBusy(true);status('서버에서 권한과 요청을 확인하고 있습니다.');
+    if(busy)return;const token=generation;setBusy(true);status(publicCore()?'요청한 조건의 공개 자료를 확인하고 있습니다.':'서버에서 권한과 요청을 확인하고 있습니다.');
     try{await action();if(token===generation)status(typeof success==='function'?success():success);}catch(e){if(token===generation){if(e.status===401||e.status===403)clearPrivate();status(e.publicMessage||'요청 결과를 확인하지 못했습니다. 다시 시도해주세요.',true);}}
     finally{if(token===generation)setBusy(false);}
   }
   function warnings(container,list){const ul=node('ul',undefined,'offer-warnings');for(const code of list||[])ul.append(node('li',t(warn[code]||'확인되지 않은 정보가 있습니다.')));container.append(ul);}
-  function renderRetailers(){const target=$('#retailer-results');target.replaceChildren();if(!data.retailers)return;for(const r of data.retailers.retailers||[]){const card=node('article',undefined,'retailer-card');card.append(node('p',r.country+' / '+r.currency),node('h3',r.name),node('p',t('검색 연결만 제공 · 실제 상품 피드 미연결')),node('p',t('선택한 목적지로 배송 가능한지는 판매처에서 확인해야 합니다.')));if(preview)card.append(preview.retailerActions(r));else{const a=safeLink(r.searchUrl,t('판매처 검색 열기 →'));if(a)card.append(a);}target.append(card);}if(!target.children.length)target.append(node('p',t('조건에 맞는 판매처가 없습니다.')));}
+  function renderRetailers(){const target=$('#retailer-results');target.replaceChildren();if(!data.retailers)return;for(const r of data.retailers.retailers||[]){const card=node('article',undefined,'retailer-card');card.append(node('p',r.country+' / '+r.currency),node('h3',r.name),node('p',t('검색 연결만 제공 · 실제 상품 피드 미연결')),node('p',t('선택한 목적지로 배송 가능한지는 판매처에서 확인해야 합니다.')));if(publicCore())card.append(publicCore().retailerActions(r));else{const a=safeLink(r.searchUrl,t('판매처 검색 열기 →'));if(a)card.append(a);}target.append(card);}if(!target.children.length)target.append(node('p',t('조건에 맞는 판매처가 없습니다.')));}
+  function observationCard(product){
+    if(!window.A1ProductDiscovery?.safeProductUrl(product.productUrl))return null;
+    const card=node('article',undefined,'retailer-card');
+    card.append(node('p',t('공식 상품 페이지에서 확인한 공개 자료'),'global-pill'),node('h3',product.name),node('p',[product.brand,product.retailerName].filter(Boolean).join(' · ')));
+    card.append(node('p',product.price===null?t('가격 미확인'):t('확인 당시 표시 가격: {price}',{price:money(product.price,product.currency)}),'official-price'));
+    card.append(node('p',t('페이지 확인 시각: {time}',{time:date(product.checkedAt)})),node('p',t('현재 가격·재고·배송비는 판매처에서 확인하세요.')));
+    if(product.sizes?.length)card.append(node('p',t('판매처 표시 사이즈: {sizes}',{sizes:product.sizes.join(', ')})));else card.append(node('p',t('사이즈 정보 미확인')));
+    if(product.budgetConfirmed===false)card.append(node('p',t('가격 또는 통화가 달라 예산 충족 여부를 확인하지 못했습니다.'),'global-note'));
+    if(product.requestedSize&&!product.sizeConfirmed)card.append(node('p',t('요청한 사이즈의 판매 여부 미확인'),'global-note'));
+    if(product.priceStale)card.append(node('p',t('이 가격은 이전에 확인한 자료입니다. 실시간 가격으로 사용하지 않습니다.'),'global-note'));
+    const link=node('a',t('판매처에서 같은 상품 보기'));link.href=product.productUrl;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.dataset.discoveryBuy='';card.append(link);
+    return card;
+  }
+  function renderPublicProducts(catalog,target){
+    const list=node('div',undefined,'retailer-grid');list.id='global-observed-products';target.append(list);
+    if(catalog.status==='query-required'){list.append(node('p',t('의류 검색어나 카테고리를 먼저 선택해주세요. 요청 전에는 상품을 나열하지 않습니다.')));return;}
+    if(!catalog.products.length){list.append(node('p',t('선택한 국가와 조건에 맞는 공개 상품 자료가 없습니다. 판매처 검색이나 다른 조건을 이용해주세요.')));return;}
+    for(const product of catalog.products){const card=observationCard(product);if(!card)continue;
+      const button=node('button',t('이 상품 가격 자료 확인'));button.type='button';button.dataset.productAction='compare';button.dataset.productId=product.id;card.append(button);list.append(card);
+    }
+  }
   function renderProducts(){
-    const target=$('#product-results');target.replaceChildren();const catalog=data.products;if(!catalog)return;
+    const target=$('#product-results');target.replaceChildren();const catalog=data.products;if(!catalog)return;if(catalog.publicLocal)return renderPublicProducts(catalog,target);
     if(catalog.status!=='ready'||!Array.isArray(catalog.products)||!catalog.products.length){
       const text=catalog.status==='disabled'?'공식 상품 피드 승인과 연결을 준비 중입니다. 현재는 판매처 검색 링크를 이용할 수 있습니다.':catalog.status==='unavailable'?'검증 상품 자료 연결을 준비 중입니다. 상품이나 가격을 대신 생성하지 않습니다.':'조건에 맞는 검증 상품이 없습니다. 필터를 바꾸거나 판매처 검색을 이용해주세요.';
       target.append(node('p',t(text),'global-note'));return;
@@ -64,7 +121,13 @@
     if(!target.children.length)target.append(node('p',t('안전하게 표시할 수 있는 검증 상품이 없습니다.'),'global-note'));
   }
   function renderComparison(){
-    const target=$('#comparison-results');target.replaceChildren();const c=data.comparison;if(!c)return;const demo=c.demo===true||c.mode==='DEMO';
+    const target=$('#comparison-results');target.replaceChildren();const c=data.comparison;if(!c)return;
+    if(c.publicLocal){
+      target.append(node('p',t('같은 상품·옵션의 여러 판매처 가격과 배송비가 확인되어야 최저가를 비교할 수 있습니다.'),'global-disclosure'));
+      if(c.product){const list=node('div');list.id='global-observed-comparison';const card=observationCard(c.product);if(card)list.append(card);target.append(list);}
+      target.append(node('p',t(c.product?'선택한 상품의 공개 자료만 확인했습니다. 비교 가능한 판매처 자료가 부족해 최저가를 계산하지 않았습니다.':'먼저 공개 상품을 조회한 뒤 비교할 상품을 선택해주세요.'),'global-note'));return;
+    }
+    const demo=c.demo===true||c.mode==='DEMO';
     target.append(node('p',t(c.freeBetaMode ? '검증된 상품·가격·할인 정보는 준비 중입니다.' : demo?'DEMO · 실제 판매 상품이나 최저가가 아닙니다.':'확인된 상품 자료의 비교 결과 · 실제 결제 비용은 판매처에서 확인하세요.'),'global-disclosure'));
     if(c.product)target.append(node('h3',[c.product.name,c.product.color,c.product.size].filter(Boolean).join(' / ')));
     const summary=c.lowestOfferId?t(demo?'DEMO 비교 가능 판매처 중 최저 예상 비용: {price}':'확인된 비교 가능 판매처 중 최저 예상 비용: {price}',{price:money(c.minimumAmount,c.currency)}):t('최저가 확인 불가');
@@ -96,14 +159,14 @@
   async function loadPrefs(){const result=await api('preferences');const p=result.preferences||{},f=$('#preferences-form');for(const name of ['country','timeZone','language','frequency'])if(p[name])f.elements[name].value=p[name];f.elements.brands.value=(p.brands||[]).join(', ');f.elements.categories.value=(p.categories||[]).join(', ');f.elements.emailEnabled.checked=p.emailEnabled===true;f.elements.smsEnabled.checked=p.smsEnabled===true;f.elements.phone.value='';f.elements.phone.placeholder=p.phoneMasked||'+821012345678';for(const channel of ['email','sms'])tx('#'+channel+'-consent-status',result.consents?.[channel]?'동의함':'미동의');}
   document.querySelectorAll('.global-plans button[disabled]').forEach(b=>b.dataset.permanentDisabled='');
   document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));document.querySelectorAll('[data-panel]').forEach(n=>n.hidden=n.dataset.panel!==currentTab);location.hash=currentTab;}));
-  $('#global-search').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const v=Object.fromEntries(new FormData(e.target));data.retailers=await api('retailers','POST',v);renderRetailers();},'판매처 검색 결과를 확인했습니다. 배송·가격은 판매처에서 확인해주세요.');});
-  $('#products-load').addEventListener('click',()=>run(async()=>{data.products=await api('products','POST',Object.fromEntries(new FormData($('#global-search'))));renderProducts();},'검증 상품 조회 결과를 확인했습니다. 실제 상품이 없는 경우 생성하지 않습니다.'));
+  $('#global-search').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const v=Object.fromEntries(new FormData(e.target));data.retailers=null;renderRetailers();data.retailers=await api('retailers','POST',v);renderRetailers();},'판매처 검색 결과를 확인했습니다. 배송·가격은 판매처에서 확인해주세요.');});
+  $('#products-load').addEventListener('click',()=>run(async()=>{data.products=null;renderProducts();data.products=await api('products','POST',Object.fromEntries(new FormData($('#global-search'))));renderProducts();},()=>data.products?.publicLocal?'공개 상품 조회 결과입니다. 현재 가격과 재고는 판매처에서 확인하세요.':'검증 상품 조회 결과를 확인했습니다. 실제 상품이 없는 경우 생성하지 않습니다.'));
   $('#product-results').addEventListener('click',event=>{
     const button=event.target.closest('[data-product-action]');if(!button)return;const product=data.products?.products?.find(row=>row.id===button.dataset.productId);if(!product)return;
     if(button.dataset.productAction==='save')run(async()=>{await api('watchlist','POST',{productId:product.id,currency:product.currency,targetPrice:null,brand:product.brand||'',category:product.category||''});await loadWatch();},'내 관심 상품을 저장했습니다.');
-    else if(button.dataset.productAction==='compare'){const select=$('#comparison-form [name=productId]');let option=[...select.options].find(row=>row.value===product.id);if(!option){option=node('option',product.name+' / '+product.color+' / '+product.size);option.value=product.id;option.dataset.officialProduct='';select.append(option);}select.value=product.id;$('#comparison-form [name=currency]').value=product.currency;$('#comparison-form [name=destination]').value=$('#global-search [name=destination]').value;document.querySelector('[data-tab="comparison"]').click();status('검증 상품을 선택했습니다. 가격 비교는 프리미엄 권한을 다시 확인한 뒤 진행합니다.');}
+    else if(button.dataset.productAction==='compare'){const select=$('#comparison-form [name=productId]');let option=[...select.options].find(row=>row.value===product.id);if(!option){option=node('option',[product.name,product.color,product.offerSize||product.size||product.sizes?.join(', ')||t('사이즈 정보 미확인')].filter(Boolean).join(' / '));option.value=product.id;option.dataset.officialProduct='';select.append(option);}select.value=product.id;$('#comparison-form [name=currency]').value=product.currency;$('#comparison-form [name=destination]').value=$('#global-search [name=destination]').value;document.querySelector('[data-tab="comparison"]').click();status(product.publicObservation?'선택한 상품의 출처와 확인 당시 가격을 비교 화면에서 확인할 수 있습니다.':'검증 상품을 선택했습니다. 가격 비교는 프리미엄 권한을 다시 확인한 뒤 진행합니다.');}
   });
-  $('#comparison-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{data.comparison=await api('comparison','POST',Object.fromEntries(new FormData(e.target)));renderComparison();},()=>data.comparison?.freeBetaMode?'검증된 상품·가격·할인 정보는 준비 중입니다.':'가격 비교를 확인했습니다. 출처·비용·자료 시각을 함께 확인해주세요.');});
+  $('#comparison-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{data.comparison=null;renderComparison();data.comparison=await api('comparison','POST',Object.fromEntries(new FormData(e.target)));renderComparison();},()=>data.comparison?.publicLocal?'선택한 상품의 가격 자료를 확인했습니다. 최저가가 확인된 결과는 아닙니다.':data.comparison?.freeBetaMode?'검증된 상품·가격·할인 정보는 준비 중입니다.':'가격 비교를 확인했습니다. 출처·비용·자료 시각을 함께 확인해주세요.');});
   $('#watchlist-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const v=Object.fromEntries(new FormData(e.target));v.targetPrice=v.targetPrice===''?null:Number(v.targetPrice);await api('watchlist','POST',v);await loadWatch();},'내 관심 상품을 저장했습니다.');});
   $('#watchlist-load').addEventListener('click',()=>run(loadWatch));
   $('#watchlist-results').addEventListener('click',e=>{const b=e.target.closest('[data-delete-watch]');if(b)run(async()=>{await api('watchlist','DELETE',{id:b.dataset.deleteWatch});await loadWatch();},'관심 기록을 삭제했습니다.');});
@@ -117,7 +180,23 @@
   $('#history-load').addEventListener('click',()=>run(async()=>{data.history=(await api('history')).deliveries||[];renderHistory();}));
   $('#history-delete').addEventListener('click',()=>run(async()=>{await api('history','DELETE',{});data.history=[];data.preview=null;data.simulation=null;renderHistory();renderPreview();renderSimulation();},'내 알림 기록을 삭제했습니다.'));
   $('#account-refresh').addEventListener('click',()=>run(async()=>{data.account=await api('account');renderAccount();}));
+  function activatePublicShopping(){
+    if(!publicCore()||!publicShopping)return;
+    for(const name of ['brand','size','query','minPrice','maxPrice'])$('#global-search').elements[name].disabled=false;
+    tx('#global-public-heading','무료 공개 상품 탐색');
+    tx('#global-public-note','공개 상품 자료와 판매처 검색은 로그인 없이 이용할 수 있습니다. 계정 저장·알림은 별도의 서버 확인이 필요합니다.');
+    tx('#global-product-heading','공식 페이지에서 확인한 상품 자료');
+    tx('#global-product-note','확인 당시의 상품 정보입니다. 현재 가격·옵션·재고·배송 조건을 보장하지 않습니다.');
+    tx('#global-search-note','브랜드·사이즈·가격은 공개 상품 조회에 적용합니다. 판매처 검색에는 품목·색상·핏 등 고정 의류 검색어만 전달합니다.');
+    tx('#products-load','공개 상품 확인');
+    const select=$('#comparison-form [name=productId]');
+    if(!data.comparison&&!data.products){const option=node('option',t('먼저 공개 상품에서 선택해주세요.'));option.value='';select.replaceChildren(option);select.required=true;}
+    tx('#global-status','원하는 옷의 조건을 입력해 공개 상품이나 판매처를 찾아보세요.');
+  }
   I.setText($('#global-status'),'회원 권한과 연결 상태를 확인해주세요.');
+  document.addEventListener('a1:public-local-ready',activatePublicShopping);
+  document.addEventListener('DOMContentLoaded',activatePublicShopping,{once:true});
+  if(document.readyState!=='loading')activatePublicShopping();
   $('#preferences-form').elements.language.value=I.language;
   document.addEventListener('a1:language-changed',()=>{renderRetailers();renderProducts();renderComparison();renderWatchlist();renderHistory();renderPreview();renderSimulation();renderConsentHistory();renderAccount();});
   window.addEventListener('storage',e=>{if(e.key==='a1-fashion:auth-event'){clearPrivate();status('로그인 상태가 바뀌었습니다. 권한을 다시 확인해주세요.');}});

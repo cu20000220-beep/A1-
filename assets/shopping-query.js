@@ -29,12 +29,12 @@
   ['winter',/(?:^|[^가-힣])겨울(?:철)?(?:용|옷)?(?:에(?:는)?|으?로)?(?=$|[^가-힣])|\bwinter\b/i,'겨울용','winter']
  ];
  const SEASONS=Object.freeze(seasons.map(([code])=>code));
- const colors=[['black',/검정|검은|블랙|\bblack\b/i,'검정','black'],['navy',/네이비|남색|\bnavy\b/i,'네이비','navy'],['white',/흰(?:색)?|하얀|화이트|\bwhite\b/i,'흰색','white'],['beige',/베이지|\bbeige\b/i,'베이지','beige'],['grey',/회색|그레이|차콜|\bgr[ae]y\b|charcoal/i,'회색','grey']];
+ const colors=[['black',/검정|검은|블랙|\bblack\b/i,'검정','black'],['navy',/네이비|남색|\bnavy\b/i,'네이비','navy'],['blue',/파란(?:색)?|파랑(?:색)?|청색|블루|\b(?:royal\s*)?blue\b/i,'파랑','blue'],['white',/흰(?:색)?|하얀|화이트|\bwhite\b/i,'흰색','white'],['beige',/베이지|\bbeige\b/i,'베이지','beige'],['grey',/회색|그레이|차콜|\bgr[ae]y\b|charcoal/i,'회색','grey']];
  // A known unsupported condition must stop the request, not disappear and
  // broaden it to unrelated clothing. These guards do not claim full language
  // understanding or infer an unreviewed product attribute.
  const unsupportedTypes=/패딩|푸퍼|다운\s*(?:재킷|자켓|코트)|후드|맨투맨|스커트|치마|반바지|조끼|베스트|수영복|속옷|한복|신발|운동화|모자|가방|\b(?:puffers?|down\s+(?:jackets?|coats?)|hoodies?|sweatshirts?|skirts?|shorts?|vests?|swimwear|underwear|shoes?|sneakers?|hats?|bags?)\b/i;
- const unsupportedColors=/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|레드|브라운|갈색|파란(?:색)?|파랑(?:색)?|청색|블루|하늘색|초록(?:색)?|녹색|그린|노란(?:색)?|노랑(?:색)?|옐로|분홍|핑크|보라|퍼플|주황|오렌지|카키|민트|\b(?:red|brown|blue|green|yellow|pink|purple|orange|khaki|mint)\b/i;
+ const unsupportedColors=/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|레드|브라운|갈색|하늘색|(?:라이트|스카이)\s*블루|초록(?:색)?|녹색|그린|노란(?:색)?|노랑(?:색)?|옐로|분홍|핑크|보라|퍼플|주황|오렌지|카키|민트|\b(?:(?:light|sky|baby|powder|pale)\s+blue|red|brown|green|yellow|pink|purple|orange|khaki|mint)\b/i;
  const unsupportedBrands=/브랜드|\bbrand\b|나이키|아디다스|뉴발란스|유니클로|무신사\s*스탠다드|그루브엔드|송지오|노스페이스|파타고니아|라코스테|구찌|프라다|샤넬|\b(?:nike|adidas|new\s*balance|uniqlo|musinsa\s*standard|groovend|songzio|north\s*face|patagonia|lacoste|gucci|prada|chanel|zara|h\s*&\s*m|wikimedia|jaju)\b/i;
  function parseSize(text){
   const sizes=[...text.matchAll(/(?:\bsize\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b|\b(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\s*사이즈|사이즈(?:는|은|가)?\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b)/gi)].map(match=>(match[1]||match[2]||match[3]).toUpperCase());

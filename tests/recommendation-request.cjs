@@ -188,7 +188,8 @@ test('homepage free-text size reaches discovery and conflicting size controls st
   assert.match(h.nodes.get('shopping-interpreted').textContent, /원하는 사이즈.*XL/);
   const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');
   const actual = D.search(snapshot, h.searches.at(-1), {now: Math.max(Date.now(), snapshot.observedAt)});
-  assert.ok(actual.excluded.some(row => row.product.offerSize === 'Small' && row.reason === 'size_mismatch'));
+  assert.ok(actual.candidates.some(row => row.product.variantId === '330289201' && row.product.offerSize === 'X-Large'));
+  assert.ok(actual.candidates.every(row => row.product.offerSize !== 'Small'));
   const before = h.searches.length;
   h.nodes.get('shopping-size').value = 'M';
   await form.emit('submit'); await h.tick();
@@ -205,7 +206,7 @@ test('unsupported or refused homepage requests remove earlier results and do not
   const before = h.searches.length;
   for (const [message, reason] of [
     ['검정 패딩', /품목은 현재 검색에서 구분할 수 없습니다/],
-    ['파란 셔츠', /색상은 아직 검색 조건으로 지원하지 않습니다/],
+    ['초록 셔츠', /색상은 아직 검색 조건으로 지원하지 않습니다/],
     ['나이키 검정 티셔츠', /브랜드 조건은 현재 자동으로 구분하지 않습니다/],
     ['검정 티셔츠를 추천하지 말아주세요', /요청에 따라 상품을 추천하지 않았습니다/]
   ]) {

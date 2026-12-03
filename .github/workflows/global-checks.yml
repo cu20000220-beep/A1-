@@ -40,7 +40,7 @@ jobs:
           tests/premium-backend.cjs tests/recommendation-engine.cjs
           tests/firebase-auth.cjs tests/localization-server.cjs
           tests/global-entitlements.cjs tests/global-schema.cjs
-          tests/global-api.cjs tests/global-retailers.cjs
+          tests/global-api.cjs tests/global-retailers.cjs tests/global-public-shopping.cjs
           tests/price-comparison.cjs tests/notifications.cjs
           tests/catalog-repository.cjs tests/promotion-simulation.cjs
           tests/consent-context.cjs tests/global-completion-api.cjs

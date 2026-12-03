@@ -178,7 +178,7 @@ test('Wikimedia public photo review is bound to an exact USD listing and same-si
  const entry={
   id:row.id,productUrl:row.productUrl,sourceImageUrl:photo.sourceImageUrl,
   imageUrl:'/assets/catalog-images/'+row.id+'.jpg',delivery:'local-copy',
-  sha256:'a'.repeat(64),bytes:photo.bytes,width:photo.width,height:photo.height,
+  sha256:photo.sha256,bytes:photo.bytes,width:photo.width,height:photo.height,
   imageKind:'unverified',checkedAt:now-500,productCheckedAt:row.checkedAt,productValidUntil:now+1000,
   publicLicense:{basis:'cc-by-sa-3.0',matchedAt:now-500}
  };
@@ -199,7 +199,8 @@ test('Wikimedia public photo review is bound to an exact USD listing and same-si
 
 test('published Wikimedia bytes and listed size support USD without reinterpreting approved prices',()=>{
  const facts=require('../assets/observed-products.json'),manifest=require('../assets/product-images.json');
- const entry=manifest.products.find(row=>row.id===D.wikimediaPilot.id),now=entry.checkedAt;
+ const entry=manifest.products.find(row=>row.id===D.wikimediaPilot.id);
+ const now=Math.max(facts.observedAt,...manifest.products.map(row=>Math.max(row.checkedAt,row.publicLicense?.matchedAt||0)));
  const ready=M.fittingProduct(manifest,facts,entry.id,{now});
  assert.equal(ready.variantId,'330289193');
  assert.equal(D.priceAmount(ready),26);
@@ -214,4 +215,110 @@ test('published Wikimedia bytes and listed size support USD without reinterpreti
  const won=find({budget:50000,currency:'KRW'});
  assert.ok(won.budgetUnconfirmed.some(row=>row.product.id===entry.id));
  assert.ok(!won.candidates.some(row=>row.product.id===entry.id));
+});
+
+function currentPhotoRecords(){
+ const facts=structuredClone(require('../assets/observed-products.json'));
+ const manifest=structuredClone(require('../assets/product-images.json'));
+ const now=Math.max(facts.observedAt,...manifest.products.map(row=>Math.max(row.checkedAt,row.publicLicense?.matchedAt||0)));
+ return {facts,manifest,now};
+}
+
+test('reviewed black T-shirt sizes select the exact priced option before garment-family deduplication',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const black={...facts,products:facts.products.filter(row=>row.id.startsWith('wikimedia-144573623-'))};
+ assert.equal(black.products.length,7,'seven observed size options are one garment');
+ const base={type:'tshirt',color:'black',currency:'USD'};
+ const first=D.search(black,base,{now});
+ assert.equal(first.snapshotCount,1);
+ assert.equal(first.candidates.length,1,'no repeated garment cards without a size request');
+ assert.equal(first.candidates[0].product.variantId,'330289193');
+ const options=[['S','330289193',26],['M','330289195',26],['L','330289197',26],
+  ['XL','330289201',26],['2XL','330289203',28],['3XL','330289205',29],['4XL','40323516563542',30]];
+ for(const [size,variantId,price] of options){
+  const found=D.search(black,{...base,size},{now});
+  assert.equal(found.candidates.length,1,size);
+  const row=found.candidates[0];
+  assert.equal(row.product.variantId,variantId,size);
+  assert.equal(D.priceAmount(row.product),price,size);
+  assert.ok(row.reasons.includes('size_matches'));
+  assert.equal(found.excluded.length,0,'other sizes are not counted as rejected different garments');
+  const fitting=M.fittingProduct(manifest,facts,row.product.id,{now});
+  assert.equal(fitting.variantId,variantId);
+  assert.equal(fitting.productUrl,row.product.productUrl);
+  assert.ok(fitting.productUrl.endsWith('?variant='+variantId));
+  assert.equal(fitting.credit.offerSize,row.product.offerSize);
+  assert.equal(fitting.sha256,M.wikimediaPhoto.sha256);
+ }
+ const missing=D.search(black,{...base,size:'XS'},{now});
+ assert.equal(missing.candidates.length,0);
+ assert.equal(missing.excluded.length,1);
+ assert.equal(missing.excluded[0].reason,'size_mismatch');
+ const overBudget=D.search(black,{...base,size:'2XL',budget:27},{now});
+ assert.equal(overBudget.candidates.length,0,'a cheaper Small option cannot replace the requested 2XL');
+ assert.equal(overBudget.excluded[0].product.variantId,'330289203');
+ assert.equal(overBudget.excluded[0].reason,'over_observed_budget');
+});
+
+test('public photograph options retain byte identity, per-option expiry and exact color-family binding',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const copies=validateLocalCopies(path.resolve(__dirname,'..'),M.validateManifest(manifest,facts,{now}));
+ assert.equal(copies.length,8);
+ assert.equal(new Set(copies.map(row=>row.inspection.sha256)).size,2,'size copies are not eight distinct garment photographs');
+ const xl=manifest.products.find(row=>row.id==='wikimedia-144573623-330289201');
+ const blue=manifest.products.find(row=>row.id==='wikimedia-93069306-217722762');
+ const exact=M.fittingProduct(manifest,facts,xl.id,{now});
+ assert.ok(exact);
+ for(const patch of [
+  {productUrl:xl.productUrl.replace('330289201','330289202')},
+  {id:D.wikimediaPilot.id},
+  {sourceImageUrl:blue.sourceImageUrl,sha256:blue.sha256,bytes:blue.bytes,width:blue.width,height:blue.height},
+  {sha256:'a'.repeat(64)}
+ ]){
+  const altered=structuredClone(manifest);
+  Object.assign(altered.products.find(row=>row.id===xl.id),patch);
+  assert.equal(M.fittingProduct(altered,facts,xl.id,{now}),null);
+ }
+ assert.equal(D.safeProductUrl(xl.productUrl+'&email=private@example.test'),false);
+ assert.equal(D.safeProductUrl(blue.productUrl.replace('217722762','217722760')),false,'unreviewed blue options do not inherit a registry entry');
+ const expired=structuredClone(manifest);
+ expired.products.find(row=>row.id===xl.id).productValidUntil=now+1;
+ assert.equal(M.fittingProduct(expired,facts,xl.id,{now:now+1}),null);
+ assert.ok(M.fittingProduct(expired,facts,D.wikimediaPilot.id,{now:now+1}),'expiring XL does not extend or revoke other reviewed options');
+});
+
+test('the reviewed royal-blue Medium keeps its own original, price and link without serving navy requests',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const data={...facts,products:facts.products.filter(row=>row.id==='wikimedia-93069306-217722762')};
+ const found=D.search(data,{type:'tshirt',color:'blue',size:'M',currency:'USD',budget:26},{now});
+ assert.equal(found.candidates.length,1);
+ const product=found.candidates[0].product;
+ assert.equal(product.variantId,'217722762');
+ assert.equal(product.offerSize,'Medium');
+ assert.equal(D.priceAmount(product),26);
+ assert.equal(D.search(data,{type:'tshirt',color:'navy'},{now}).candidates.length,0);
+ assert.equal(D.search(data,{type:'tshirt',color:'blue',size:'XL'},{now}).candidates.length,0);
+ const ready=M.fittingProduct(manifest,facts,product.id,{now});
+ assert.equal(ready.credit.year,2012);
+ assert.equal(ready.credit.offerColor,'Royal blue');
+ assert.equal(ready.sourceImageUrl,'https://upload.wikimedia.org/wikipedia/commons/a/ab/GlobeTeeRoyal.jpg');
+ assert.equal(ready.sha256,'95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7');
+ assert.equal(ready.productUrl,product.productUrl);
+});
+
+test('photo credits name the selected size and historical photograph without a hardcoded Small claim',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ for(const [id,year,option] of [['wikimedia-144573623-330289201','2013','Black/X-Large'],
+  ['wikimedia-93069306-217722762','2012','Royal blue/Medium']]){
+  const product=M.fittingProduct(manifest,facts,id,{now});
+  const parts=[],translations={};
+  const target={ownerDocument:{createElement(){return {}; }},append(...items){parts.push(...items);}};
+  const I={register(values){Object.assign(translations,values);},t(copy,params={}){return (translations[copy]||copy).replace(/\{(\w+)\}/g,(_,key)=>String(params[key]));}};
+  M.appendCredit(target,product.credit,I,true);
+  const text=parts.map(value=>typeof value==='string'?value:value.textContent).join('');
+  assert.ok(text.includes(year));assert.ok(text.includes(option));
+  assert.ok(text.includes('photographed size is unconfirmed'));
+  assert.ok(!text.includes('Black/Small'));
+  assert.equal(parts.find(value=>value?.textContent==='CC BY-SA 3.0').href,product.credit.licenseUrl);
+ }
 });

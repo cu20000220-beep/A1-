@@ -80,7 +80,7 @@
   if(typeof id!=='string')return null;
   try{const product=validateSnapshot(snapshot,now).find(p=>p.id===id);return product?.fittingRightsVerified===true&&safeUrl(product.fittingImageUrl)?product:null;}catch{return null;}
  }
- const colorMap={black:['black','검정','검은','블랙'],white:['white','흰색','화이트'],navy:['navy','남색','네이비'],beige:['beige','베이지'],grey:['grey','gray','회색','그레이','차콜']};
+ const colorMap={black:['black','검정','검은','블랙'],white:['white','흰색','화이트'],navy:['navy','남색','네이비'],blue:['blue','royal blue','파랑','파란색','블루','로열 블루'],beige:['beige','베이지'],grey:['grey','gray','회색','그레이','차콜']};
  function matchesGarment(product,type){
   return type==='clothing'||product.type===type||type==='cardigan'&&product.type==='knit'&&/가디건|카디건|\bcardigans?\b/i.test(product.name);
  }

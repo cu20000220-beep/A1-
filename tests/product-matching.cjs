@@ -11,6 +11,14 @@ test('scores expose deterministic reasons and warnings, not size or fit guarante
  assert.equal(r.matches[0].bodyReference,false);assert.equal(JSON.stringify(product),snapshot);
  const lower=rank([{...product,id:'lower',styles:['casual']},product]);assert.equal(lower.matches[0].product.id,product.id);
 });
+
+test('blue color evidence remains distinct from navy in product ranking',()=>{
+ const rows=[{...product,id:'blue',color:'royal blue'},{...product,id:'navy',color:'navy'}];
+ const result=rank(rows,{...prefs,color:'blue'});
+ assert.equal(result.matches[0].product.id,'blue');
+ assert.ok(result.matches[0].reasons.includes('color_match'));
+ assert.equal(result.matches[1].reasons.includes('color_match'),false);
+});
 test('unknown size and design data remain warnings; photo ratios never infer a clothing size',()=>{
  const p={...product,sizes:[],tags:[]};const a=rank([p],{...prefs,avoid:['logos']});assert.ok(a.matches[0].warnings.includes('size_unknown'));assert.ok(a.matches[0].warnings.includes('design_unknown'));
  const body=rank([p],{...prefs,bodyConsent:true,metrics:{shoulderHipRatio:1.4,legTorsoRatio:1.8}});assert.ok(body.matches[0].warnings.includes('photo_ratios_not_measurements'));assert.deepEqual(body.matches[0].product.sizes,[]);

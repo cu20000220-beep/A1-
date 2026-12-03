@@ -35,7 +35,8 @@ function fixture({ webgl = false, Pose, fetchPhoto } = {}) {
     removeAttribute(name) { delete this.attributes[name]; }
     getContext(kind) {
       if (kind !== '2d') return webgl ? { getExtension: () => ({ loseContext() {} }) } : null;
-      return { drawImage: (...args) => this.draws.push(args), clearRect() {} };
+      return { drawImage: (...args) => this.draws.push(args), clearRect() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {} };
     }
     focus() {} scrollIntoView() {}
   }
@@ -266,9 +267,9 @@ test('retry waits for a cancelled runtime initialization before starting another
   finishFirst();
   await retry;
   await flush();
-  assert.deepEqual(initialized, [1, 2]);
-  assert.deepEqual(sent, [2], 'the cancelled runtime never sees the photo');
-  assert.deepEqual(closed, [1, 2]);
+  assert.deepEqual(initialized, [1, 2, 3]);
+  assert.deepEqual(sent, [2, 3], 'only the new photo run and its joints-only fallback see a photo');
+  assert.deepEqual(closed, [1, 2, 3]);
   assert.equal(f.get('ai-analyze').disabled, false);
   assert.equal(f.timers.size, 0);
 });
@@ -435,4 +436,134 @@ test('only a rejected photo pose recommends retaking; runtime and display failur
     assert.equal(help.hidden, true, 'the old diagnosis does not follow a replacement photo');
     assert.equal(help.dataset.failure, undefined);
   }
+});
+
+// Synthetic landmarks exercise real ratio validation; the Pose double below
+// deliberately does not claim actual model inference or device compatibility.
+const uprightLandmarks = () => {
+  const points = Array.from({ length: 33 }, () => ({ x: .5, y: .1, visibility: .95 }));
+  for (const [id, x, y] of [[11,.35,.2], [12,.65,.2], [23,.4,.5], [24,.6,.5],
+    [25,.4,.72], [26,.6,.72], [27,.4,.95], [28,.6,.95]]) points[id] = { x, y, visibility: .95 };
+  return points;
+};
+
+test('a settled segmentation error retries once with joints only, never claiming an outline', async () => {
+  const calls = [];
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions(options) { this.mask = options.enableSegmentation; calls.push(['start', this.mask]); }
+    onResults(callback) { this.callback = callback; }
+    async initialize() {}
+    async reset() {}
+    async send() {
+      if (this.mask) throw Error('Simulated optional mask pipeline error');
+      this.callback({ poseLandmarks: uprightLandmarks() });
+    }
+    async close() { calls.push(['close', this.mask]); }
+  }});
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  await flush();
+  assert.deepEqual(calls, [['start',true],['close',true],['start',false],['close',false]]);
+  assert.equal(f.get('ai-result').dataset.photoMode, 'ai');
+  assert.match(f.get('ai-notes').textContent, /옷 윤곽은 적용하지 않았습니다/);
+  assert.equal(f.window.A1PhotoProportions.silhouette(), null);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 1);
+  const ratios = f.events.find(event => event.type === 'a1:analysis-ready').detail.metrics;
+  assert.ok(Math.abs(ratios.shoulderHipRatio - 1.5) < 1e-10);
+  assert.ok(Math.abs(ratios.legTorsoRatio - 1.5) < 1e-10);
+  assert.equal(f.urls.size, 0);
+});
+
+test('a landmark-only retry with no detected body stays a failure without invented ratios', async () => {
+  const modes = [];
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions(options) { this.mask = options.enableSegmentation; modes.push(this.mask); }
+    onResults(callback) { this.callback = callback; }
+    async initialize() {} async reset() {} async close() {}
+    async send() {
+      if (this.mask) throw Error('Simulated optional mask failure');
+      this.callback({ poseLandmarks: [] });
+    }
+  } });
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  assert.deepEqual(modes, [true, false]);
+  assert.equal(f.get('ai-result').hidden, true);
+  assert.equal(f.window.A1PhotoProportions.proportions(), null);
+  assert.equal(f.window.A1PhotoProportions.silhouette(), null);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  assert.match(f.get('ai-status').textContent, /전신 기준점을 찾지 못했습니다/);
+  assert.equal(f.get('ai-reference-recovery').dataset.failure, 'quality');
+  assert.equal(f.get('ai-analyze').disabled, false, 'the unchanged photo remains available for a retry');
+});
+
+test('cancel during failed-graph teardown prevents fallback from using the photo', async () => {
+  let finishClose;
+  const modes = [], sent = [];
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions(options) { this.mask = options.enableSegmentation; modes.push(this.mask); }
+    onResults() {} async initialize() {} async reset() {}
+    async send() { sent.push(this.mask); throw Error('Simulated optional mask failure'); }
+    close() { return new Promise(resolve => { finishClose = resolve; }); }
+  } });
+  await f.choose(jpg);
+  const run = f.get('ai-form').emit('submit');
+  for (let i = 0; i < 10 && !finishClose; i++) await flush();
+  assert.equal(typeof finishClose, 'function');
+  await f.get('ai-analysis-cancel').emit('click');
+  await run;
+  finishClose(); await flush();
+  assert.deepEqual(modes, [true]);
+  assert.deepEqual(sent, [true]);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  assert.equal(f.get('ai-analyze').disabled, false);
+  assert.equal(f.get('ai-output').attributes['aria-busy'], 'false');
+  assert.match(f.get('ai-status').textContent, /분석을 취소했습니다/);
+  assert.equal(f.timers.size, 0);
+});
+
+test('valid landmarks without a usable mask succeed with an explicit outline limitation and no retry', async () => {
+  const modes = [];
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions(options) { modes.push(options.enableSegmentation); }
+    onResults(callback) { this.callback = callback; }
+    async initialize() {} async reset() {} async close() {}
+    async send() { this.callback({ poseLandmarks: uprightLandmarks() }); }
+  } });
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  assert.deepEqual(modes, [true]);
+  assert.equal(f.get('ai-result').hidden, false);
+  assert.match(f.get('ai-notes').textContent, /옷 윤곽은 적용하지 않았습니다/);
+  assert.equal(f.window.A1PhotoProportions.silhouette(), null);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 1);
+});
+
+test('a timed out segmentation graph does not launch another model alongside still-running work', async () => {
+  let count = 0, finish, closed = 0;
+  const f = fixture({ webgl: true, Pose: class {
+    constructor() { count++; }
+    setOptions() {} onResults() {}
+    async initialize() {}
+    async reset() {}
+    send() { return new Promise(resolve => { finish = resolve; }); }
+    async close() { closed++; }
+  }});
+  await f.choose(jpg);
+  const run = f.get('ai-form').emit('submit');
+  for (let i = 0; i < 10 && !finish; i++) await flush();
+  assert.equal(typeof finish, 'function');
+  const deadline = [...f.timers.values()].find(item => item.delay === 45000);
+  deadline.callback();
+  await run;
+  assert.equal(count, 1);
+  assert.equal(closed, 0, 'do not free WASM memory while it is in use');
+  assert.equal(f.get('ai-photo-reference').open, true);
+  assert.equal(f.get('ai-result').hidden, true);
+  finish(); await flush();
+  assert.equal(closed, 1);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });
