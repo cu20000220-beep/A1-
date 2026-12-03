@@ -164,6 +164,28 @@
     base.advice=base.advice.slice(0,5);
     base.reply=t(base.catalogRequested?'요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'지금 입력한 내용으로 코디 방향을 정리했습니다. 상품을 보려면 원하는 옷의 종류나 색상·용도를 함께 알려주세요.');
   }
+  function contextualColorRequest(request) {
+    const text = request.message.trim().normalize('NFKC');
+    // Accept only a narrowly scoped color edit. Other exclusions, brands and
+    // complete garment requests still use the existing parser and guards.
+    const replacement = text.match(/^([가-힣]+)\s*(?:말고|대신)\s*([가-힣]+?)(?:로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?[.!?]*$/);
+    const change = text.match(/^([가-힣]+?)로(?:\s*(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?)?[.!?]*$/);
+    const target = replacement?.[2] || change?.[1];
+    if (!target) return null;
+    const isColor = value => {
+      const p = Query.parse(value);
+      return p.color !== 'any' && p.type === 'clothing' && p.fit === 'any'
+        && p.purpose === 'any' && p.season === 'any' && p.style === 'all' && p.gender === 'all' && !p.size;
+    };
+    if (!isColor(target) || replacement && !isColor(replacement[1])) return null;
+    if (!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') throw Error('color_needs_garment');
+    const conditions = resolvePreviewNeeds({...request,message:target});
+    if (conditions.type === 'clothing') throw Error('color_needs_garment');
+    return {
+      ...conditions,
+      color: window.A1ShoppingConversation?.refine(target,conditions).color ?? conditions.color
+    };
+  }
   function catalogAnswer(request){
     if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
     const conversation = window.A1ShoppingConversation;
@@ -178,13 +200,13 @@
         return {previewLocal:true,needsClarification:true,reply:t('새 색상이나 품목을 원하면 새 검색을 요청해 주세요.'),products:[],searchLinks:[]};
       }
     }
-    let conditions;try{conditions=resolvePreviewNeeds(request);}catch(error){
+    let conditions, colorRefinement;try{colorRefinement=contextualColorRequest(request);conditions=colorRefinement||resolvePreviewNeeds(request);}catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(error.message==='color_needs_garment'?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
     const base=local.consult({...request,message:boundedMessage});
-    base.clothingConditions=conditions;base.catalogRequested=wantsProducts(request,conditions);
+    base.clothingConditions=conditions;base.catalogRequested=Boolean(colorRefinement)||wantsProducts(request,conditions);
     localAdvice(request,conditions,base);
     base.products=[];base.catalogSearchRows=[];base.searchLinks=[];base.bodySearchSuggestions=[];
     // Default form values and a generic greeting must never list arbitrary clothes.

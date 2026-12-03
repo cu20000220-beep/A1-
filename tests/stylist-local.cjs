@@ -195,3 +195,22 @@ test('a late retry after conversation clearing cannot restore controls or old se
  finish(['https://example.test/stale']);await retry;
  assert.equal(bubble.querySelector('[data-stylist-more]'),null);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
 });
+
+
+test('color-only replacement refines one known garment, or asks for one without searching', async()=>{
+ for(const [request,color]of [['검정 말고 베이지','beige'],['베이지로 바꿔줘','beige'],['베이지로','beige'],['검정 말고 네이비','navy']]){
+  const f=setup();
+  const incomplete=await f.send(request);
+  assert.match(incomplete.textContent,/옷의 종류/);
+  assert.equal(f.searches.length,0);
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(request);
+  assert.equal(f.searches.length,2,request);
+  assert.equal(f.searches[1].conditions.type,'tshirt');
+  assert.equal(f.searches[1].conditions.color,color);
+  assert.equal(f.searches[1].conditions.size,'XL');
+  assert.equal(f.searches[1].conditions.gender,'women');
+  assert.equal(f.requests.length,0);
+ }
+});
+
