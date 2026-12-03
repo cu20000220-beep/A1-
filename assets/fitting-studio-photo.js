@@ -201,7 +201,7 @@
       const intro = mount.querySelector('.lab-intro');
       if (intro) intro.hidden = true;
     }
-    for (const path of ['assets/garment-pose.js', 'assets/product-lab.js', 'assets/lab-entry.js', 'assets/avatar-photo-bridge.js', 'assets/ai-studio.js']) {
+    for (const path of ['assets/garment-pose.js', 'assets/product-lab.js', 'assets/lab-entry.js', 'assets/avatar-photo-bridge.js', 'assets/stylist-analysis-bridge.js', 'assets/ai-studio.js']) {
       await loadScript(path);
       if (token !== revision) throw Error('CANCELLED');
     }

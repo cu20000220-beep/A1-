@@ -93,3 +93,25 @@ test('garment questions stay advisory while explicit garment recommendations tak
  }
  await f.send('어울리는 색의 셔츠 추천해줘');assert.equal(f.searches.length,1);assert.equal(f.searches[0].conditions.type,'shirt');assert.equal(f.searches[0].flags.requested,true);assert.equal(f.requests.length,0);
 });
+
+test('stylist uses the shared size parser and never substitutes unsupported explicit requests',async()=>{
+ const f=setup();
+ await f.send('검정 티셔츠 XL 추천해줘');
+ assert.equal(f.searches.at(-1).conditions.size,'XL');
+ await f.send('그 조건에서 사이즈 M으로');
+ assert.equal(f.searches.at(-1).conditions.size,'M');
+ const before=f.searches.length;
+ for(const [message,reason]of [
+  ['검정 패딩 추천해주세요',/품목은 현재 검색에서 구분할 수 없습니다/],
+  ['파란 셔츠 추천해주세요',/색을 임의의 상품으로 바꾸지 않았습니다/],
+  ['나이키 검정 티셔츠 추천해주세요',/브랜드 조건은 현재 자동으로 구분하지 않습니다/],
+  ['검정 티셔츠를 추천하지 말아주세요',/요청에 따라 상품을 추천하지 않았습니다/],
+  ['검정 티셔츠 사이즈 XL 또는 M',/사이즈는/]
+ ]){
+  const answer=await f.send(message);
+  assert.equal(f.searches.length,before,message);
+  assert.equal(answer.querySelector('[data-stylist-discovery]'),null,message);
+  assert.match(answer.textContent,reason,message);
+ }
+ assert.equal(f.requests.length,0);
+});

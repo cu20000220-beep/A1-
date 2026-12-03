@@ -319,6 +319,12 @@
    for(const row of query.retailerDestinations(last))fallbackRetailers.append(experience.retailerActions(row,{showSafariHelp:false}));
   });
   function resetFallback(){fallback.hidden=true;fallback.open=false;fallbackRetailers.replaceChildren();}
+  function clearFeedback(){
+   // These nodes retain translation bindings. Clear the binding as well as the
+   // rendered text so a later DOM refresh cannot restore an earlier error.
+   for(const element of [status,sourceStatus,imageStatus,excludedStatus])I.setText(element,'');
+   sourceStatus.hidden=excludedStatus.hidden=true;
+  }
   I.setText(heading,'의류 추천 후보');
   I.setText(notice,'공식 상품 페이지를 바탕으로 추천합니다. 현재 가격과 옵션은 판매처에서 확인하세요.');
   notice.className='product-discovery-intro';
@@ -659,7 +665,7 @@
      count++;
     }
     target.dataset.imageState='ready';target.dataset.imageCount=String(count);
-    if(!count&&showSummary)I.setText(imageStatus,'2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.');
+    I.setText(imageStatus,!count&&showSummary?'2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.':'');
    }catch(error){
     if(disposed||token!==revision)return;
     target.dataset.imageState='error';markUnavailable();
@@ -681,7 +687,7 @@
    comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;
    target.hidden=false;target.dataset.state='loading';target.dataset.imageState='idle';
    delete target.dataset.count;delete target.dataset.snapshotCount;delete target.dataset.imageCount;
-   imageStatus.textContent='';sourceStatus.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;retry.hidden=true;resetFallback();I.setText(status,'상품 정보를 불러오는 중입니다.');
+   clearFeedback();outfitGroup.replaceChildren();outfitGroup.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;retry.hidden=true;resetFallback();I.setText(status,'상품 정보를 불러오는 중입니다.');
    showGuide();
    const usesObservations=!last.currency||['KRW','USD'].includes(last.currency);
    if(!usesObservations&&!includeApproved){target.dataset.state='unsupported';fallback.hidden=cardOnly;I.setText(status,'추천 상품은 KRW 또는 USD를 선택하거나 판매처 검색을 이용하세요.');return false;}
@@ -734,7 +740,7 @@
     return true;
    }catch{if(disposed||token!==revision)return false;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,cardOnly?'상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=cardOnly;return false;}
   }
-  function clear(){selected.clear();comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];lastIncludeOutfit=false;target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();guide.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;excludedStatus.textContent='';excludedStatus.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;status.textContent='';imageStatus.textContent='';sourceStatus.textContent='';sourceStatus.hidden=true;delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
+  function clear(){selected.clear();comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];lastIncludeOutfit=false;target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();guide.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;clearFeedback();delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}
   function language(){if(last&&!disposed)search(last,{requested:true,profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded,includeOutfit:lastIncludeOutfit});}
   retry.addEventListener('click',()=>{if(last)search(last,{requested:true,refresh:true,profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded,includeOutfit:lastIncludeOutfit});});document.addEventListener('a1:language-changed',language);

@@ -10,6 +10,9 @@
   const $ = selector => document.querySelector(selector);
   const I = window.A1I18n;
   I.register({'현재 조건에 맞는 승인 피드 상품은 없습니다. 공식페이지 확인 후보는 별도로 표시합니다.':'No approved feed products match these conditions. Official-page candidates are shown separately.',
+    '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.':'This clothing type is not supported by the current search. No different type has been recommended instead.',
+    '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.':'Brand filters are not supported yet. No other brand has been recommended instead.',
+    '요청에 따라 상품을 추천하지 않았습니다.':'No products were recommended, as requested.',
     '서버 DEMO 상담 후 공개 상품 자료를 별도로 표시합니다. 실시간 상품 검증이나 AI 착용 결과가 아닙니다.':'Public product observations are shown separately after server DEMO advice. They are not live product verification or AI try-on results.'});
   const t = (source, values) => I.t(source, values);
   const tx = (element, source, values) => I.setText(typeof element === 'string' ? $(element) : element, source, values);
@@ -114,12 +117,14 @@
     if(parsed.purpose!=='any')conditions.occasion=parsed.occasion;
     if(parsed.gender!=='all'||/공용|유니섹스|전체\s*(?:컬렉션|성별)|\bunisex\b|\ball\s+(?:genders|collections)\b/i.test(request.message))conditions.gender=parsed.gender;
     if(/(?:좀\s*더|조금\s*더|더)?\s*편(?:한|하게|안한)\s*(?:핏|바지|옷)?|\b(?:more\s+)?comfortable\s+(?:fit|trousers|pants|clothes)\b/i.test(request.message))conditions.fit='relaxed';
-    const sizes=[...request.message.normalize('NFKC').matchAll(/(?:\bsize\s+(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|\d{1,3})\b|\b(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|\d{1,3})\s*사이즈|사이즈\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|\d{1,3})\b)/gi)].map(match=>(match[1]||match[2]||match[3]).toUpperCase());
-    if(new Set(sizes).size>1)throw Error('unsupported_size');if(sizes.length)conditions.size=sizes[0];
+    if(parsed.size)conditions.size=parsed.size;
     if(parsed.budget!==null){if(prefs.currency&&prefs.currency!=='KRW')throw Error('currency');conditions.budget=parsed.budget;conditions.currency='KRW';}
     Query.term(conditions,'ko');return conditions;
   }
   function previewClarification(error) {
+    if(error.message==='unsupported_type')return '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.';
+    if(error.message==='unsupported_brand')return '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.';
+    if(error.message==='recommendation_declined')return '요청에 따라 상품을 추천하지 않았습니다.';
     return error.message==='unsupported_color'?'지금은 검정·네이비·흰색·베이지·회색 조건을 구분할 수 있습니다. 다른 색을 임의의 상품으로 바꾸지 않았습니다.':error.message==='unsupported_season'?'계절은 하나만 선택해 알려주세요.':error.message==='invalid_query'?'상담 내용은 300자 이내로 입력해주세요.':error.message==='unsupported_exclusion'?'제외 조건은 아직 해석하지 않습니다. 원하는 색상·핏만 입력해주세요.':error.message==='unsupported_size'?'사이즈는 ‘사이즈 M’처럼 하나만 입력해주세요.':error.message==='currency'?'원화 예산은 KRW에서 검색해주세요. 통화를 바꿀 때 임의 환산하지 않습니다.':/budget/.test(error.message)?'예산은 ‘5만원 이하’처럼 상한 금액 하나로 입력해주세요.':'짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.';
   }
   function meaningfulConditions(conditions) {

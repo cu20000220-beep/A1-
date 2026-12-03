@@ -1,0 +1,52 @@
+{
+  "checked_at_utc": "2026-12-03T10:16:13.079561+00:00",
+  "source_base": "610d196297376198b237b6dc1d28110a811fb964",
+  "workflow_test_files": 66,
+  "checks": [
+    {
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "<66 workflow test files>"
+      ],
+      "exit_code": 0,
+      "summary": [
+        "# tests 554",
+        "# suites 0",
+        "# pass 554",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 13635.478802"
+      ]
+    },
+    {
+      "command": [
+        "node",
+        "scripts/build-site.cjs"
+      ],
+      "exit_code": 0,
+      "summary": "Built 144 static files in dist/ (no package installation or external requests)."
+    },
+    {
+      "command": [
+        "node",
+        "scripts/check-public-artifacts.cjs"
+      ],
+      "exit_code": 0,
+      "summary": "Public artifact checks passed: 145 files, 109 text files; no matched server secrets, private artifacts or direct OpenAI endpoint."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "summary": ""
+    }
+  ],
+  "limits": "Logic and packaging checks; actual AI inference and native device behavior require separate browser evidence."
+}

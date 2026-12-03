@@ -59,3 +59,27 @@
 
 /assets/fitting-studio-photo.js
   Cache-Control: no-cache
+
+/
+  Cache-Control: no-cache
+
+/index*
+  Cache-Control: no-cache
+
+/assets/shopping-query.js
+  Cache-Control: no-cache
+
+/assets/shopping-conversation.js
+  Cache-Control: no-cache
+
+/assets/shopping-search.js
+  Cache-Control: no-cache
+
+/assets/product-discovery-view.js
+  Cache-Control: no-cache
+
+/assets/stylist.js
+  Cache-Control: no-cache
+
+/assets/stylist-analysis-bridge.js
+  Cache-Control: no-cache
