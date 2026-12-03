@@ -166,8 +166,11 @@ test('proportion evidence cannot relax type, fit, size, color, or budget filters
   const result = search([wrongType, wrongFit, wrongSize, wrongColor, aboveBudget, unknown, comparison], input, profile);
   assert.deepEqual(ids(result), [comparison.id]);
   assert.deepEqual(result.budgetUnconfirmed.map(item => item.product.id), [unknown.id]);
-  assert.deepEqual(result.excluded.map(item => item.reason),
-    ['type_mismatch', 'fit_mismatch', 'size_mismatch', 'color_mismatch', 'over_observed_budget']);
+  assert.deepEqual(Object.fromEntries(result.excluded.map(item => [item.product.id, item.reason])), {
+    [wrongType.id]: 'type_mismatch', [wrongFit.id]: 'fit_mismatch',
+    [wrongSize.id]: 'size_mismatch', [wrongColor.id]: 'color_mismatch',
+    [aboveBudget.id]: 'over_observed_budget'
+  });
 });
 
 test('default search has no personalized reasons and missing features stay unconfirmed', () => {

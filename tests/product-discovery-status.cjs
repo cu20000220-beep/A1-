@@ -72,7 +72,7 @@ class Element {
   get src() { return this._src; }
 }
 
-function harness({failApproved = false} = {}) {
+function harness({failApproved = false, failObserved = false, onSettled = null} = {}) {
   const observations = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/observed-products.json'), 'utf8'));
   const images = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/product-images.json'), 'utf8'));
   // Keep the original, reviewed grant within its recorded validity period.
@@ -89,7 +89,7 @@ function harness({failApproved = false} = {}) {
   document.createTreeWalker = () => ({nextNode: () => false});
   const window = new Element('window', document), requests = [];
   let imageGate = null, releaseImage = null;
-  const config = {failApproved};
+  const config = {failApproved, failObserved};
   Object.assign(window, {window, document, console, URL, AbortController, DOMException, setTimeout, clearTimeout, queueMicrotask, Date: AuditDate,
     NodeFilter: {SHOW_TEXT: 4}, MutationObserver: class {disconnect() {} observe() {}},
     CustomEvent: class {constructor(type, options) { this.type = type; this.detail = options?.detail; }},
@@ -98,6 +98,7 @@ function harness({failApproved = false} = {}) {
     fetch: async url => {
       requests.push(url);
       if (url === '/assets/product-images.json') await imageGate;
+      if (url === '/assets/observed-products.json' && config.failObserved) throw Error('isolated fixture: observed catalog unavailable');
       if (url === '/assets/approved-products.json' && config.failApproved) throw Error('isolated fixture: approved feed unavailable');
       const data = url === '/assets/observed-products.json' ? observations : url === '/assets/product-images.json' ? images : {version: 1, products: []};
       return {ok: true, url: 'https://a1.test' + url, headers: {get: () => 'application/json'}, text: async () => JSON.stringify(data)};
@@ -107,7 +108,7 @@ function harness({failApproved = false} = {}) {
   for (const file of ['i18n.js', 'shopping-query.js', 'product-discovery.js', 'product-images.js', 'product-discovery-view.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets', file), 'utf8'), context, {filename: file});
   const target = document.createElement('section'); document.body.append(target);
-  const view = window.A1ProductDiscoveryView.create(target, {includeApproved: true});
+  const view = window.A1ProductDiscoveryView.create(target, {includeApproved: true, onSettled});
   const feedback = {
     status: target.querySelector('.product-discovery-status'),
     image: target.querySelector('.product-discovery-image-status'),
@@ -187,4 +188,23 @@ test('reset during an image read cannot restore translated warnings or obsolete 
   assert.equal(h.target.dataset.imageCount, undefined);
   assert.equal(h.target.querySelector('[data-discovery-id]'), null);
   for (const element of Object.values(h.feedback)) assert.equal(element.textContent, '');
+});
+
+
+test('the shipped retry button reports its recovered real summary and disposed views cannot notify again', async () => {
+  const settled=[];
+  const h=harness({failApproved:true,failObserved:true,onSettled:summary=>settled.push({state:summary.state,urls:[...(summary.productUrls||[])]})});
+  assert.equal(await h.view.search(h.query('검정 티셔츠'),{requested:true}),false);
+  assert.equal(settled.length,1);assert.equal(settled[0].state,'error');assert.deepEqual(settled[0].urls,[]);
+  h.config.failApproved=false;h.config.failObserved=false;
+  const retry=h.target.querySelectorAll('button').find(button=>button.textContent==='상품 정보 다시 불러오기');
+  assert.ok(retry);assert.equal(retry.hidden,false);
+  retry.dispatchEvent({type:'click'});await h.settle();
+  assert.equal(settled.length,2);assert.equal(settled[1].state,'ready');assert.ok(settled[1].urls.length);
+  assert.deepEqual(settled[1].urls,Array.from(h.view.summary().productUrls));
+  h.window.A1I18n.setLanguage('en');await h.settle();
+  assert.equal(settled.at(-1).state,'ready');assert.deepEqual(settled.at(-1).urls,settled[1].urls);
+  h.view.dispose();const count=settled.length;
+  h.window.A1I18n.setLanguage('ko');await h.settle();
+  assert.equal(settled.length,count);
 });

@@ -79,3 +79,11 @@ window.A1I18n.register({
   ", triplegangers.com. A1은 목 부분 절단·접합과 재질·조명 통합을 수정했습니다.": ", triplegangers.com. A1 changed the neck crop/join and material/lighting integration.",
   "눈을 감은 정적 범용 모델이며 사용자의 얼굴이나 피부를 사진에서 복원하지 않습니다. 전신 실사 스캔·실제 상품의 정밀 피팅·의복 물리·사이즈 보장을 제공하는 기능이 아닙니다. 무료 베타 기간에는 제공 기능을 모든 이용자가 구독료 없이 사용하며, 사진과 분석값은 명시적 동의 없이 외부로 보내지 않습니다.": "This is a static generic model with closed eyes; it does not reconstruct your face or skin from a photo. It is not a full-body photoreal scan, precise product fitting, cloth simulation or size guarantee. Provided features have no subscription fee during the free beta. Photos and analysis values are not sent off-device without explicit consent."
 });
+
+window.A1I18n.register({
+  "추천 상품 원본 사진": "Original photographs for recommended products",
+  "검정 티셔츠는 2013년, 파란 티셔츠는 2012년 Wikimedia Commons 원본 사진을 사용합니다. 촬영: Daniel Furon under contract for the Wikimedia Foundation.": "The black T-shirt uses the original 2013 photograph and the blue T-shirt the original 2012 photograph from Wikimedia Commons. Photography: Daniel Furon under contract for the Wikimedia Foundation.",
+  "GlobeTeeBlack.jpg · 검정 티셔츠": "GlobeTeeBlack.jpg · black T-shirt",
+  "GlobeTeeRoyal.jpg · 파란 티셔츠": "GlobeTeeRoyal.jpg · blue T-shirt",
+  "원본 파일은 변경 없이 복사했습니다. 2D 미리보기에서 이용자가 조절한 윤곽·배치·크기 변화는 기기 안에서만 처리합니다. 사진 속 의류의 촬영 사이즈와 현재 판매 상품의 치수·재단 일치는 확인되지 않았습니다. 상품 카드에 표시된 사이즈는 구매 링크의 옵션이며 사진에서 측정한 값이 아닙니다.": "Original files were copied without changes. User adjustments to outline, placement and scale in the 2D preview are processed only on-device. The photographed size and its agreement with the current product dimensions or cut are unconfirmed. Card sizes identify purchase-link options; they are not measurements from a photograph."
+});

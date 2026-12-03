@@ -14,9 +14,23 @@
   sourcePage:'https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg',
   author:'Daniel Furon under contract for the Wikimedia Foundation',
   licenseUrl:'https://creativecommons.org/licenses/by-sa/3.0/',
+  year:2013,familyId:'wikimedia-144573623',
+  sha256:'fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6',
   sha1:'d13ad7c07d8297cf4d871032b76cdaa40daf78d6',
   bytes:29239,width:402,height:388
  });
+ const wikimediaPhotos=Object.freeze([wikimediaPhoto,Object.freeze({
+  sourceImageUrl:'https://upload.wikimedia.org/wikipedia/commons/a/ab/GlobeTeeRoyal.jpg',
+  sourcePage:'https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg',
+  author:'Daniel Furon under contract for the Wikimedia Foundation',
+  licenseUrl:'https://creativecommons.org/licenses/by-sa/3.0/',
+  year:2012,familyId:'wikimedia-93069306',
+  sha256:'95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7',
+  sha1:'af6d9405ec95c8490f1f97c1a4399451608e8b36',
+  bytes:40359,width:366,height:402
+ })]);
+ const reviewedPublicPhoto=(entry,variant=D.wikimediaVariant(entry.productUrl))=>wikimediaPhotos.find(photo=>
+  photo.familyId===variant?.familyId&&photo.sourceImageUrl===entry.sourceImageUrl)||null;
  const evidenceId=v=>typeof v==='string'&&/^[a-z0-9-]{1,100}$/.test(v);
  const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
  const after=(timestamp,earliest)=>Number.isSafeInteger(timestamp)&&timestamp>earliest;
@@ -82,11 +96,12 @@
  }
  function checkPublicLicense(entry,product,now){
   const review=entry.publicLicense;
+  const variant=D.wikimediaVariant(entry.productUrl),photo=reviewedPublicPhoto(entry,variant);
   fields(review,['basis','matchedAt']);
-  if(review.basis!=='cc-by-sa-3.0'||entry.productUrl!==D.wikimediaPilot.url||entry.id!==D.wikimediaPilot.id
-   ||product?.productUrl!==entry.productUrl||entry.sourceImageUrl!==wikimediaPhoto.sourceImageUrl
+  if(review.basis!=='cc-by-sa-3.0'||!variant||entry.id!==variant.id||!photo
+   ||product?.productUrl!==entry.productUrl||entry.sha256!==photo.sha256
    ||entry.delivery!=='local-copy'||entry.imageKind!=='unverified'
-   ||!['bytes','width','height'].every(key=>entry[key]===wikimediaPhoto[key]))fail('product_image_identity');
+   ||!['bytes','width','height'].every(key=>entry[key]===photo[key]))fail('product_image_identity');
   time(review.matchedAt,now);
   time(entry.productCheckedAt,now);
   if(review.matchedAt<entry.productCheckedAt||!after(entry.productValidUntil,review.matchedAt))fail('product_image_product_validity');
@@ -110,7 +125,7 @@
     ids.add(entry.id);
     return Object.freeze({...entry,publicLicense});
    }
-   if(entry.productUrl===D.wikimediaPilot.url)fail('product_image_identity');
+   if(D.wikimediaVariant(entry.productUrl))fail('product_image_identity');
    fields(entry,v2?[...imageFields,...supplierFields]:imageFields);
    if(typeof entry.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(entry.id)||ids.has(entry.id)||!D.safeProductUrl(entry.productUrl)||!(isGroovendProduct(entry.productUrl)?v2&&reviewedGroovendSource(entry.sourceImageUrl):safeRemoteImageUrl(entry.sourceImageUrl))||(!v2||isGroovendProduct(entry.productUrl))&&products.get(entry.id)?.productUrl!==entry.productUrl)fail('product_image_identity');
    checkGarmentFile(entry,now);ids.add(entry.id);
@@ -152,13 +167,17 @@
    const inspected=inspectManifest(manifest,observations,{now}),image=activeEntries(manifest,inspected,now).find(entry=>entry.id===id);
    if(!image||fitting&&image.supplierGrant?.local2DFitting===false)return null;
    const expiresAt=image.publicLicense?image.productValidUntil:image.supplierGrant?Math.min(image.productValidUntil,image.supplierGrant.validUntil??Infinity,image.cacheValidUntil??Infinity):inspected.validUntil;
+   const variant=image.publicLicense?D.wikimediaVariant(image.productUrl):null;
+   const credit=image.publicLicense?Object.freeze({...reviewedPublicPhoto(image,variant),offerSize:variant.offerSize,offerColor:variant.offerColor}):null;
    return Object.freeze({...inspected.products.get(id),sourceImageUrl:image.sourceImageUrl,imageUrl:image.imageUrl,imageKind:image.imageKind,delivery:image.delivery,
-    sha256:image.sha256,bytes:image.bytes,width:image.width,height:image.height,expiresAt,sourceKind:'operator-authorized-observation',authorizationBasis:image.publicLicense?.basis??image.supplierGrant?.basis??'operator-attestation',...(image.publicLicense?{credit:wikimediaPhoto}:{}),...(fitting?{fittingImageUrl:image.imageUrl}:{})});
+    sha256:image.sha256,bytes:image.bytes,width:image.width,height:image.height,expiresAt,sourceKind:'operator-authorized-observation',authorizationBasis:image.publicLicense?.basis??image.supplierGrant?.basis??'operator-attestation',...(credit?{credit}:{}),...(fitting?{fittingImageUrl:image.imageUrl}:{})});
   }catch{return null;}
  }
  const displayProduct=(manifest,observations,id,{now=Date.now()}={})=>productWithImage(manifest,observations,id,now,false);
  const fittingProduct=(manifest,observations,id,{now=Date.now()}={})=>productWithImage(manifest,observations,id,now,true);
  function appendCredit(target,credit,I,modified=false){
+  const note='{year}년 사진으로 디자인을 참고합니다. 구매 링크는 {color}/{size} 옵션입니다. 사진의 촬영 사이즈는 미확인으로, 실제 치수와 핏은 판매처에서 확인하세요.';
+  I.register?.({[note]:'Design reference using a photograph dated {year}. The purchase link selects the {color}/{size} option. The photographed size is unconfirmed; check actual dimensions and fit with the seller.'});
   const link=(href,label)=>{
    const anchor=target.ownerDocument.createElement('a');
    anchor.href=href;
@@ -170,9 +189,9 @@
   target.append(credit.author,' · ',link(credit.sourcePage,'Wikimedia Commons'),' · ',
    link(credit.licenseUrl,'CC BY-SA 3.0'),' · ',
    I.t(modified?'의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'원본 사진 · 변형 없음'),' · ',
-   I.t('2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.'));
+   I.t(note,{year:credit.year,color:credit.offerColor,size:credit.offerSize}));
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.
- return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,...(server?{wikimediaPhoto}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
+ return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
 });

@@ -42,8 +42,8 @@ test('studio confines its optional real 3D asset reads to this origin and packag
   assert.match(view, /<option value="nova" selected>/);
   assert.doesNotMatch(view, /<(?:iframe|script)\b|\son\w+\s*=/i);
   for (const tag of html.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {
-    assert.match(tag[1], /^assets\/[a-z0-9/_.-]+$/i);
-    assert.equal(fs.statSync(path.join(root, tag[1])).isFile(), true);
+    assert.match(tag[1], /^assets\/[a-z0-9/_.-]+(?:\?v=[a-z0-9-]+)?$/i);
+    assert.equal(fs.statSync(path.join(root, tag[1].split('?')[0])).isFile(), true);
   }
   const build = fs.readFileSync(path.join(root, 'scripts/build-site.cjs'), 'utf8');
   for (const entry of ['fitting-studio.html','assets/fitting-studio.css','assets/fitting-studio.js','assets/fitting-studio-3d.css','assets/fitting-studio-3d.js','assets/fitting-studio-view.html','assets/fitting-studio-photo.js','assets/fitting-studio-photo.css','assets/studio']) assert.ok(build.includes("'" + entry + "'"));

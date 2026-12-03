@@ -138,7 +138,7 @@ window.A1I18n.register({
   '찾는 옷이나 궁금한 스타일을 입력해주세요.':'Describe the clothing or style question you have.',
   '예산은 0보다 큰 금액으로 입력하거나 비워두세요.':'Enter a budget greater than zero, or leave it blank.',
   '로그인 상태가 바뀌어 이전 대화와 체형 참고 수치를 지웠습니다.':'Your login state changed, so the previous conversation and photo proportions were cleared.',
-  '지금은 검정·네이비·흰색·베이지·회색 조건을 구분할 수 있습니다. 다른 색을 임의의 상품으로 바꾸지 않았습니다.':'Current color filters support black, navy, white, beige and grey. Your requested color was not replaced with unrelated products.',
+  '지금은 검정·네이비·파랑·흰색·베이지·회색 조건을 구분할 수 있습니다. 다른 색을 임의의 상품으로 바꾸지 않았습니다.':'Current color filters support black, navy, blue, white, beige and grey. Your requested color was not replaced with unrelated products.',
   '계절은 하나만 선택해 알려주세요.':'Specify one season at a time.',
   '상담 내용은 300자 이내로 입력해주세요.':'Keep your message within 300 characters.',
   '요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'Here are outfit ideas for your request. Any products below use only those conditions.',

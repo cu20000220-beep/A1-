@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-12-03T11:20:36.817809+00:00",
+  "node": "v24.22.3",
+  "testFileCount": 67,
+  "testSummary": {
+    "tests": 580,
+    "pass": 580,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "gates": [
+    {
+      "command": "node scripts/build-site.cjs",
+      "exitCode": 0,
+      "output": "Built 152 static files in dist/ (no package installation or external requests)."
+    },
+    {
+      "command": "node scripts/check-public-artifacts.cjs",
+      "exitCode": 0,
+      "output": "Public artifact checks passed: 153 files, 110 text files; no matched server secrets, private artifacts or direct OpenAI endpoint."
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0,
+      "output": ""
+    }
+  ],
+  "scope": "Offline regressions and static packaging; actual browser/model inference is separate."
+}

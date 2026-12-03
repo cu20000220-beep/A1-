@@ -140,6 +140,7 @@ const publicEntries = [
   'assets/site-navigation.css',
   'assets/global.css',
   'assets/global.js',
+  'assets/global-public-shopping.js',
   'assets/i18n-global.js',
   'assets/i18n.js',
   'assets/i18n-main.js',

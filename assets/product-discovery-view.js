@@ -53,7 +53,6 @@
   '가슴':'Chest','허리':'Waist','엉덩이':'Hips','안쪽 다리':'Inseam','어깨':'Shoulders','총장':'Length',
   '예산 충족 여부 미확정':'Budget match unconfirmed',
   '통화가 달라 예산과 비교하지 않았습니다.':'This price uses a different currency from your budget.',
-  '2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.':'Design reference using the 2013 public photograph. The purchase link selects the current Black/Small option. Check actual dimensions and fit with the seller.',
   '원본 사진 · 변형 없음':'Original photo · unmodified',
   '가격 미확인 · 예산 충족 여부 미확정':'Price unknown · budget match unconfirmed',
   '상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.':'Product information could not load. Try again or use the retailer searches.',
@@ -297,7 +296,7 @@
   // Size and budget refine clothing requests without identifying what to show.
   return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value);
  }
- function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false,compareObserved=false,cardOnly=false,pageSize=Infinity}={}){
+ function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false,compareObserved=false,cardOnly=false,pageSize=Infinity,onSettled=null}={}){
   if(!target||target.dataset.discoveryView)return null;
   target.dataset.discoveryView='true';target.classList.add('product-discovery-view');
   const harmonized=target.id==='shopping-discovery'&&document.body.classList.contains('a1-harmonized');
@@ -672,6 +671,12 @@
     if(showSummary)I.setText(imageStatus,error.message==='product_image_authorization_expired'?'2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.':'상품 이미지 자료를 준비하지 못했습니다. 상품 정보와 판매처 링크는 계속 사용할 수 있습니다.');
    }
   }
+  function notifySettled(){
+   if(disposed||!target.isConnected||typeof onSettled!=='function')return;
+   const summary=reported||Object.freeze({state:target.dataset.state,count:0,unconfirmed:0,productUrls:Object.freeze([])});
+   // A consumer cannot turn a completed catalog result into a load failure.
+   try{onSettled(summary);}catch{}
+  }
   async function search(conditions,{requested=false,profile=null,preferences={},refresh=false,excludeProductUrls=[],includeOutfit=false}={}){
    if(disposed)return false;
    if(requested!==true){clear();return false;}
@@ -737,8 +742,9 @@
     renderComparison(token);
     try{renderOutfit(catalog,token,now);}catch{renderOutfit(null,token,now);}
     if(showImages&&(candidates.length||budgetUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);
+    notifySettled();
     return true;
-   }catch{if(disposed||token!==revision)return false;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,cardOnly?'상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=cardOnly;return false;}
+   }catch{if(disposed||token!==revision)return false;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,cardOnly?'상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=cardOnly;notifySettled();return false;}
   }
   function clear(){selected.clear();comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];lastIncludeOutfit=false;target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();guide.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;clearFeedback();delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}

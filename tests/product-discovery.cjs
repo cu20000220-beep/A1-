@@ -76,7 +76,7 @@ test('known category, collection, color and fit mismatches are not silently rela
  assert.equal(result.candidates.length,2);assert.equal(result.excluded.length,3);
  const conditional=result.candidates.find(r=>r.product.id==='PRIVATE-UNKNOWN');assert.ok(conditional.warnings.includes('collection_unconfirmed'));assert.ok(conditional.warnings.includes('fit_unconfirmed'));assert.ok(!conditional.reasons.includes('collection_matches'));assert.ok(!conditional.reasons.includes('fit_matches'));
  assert.equal(D.search(snapshot(rows),'남성 검정 코트',{now}).candidates.length,0);
- for(const patch of [{stock:'available'},{stock:null},{category:'tops'},{gender:'female'},{color:'blue'},{fit:'custom'}, {id:123}])assert.throws(()=>D.validateSnapshot(snapshot([row(patch)]),{now}));
+ for(const patch of [{stock:'available'},{stock:null},{category:'tops'},{gender:'female'},{color:'purple'},{fit:'custom'}, {id:123}])assert.throws(()=>D.validateSnapshot(snapshot([row(patch)]),{now}));
 });
 
 test('matching observed attributes rank ahead of unconfirmed attributes without a public score', () => {

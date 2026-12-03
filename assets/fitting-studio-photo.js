@@ -162,7 +162,7 @@
         markReload('timeout'); script.remove(); finish(Error('TIMEOUT'));
       }, 15000);
       script.async = false;
-      script.src = '/' + path;
+      script.src = '/' + path + '?v=completion-20261203-1';
       script.onload = () => finish();
       script.onerror = () => {
         script.remove(); scripts.delete(path);

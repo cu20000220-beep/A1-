@@ -12,10 +12,18 @@
   };
   const colorLabels = {
     black: ['black', '검정', '검은', '블랙'], navy: ['navy', '네이비', '남색'],
+    blue: ['blue', 'royal blue', 'royalblue', '파랑', '파란', '파란색', '블루', '로열 블루'],
     white: ['white', '흰색', '화이트'], beige: ['beige', '베이지'], grey: ['grey', 'gray', '그레이', '회색', '차콜']
   };
   const fold = value => typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/gu, ' ') : '';
-  const listedSize = value => { const size = fold(value); return size === 'small' ? 's' : size; };
+  const listedSize = value => {
+    const size = fold(value), compact = size.replace(/ /g, '');
+    const named = { small:'s', medium:'m', large:'l', xsmall:'xs', extrasmall:'xs',
+      xlarge:'xl', extralarge:'xl', xxlarge:'xxl', xxxlarge:'xxxl', xxxxlarge:'xxxxl' };
+    if (named[compact]) return named[compact];
+    const extended = compact.match(/^([2-4])x(?:large|l)$/);
+    return extended ? 'x'.repeat(Number(extended[1])) + 'l' : compact;
+  };
   const dimension = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 300;
   const requested = value => Boolean(value && value !== 'all' && value !== 'any');
 

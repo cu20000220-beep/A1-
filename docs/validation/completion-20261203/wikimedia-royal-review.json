@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-03T11:03:46Z",
+  "status": "licensed-real-photo-with-visible-product-design-correspondence",
+  "scope": "Read-only primary-source and visual review. This record does not certify body fit, current manufacturing dimensions, a photographed Medium size, or a generated try-on result.",
+  "currentProduct": {
+    "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+    "sourceFetchedAt": "2026-12-03T10:57:48Z",
+    "sourceBytes": 7238,
+    "sourceSha256": "4e68d88dd40ca08ea80ea71da59d3abcaac6573d0b1c5d7704473ea5bf981314",
+    "productId": 93069306,
+    "title": "Globe royal t-shirt (unisex)",
+    "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages",
+    "colorFromOfficialDescription": "true royal",
+    "category": "short-sleeve crewneck T-shirt",
+    "variant": {
+      "id": 217722762,
+      "size": "Medium",
+      "sku": "76647-30-M",
+      "url": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762",
+      "priceMinorUnits": 2600,
+      "currency": "USD",
+      "available": true,
+      "verificationMethod": "Public official Shopify product JSON; exact variant identifier, size, SKU, price and availability were read from the same variant object. No checkout or purchase was attempted."
+    }
+  },
+  "licensedPhotograph": {
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg",
+    "sourcePageRevision": "https://commons.wikimedia.org/w/index.php?title=File:GlobeTeeRoyal.jpg&oldid=1274364939",
+    "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/GlobeTeeRoyal.jpg",
+    "downloadedAt": "2026-12-03T10:59:27Z",
+    "source": "Wikimedia Shop",
+    "author": "Daniel Furon under contract for the Wikimedia Foundation",
+    "photographDateAsStated": "2012-05-05 18:34:40",
+    "uploadedAtAsStated": "2014-01-21 22:04",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "width": 366,
+    "height": 402,
+    "mimeType": "image/jpeg",
+    "bytes": 40359,
+    "sha256": "95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7",
+    "sha1": "af6d9405ec95c8490f1f97c1a4399451608e8b36",
+    "sha1MatchesCommonsMetadata": true,
+    "downloadedBytesUnchanged": true,
+    "photographedSize": null,
+    "licenseConditionsFromSource": [
+      "Credit the photographer/source and link to CC BY-SA 3.0.",
+      "Indicate adaptations and distribute adaptations under the same or a compatible license.",
+      "Do not suggest endorsement. The Commons license for this photo does not automatically license separate retailer images."
+    ]
+  },
+  "currentRetailerPhotoUsedOnlyForComparison": {
+    "sourceUrl": "https://cdn.shopify.com/s/files/1/0160/7500/files/GlobeRoyal__1_2.jpg?v=1690388632",
+    "sourceListedInOfficialProductJson": true,
+    "downloadedAt": "2026-12-03T10:59:55Z",
+    "width": 2048,
+    "height": 2048,
+    "bytes": 189611,
+    "sha256": "74b085e30b1afe69331b00fd66fb009f310e016d3200a4f994423345c294733a",
+    "reuseLicenseVerified": false,
+    "copyToApplicationApprovedByThisReview": false
+  },
+  "visualReview": {
+    "method": "Both downloaded source photographs were directly viewed individually at their original pixel dimensions.",
+    "visibleCorrespondence": [
+      "Both show a real royal-blue short-sleeve crewneck T-shirt.",
+      "The front has the same white/gray incomplete puzzle-globe artwork with dark characters and no additional visible front text.",
+      "The Commons image contains visible cloth wrinkles and a folded lower hem; it is a garment photograph, not a standalone logo drawing or generated garment."
+    ],
+    "limits": [
+      "The licensed photo is dated 2012 and does not identify the photographed size; do not label it a measured image of the current Medium SKU.",
+      "Photographic draping and lighting differ. This comparison does not establish exact current cut, seam geometry, print position in centimeters, colorimetry, or size dimensions.",
+      "Only the front is visible in the licensed photo. Current retailer text says the back has Wikipedia in 58 languages, but that back design is not verified by this licensed front photograph.",
+      "The original is only 366 by 402 pixels. Enlarging it cannot establish additional garment detail.",
+      "Royal blue is not navy; do not broaden a navy request to this product."
+    ],
+    "permittedConclusion": "A separately licensed historical real product photo visibly corresponds to the current royal-blue globe design. The current Medium purchase option is independently verified by the official product API. Keep those two evidence claims separate."
+  },
+  "rejectedCandidate": {
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Free_knowledge_t-shirt_product_photo.jpg",
+    "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Free_knowledge_t-shirt_product_photo.jpg",
+    "author": "Nirzar Pangarkar",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "photographDateAsStated": "2015-04-21 01:11:38",
+    "sha256": "3e6ef836bb1458f6414d646999d514a2c27ed0d498560f6da16ce3504a762d90",
+    "currentProductUrl": "https://store.wikimedia.org/products/wikipedia-free-knowledge-t-shirt-unisex",
+    "currentPhotoUrl": "https://cdn.shopify.com/s/files/1/0160/7500/files/Untitled_Artwork174.jpg?v=1758744303",
+    "decision": "exclude",
+    "reason": "Direct inspection shows a fitted V-neck in the Commons model photo, whereas the current unisex product photo shows a crewneck. Matching print artwork does not make these the same garment option."
+  }
+}

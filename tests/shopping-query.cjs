@@ -92,7 +92,7 @@ test('unsupported explicit garments, colors and brands never widen into other ca
  for (const [message, code] of [
   ['검정 패딩', 'unsupported_type'],
   ['black puffer jacket', 'unsupported_type'],
-  ['파란 셔츠', 'unsupported_color'],
+  ['하늘색 셔츠', 'unsupported_color'],
   ['초록 티셔츠', 'unsupported_color'],
   ['노란 티셔츠', 'unsupported_color'],
   ['나이키 검정 티셔츠', 'unsupported_brand'],
@@ -122,7 +122,7 @@ test('size is a shared local condition and never becomes a retailer URL paramete
   assert.throws(() => Q.parse(message), /unsupported_size/, message);
  const snapshot = require('../assets/observed-products.json'), D = require('../assets/product-discovery.js');
  const result = D.search(snapshot, Q.parse('검정 티셔츠 사이즈 XL'), {now: Math.max(Date.now(), snapshot.observedAt)});
- assert.ok(result.excluded.some(row => row.product.offerSize === 'Small' && row.reason === 'size_mismatch'));
+ assert.ok(result.candidates.some(row => row.product.variantId === '330289201' && row.product.offerSize === 'X-Large'));
  assert.ok(result.candidates.every(row => row.product.offerSize !== 'Small'));
  for (const row of result.candidates.filter(row => !row.product.sizes.length)) {
   assert.ok(row.warnings.includes('size_unconfirmed'));
@@ -235,6 +235,19 @@ test('unsupported red intent cannot silently become an any-color product search'
  assert.equal(Q.parse('흰 셔츠').color,'white');
  assert.equal(Q.parse('티셔츠').color,'any');
  assert.equal(Q.parse('redwood t-shirt').color,'any');
+});
+
+test('blue requests retain their color and garment type rather than becoming navy or unfiltered',()=>{
+ for(const q of ['파란 티셔츠','파랑 티셔츠','블루 티셔츠','blue t-shirt','royal blue t-shirt']){
+  const parsed=Q.parse(q);
+  assert.equal(parsed.color,'blue',q);
+  assert.equal(parsed.type,'tshirt',q);
+  assert.equal(Chat.refine(q,Q.parse('의류')).color,'blue',q);
+  assert.match(Q.term(parsed,'en'),/blue T-shirt/);
+ }
+ assert.equal(Q.parse('파란 셔츠').type,'shirt');
+ assert.equal(Q.parse('네이비 티셔츠').color,'navy');
+ for(const q of ['하늘색 티셔츠','light blue t-shirt','sky blue t-shirt'])assert.throws(()=>Q.parse(q),/unsupported_color/,q);
 });
 
 test('explicit brown requests never become generic or another color in search or stylist chat',()=>{

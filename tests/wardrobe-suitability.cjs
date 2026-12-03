@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { assess, compare, weights } = require('../assets/wardrobe-suitability.js');
+const { assess, compare, weights, normalizeSize } = require('../assets/wardrobe-suitability.js');
 const { build } = require('../assets/proportion-profile.js');
 
 const pants = {
@@ -12,6 +12,17 @@ const pants = {
   sourceVerified: true,
   sizes: ['M', 'L']
 };
+
+test('reviewed retailer size names match their letter labels without changing numeric sizes', () => {
+  for (const [name, expected] of [['Small','s'],['Medium','m'],['Large','l'],['X-Large','xl'],
+    ['2X-Large','xxl'],['2XL','xxl'],['XXL','xxl'],['3X-Large','xxxl'],['3XL','xxxl'],
+    ['4X-Large','xxxxl'],['4XL','xxxxl'],['95','95'],['Free(95~105)','free(95~105)']]) {
+    assert.equal(normalizeSize(name), expected, name);
+  }
+  const product={...pants,sizes:['2X-Large'],offerSize:'2X-Large'};
+  assert.equal(assess(product,{conditions:{size:'2XL'}}).excluded,null);
+  assert.equal(assess(product,{conditions:{size:'XL'}}).excluded,'size_unavailable');
+});
 
 function garmentChart(rows = [{ size: 'M', waist: 78, hips: 90 }]) {
   return { kind: 'garment', unit: 'cm', circumferenceFields: ['waist', 'hips'], rows };
