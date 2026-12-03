@@ -1,0 +1,121 @@
+{
+  "checkedAt": "2026-12-03T11:28:06.122225+00:00",
+  "candidateCommit": "0cf094ad1d74b77a4e89e543c82bc9902688d918",
+  "candidateUrl": "https://422a10b4.a1fashion.pages.dev/",
+  "rootBrowser": [
+    {
+      "check": "initial request-only display",
+      "result": "pass",
+      "observedVisibleProductCards": 0
+    },
+    {
+      "check": "black XL exact option and loaded unchanged local photo",
+      "result": "pass",
+      "variantId": "330289201",
+      "size": "X-Large",
+      "priceObserved": "26.00 USD",
+      "imageDimensions": [
+        402,
+        388
+      ]
+    },
+    {
+      "check": "royal blue exact option and loaded separate original",
+      "result": "pass",
+      "variantId": "217722762",
+      "size": "Medium",
+      "imageDimensions": [
+        366,
+        402
+      ]
+    },
+    {
+      "check": "royal fitting keeps manual outline and exact product URL",
+      "result": "pass",
+      "observed": "Apply garment area disabled until the user selects the outline; visible guidance asks for garment outline."
+    },
+    {
+      "check": "blue shirt does not substitute a tee or white shirt",
+      "result": "pass",
+      "observedVisibleProductCards": 0
+    },
+    {
+      "check": "black family not duplicated by size",
+      "result": "pass",
+      "observedBlackFamilyPurchaseLinks": 1
+    },
+    {
+      "check": "stylist more-products retains user draft and excludes earlier URLs",
+      "result": "pass",
+      "firstPage": [
+        "wikimedia black",
+        "wikimedia royal"
+      ],
+      "secondPage": [
+        "29cm 3239399",
+        "musinsa 996498"
+      ],
+      "draftPreserved": true
+    },
+    {
+      "check": "public Global without member DB dependency",
+      "result": "pass",
+      "observed": "Country ALL and XL query returns exact Wikimedia X-Large observation and clearly labeled size-unknown alternatives."
+    },
+    {
+      "check": "public comparison does not invent lowest price",
+      "result": "pass",
+      "observed": "Exact X-Large option source and historical USD26 shown; insufficient comparable seller evidence stated in Korean and English."
+    },
+    {
+      "check": "source/photo/proportion full deletion",
+      "result": "not-tested-end-to-end",
+      "observed": "Recommendation reset and conversation clear verified; full analyzed-body deletion after successful inference was not observed in this browser."
+    }
+  ],
+  "tinyfish": {
+    "runId": "a015173d-dda8-415c-9db9-4021485181c7",
+    "runUrl": "https://agent.tinyfish.ai/runs/a015173d-dda8-415c-9db9-4021485181c7",
+    "status": "completed",
+    "stepCount": 26,
+    "durationSeconds": 199,
+    "actualAnalysis": {
+      "result": "observed-success",
+      "input": "built-in public example",
+      "displayedRatios": {
+        "shoulderHip": 1.78,
+        "legTorso": 1.41
+      },
+      "statusText": "Your free analysis is complete."
+    },
+    "estimatedAvatar": {
+      "result": "reported-visible",
+      "label": "Estimated body avatar · 2D",
+      "scope": "Estimated 2D output only; not exact personal 3D reconstruction."
+    },
+    "garmentPreview": {
+      "result": "reported-visible-composite",
+      "variantId": "330289201",
+      "statusText": "Local 2D preview of a garment photo · not AI try-on",
+      "scope": "Black globe original visibly overlaid on the public example after explicit local display consent."
+    },
+    "clear": {
+      "result": "garment-and-preview-only",
+      "control": "lab-local-photo-clear",
+      "unverified": [
+        "source body photo deletion",
+        "all ratios deletion",
+        "all estimated-avatar state deletion"
+      ]
+    },
+    "limits": [
+      "No raw network trace was supplied; do not infer no-transmission proof from UI text.",
+      "No intentional segmentation failure was injected; the new fallback branch remains covered by controlled regressions only.",
+      "No iPad/Safari, personal user photo, FASHN generation or physical-fit validation."
+    ]
+  },
+  "followupFix": {
+    "file": "global.html",
+    "change": "Replace stale PRICE COMPARISON / PREMIUM label with PRICE COMPARISON / PUBLIC DATA; no runtime logic change."
+  }
+}
