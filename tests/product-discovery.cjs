@@ -149,3 +149,31 @@ test('reviewed 29CM shirt measurements stay tied to their exact retailer items w
   assert.equal(match.canFit,false);
  }
 });
+
+test('real catalog cannot recommend or fit a short sleeve for a long sleeve request',()=>{
+ const catalog=require('../assets/observed-products.json'),opts={now:catalog.observedAt+1000};
+ const search=message=>D.search(catalog,message,opts);
+ for(const message of ['검정 긴팔 티셔츠 XL','검정 긴소매 티셔츠 XL','black long-sleeve T-shirt XL']){
+  const result=search(message);
+  assert.equal(result.candidates.length,0,message);assert.equal(result.budgetUnconfirmed.length,0,message);
+  assert.ok(result.excluded.some(({product,reason})=>product.id.startsWith('wikimedia-144573623-')&&reason==='sleeve_mismatch'));
+ }
+ for(const message of ['검정 반팔 티셔츠 XL','black short-sleeve T-shirt XL']){
+  const {candidates}=search(message);assert.equal(candidates.length,3);
+  const {product,reasons}=candidates.find(({product})=>product.variantId==='330289201');
+  assert.equal(new URL(product.productUrl).searchParams.get('variant'),'330289201');
+  assert.ok(reasons.includes('sleeve_matches'));
+ }
+ assert.deepEqual(search('흰 긴팔 셔츠').candidates.map(({product})=>product.id),['29cm-3423465']);
+ assert.equal(search('흰 반팔 셔츠').candidates.length,0);
+ assert.equal(search('흰 셔츠').candidates.length,3);
+});
+
+test('type, free-text name, and ambiguous sleeve labels do not establish sleeve length',()=>{
+ const base={type:'tshirt',category:'tops',name:'Long-sleeve T-shirt title not reviewed as sleeve evidence'};
+ for(const observedFeatures of [[],['긴팔과 반팔'],['반팔','긴소매']]){
+  const result=D.search(snapshot([row({...base,observedFeatures})]),'black long-sleeve T-shirt',{now});
+  assert.equal(result.candidates.length,0);
+  assert.equal(result.excluded[0].reason,'sleeve_unconfirmed');
+ }
+});

@@ -44,6 +44,7 @@
  const fleeceLabels=['플리스','기모','플리스 안감','기모 안감','fleece','fleece lined','brushed lining'];
  const cardiganFeatures=['카디건','가디건','여성 카디건','여성 가디건','남성 카디건','남성 가디건','cardigan'];
  const shortSleeveFeatures=['반소매','반팔','짧은 소매','short sleeve','short sleeves'];
+ const longSleeveFeatures=['긴소매','긴팔','long sleeve','long sleeves'];
  const fiberLabel=/^(면|코튼|폴리에스터|나일론|울|양모|린넨|리넨|레이온|스판덱스|cotton|polyester|nylon|wool|linen|rayon|spandex|elastane)\s*(\d{1,3}(?:\.\d{1,2})?)\s*%$/i;
  const measures=['chest','waist','hips','inseam','shoulders','length'];
  const fail=code=>{throw TypeError(code);};
@@ -153,11 +154,11 @@
  };
  function conditions(value){
   if(typeof value==='string')value=Q.parse(value);
-  record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size']);
-  const out={type:value.type??'clothing',category:value.category??'all',color:value.color??'any',gender:value.gender??'all',fit:value.fit??'any',budget:value.budget??null,currency:value.currency??'KRW',style:value.style??'all',purpose:value.purpose??'any',season:value.season??'any',occasion:value.occasion??'all',size:value.size??''};
+  record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size','sleeve']);
+  const out={type:value.type??'clothing',category:value.category??'all',color:value.color??'any',gender:value.gender??'all',fit:value.fit??'any',budget:value.budget??null,currency:value.currency??'KRW',style:value.style??'all',purpose:value.purpose??'any',season:value.season??'any',occasion:value.occasion??'all',size:value.size??'',sleeve:value.sleeve??'any'};
   if(!types.includes(out.type)||!['all',...categories].includes(out.category)||!colors.includes(out.color)||!['all','men','women'].includes(out.gender)||!fits.includes(out.fit)
    ||!['KRW','USD'].includes(out.currency)||out.budget!==null&&(!Number.isFinite(out.budget)||out.currency==='KRW'&&!Number.isSafeInteger(out.budget)||out.budget<0||out.budget>1e9)||!['all','minimal','casual','classic','streetwear'].includes(out.style)
-   ||!['any','work','event','sport','daily'].includes(out.purpose)||!['any',...Q.SEASONS].includes(out.season)||!['all','work','event','casual'].includes(out.occasion)||typeof out.size!=='string'||out.size.length>30)fail('discovery_conditions_invalid');
+   ||!['any','work','event','sport','daily'].includes(out.purpose)||!['any','short','long'].includes(out.sleeve)||!['any',...Q.SEASONS].includes(out.season)||!['all','work','event','casual'].includes(out.occasion)||typeof out.size!=='string'||out.size.length>30)fail('discovery_conditions_invalid');
   out.size=out.size.trim();
   return out;
  }
@@ -166,6 +167,14 @@
    ||type==='trousers'&&product.category==='bottoms'
    ||type==='knit'&&product.type==='cardigan'
    ||type==='cardigan'&&product.type==='knit'&&cardiganLabel.test(product.name);
+ }
+ // Match reviewed seller labels, not an assumption based on the garment type.
+ function observedSleeve(product){
+  if(!['tops','outerwear','dresses'].includes(product.category))return null;
+  const labels=new Set(product.observedFeatures.map(foldLabel));
+  const short=shortSleeveFeatures.some(value=>labels.has(value));
+  const long=longSleeveFeatures.some(value=>labels.has(value));
+  return short===long?null:short?'short':'long';
  }
  function purposeMatch(product,purpose,observedText){
   if(purpose==='any')return 0;
@@ -206,10 +215,12 @@
    const observedText=[product.name,...product.observedFeatures].join(' · ');
    const suitability=purposeMatch(product,purpose,observedText);
    const seasonEvidence=seasonMatch(product,p.season);
+   const sleeve=observedSleeve(product);
    const stale=now-product.checkedAt>24*3600000;
    const comparablePrice=product.currency===p.currency&&product.price!==null?priceAmount(product):null;
    if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
    else if(!typeMatches(product,p.type))reason='type_mismatch';
+   else if(p.sleeve!=='any'&&p.sleeve!==sleeve)reason=sleeve?'sleeve_mismatch':'sleeve_unconfirmed';
    else if(p.color!=='any'&&knownChoice(product.color)&&product.color!==p.color)reason='color_mismatch';
    else if(p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
    else if(p.fit!=='any'&&knownChoice(product.fit)&&product.fit!==p.fit)reason='fit_mismatch';
@@ -222,6 +233,7 @@
    let confirmed=0;
    if(p.type!=='clothing')reasons.push('type_matches');
    else if(p.category!=='all')reasons.push('category_matches');
+   if(p.sleeve!=='any'){reasons.push('sleeve_matches');confirmed++;}
    for(const [requested,known,match,unconfirmed] of [
     [p.color!=='any',knownChoice(product.color),'color_matches','color_unconfirmed'],
     [p.gender!=='all',product.gender!=='unknown','collection_matches','collection_unconfirmed'],

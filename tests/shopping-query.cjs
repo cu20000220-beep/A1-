@@ -258,3 +258,30 @@ test('explicit brown requests never become generic or another color in search or
  assert.equal(Q.parse('Brownfield jacket').color,'any');
  assert.equal(Q.parse('검정 재킷').color,'black');
 });
+
+test('explicit sleeve intent is canonical and is not confused with shorts',()=>{
+ for(const input of ['검정 반팔 티셔츠 XL','black short-sleeve T-shirt XL','black short‑sleeved T-shirt XL']){
+  const p=Q.parse(input);
+  assert.equal(p.sleeve,'short');assert.equal(p.type,'tshirt');assert.equal(p.size,'XL');
+  assert.equal(Q.term(p,'ko'),'검정 반팔 티셔츠');
+  assert.equal(Q.term(p,'en'),'black short-sleeve T-shirt');
+ }
+ for(const input of ['검정 긴팔 티셔츠 XL','검정 긴소매 티셔츠 XL','black long-sleeve T-shirt XL']){
+  assert.equal(Q.parse(input).sleeve,'long');
+ }
+ for(const input of ['black shorts','검정 반바지','black short-sleeve T-shirt and shorts'])assert.throws(()=>Q.parse(input),/unsupported_type/);
+ assert.throws(()=>Q.parse('긴팔 또는 반팔 티셔츠'),/unsupported_sleeve/);
+ assert.equal(Q.parse('검정 티셔츠 XL').sleeve,'any');
+});
+
+test('home conversation changes only sleeves and “other products” inherits them',()=>{
+ const conversation=require('../assets/shopping-conversation.js');
+ const initial=conversation.refine('검정 반팔 티셔츠 XL');
+ const long={...initial,sleeve:'long'};
+ assert.deepEqual(conversation.refine('긴팔 티셔츠로',initial),long);
+ assert.deepEqual(conversation.refine('긴팔로',initial),long);
+ assert.deepEqual(conversation.refine('반팔 말고 긴팔',initial),long);
+ assert.deepEqual(conversation.moreConditions('다른 거',long),long);
+ assert.throws(()=>conversation.moreConditions('다른 검정 긴팔 티셔츠 XL',initial),/different_conditions/);
+ assert.deepEqual(conversation.refine('소매 길이는 상관없어요',long),{...long,sleeve:'any'});
+});

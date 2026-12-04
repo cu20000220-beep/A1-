@@ -195,3 +195,26 @@ test('a late retry after conversation clearing cannot restore controls or old se
  finish(['https://example.test/stale']);await retry;
  assert.equal(bubble.querySelector('[data-stylist-more]'),null);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
 });
+
+test('stylist sends only sleeve-matching real IDs and keeps conditions in follow-ups',async()=>{
+ const catalog=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+ const matched=({conditions,flags})=>D.search(catalog,conditions,{now:catalog.observedAt+1000})
+  .candidates.map(({product})=>product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2);
+ const f=setup({results:(conditions,flags)=>matched({conditions,flags})});
+ let reply=await f.send('black short-sleeve T-shirt XL');
+ assert.match(reply.textContent,/검정 반팔 티셔츠/);
+ assert.ok(f.views.at(-1).summary().productUrls.some(url=>url.endsWith('variant=330289201')));
+ await f.send('다른 거');
+ assert.equal(f.searches.at(-1).conditions.sleeve,'short');
+ assert.equal(f.searches.at(-1).flags.excludeProductUrls.length,2);
+ reply=await f.send('긴팔로');
+ assert.match(reply.textContent,/검정 긴팔 티셔츠/);
+ assert.deepEqual(f.views.at(-1).summary().productUrls,[]);
+ assert.equal(f.searches.at(-1).conditions.color,'black');
+ assert.equal(f.searches.at(-1).conditions.type,'tshirt');
+ assert.equal(f.searches.at(-1).conditions.size,'XL');
+ assert.equal(f.requests.length,0);
+ const fresh=setup({results:(conditions,flags)=>matched({conditions,flags})});
+ await fresh.send('흰 긴팔 셔츠');
+ assert.deepEqual(fresh.views.at(-1).summary().productUrls,['https://www.29cm.co.kr/products/3423465']);
+});

@@ -23,6 +23,7 @@
   const unsupportedColor = /빨간|빨강|분홍|핑크|초록|녹색|노랑|보라|주황|갈색|파랑|하늘색|\b(?:red|pink|green|yellow|purple|orange|brown|blue)\b/i;
   const substitutions = [
     ['color', /^(?:색(?:상|깔)?(?:은|는)?\s*(?:상관없(?:어|어요)?|아무거나)|any color|no color preference)[.!?\s]*$/i],
+    ['sleeve', /^(?:(?:소매(?:\s*길이)?)(?:는|가)?\s*(?:상관없(?:어|어요)?|아무거나)|any sleeves|no sleeve preference)[.!?\s]*$/i],
     ['fit', /^(?:핏(?:은)?\s*(?:상관없(?:어|어요)?|아무거나)|any fit|no fit preference)[.!?\s]*$/i],
     ['season', /^(?:계절(?:은)?\s*(?:상관없(?:어|어요)?|아무거나)|any season|no season preference)[.!?\s]*$/i],
     ['budget', /^(?:예산(?:은)?\s*(?:상관없(?:어|어요)?|제한\s*없(?:어|어요)?)|any budget|no budget limit)[.!?\s]*$/i]
@@ -53,7 +54,7 @@
     try {
       parsed = parseClothing(text);
     } catch (error) {
-      if (!['unsupported_exclusion', 'unsupported_season'].includes(error.message) || replace.length !== 2 || !replace.every(Boolean)) throw error;
+      if (!['unsupported_exclusion', 'unsupported_season', 'unsupported_sleeve'].includes(error.message) || replace.length !== 2 || !replace.every(Boolean)) throw error;
     }
     if (reset.test(text)) return { ...defaults, size: '' };
     const next = { ...defaults, ...previous };
@@ -74,6 +75,7 @@
     for (const key of changed) next[key] = parsed[key];
     if (changed.includes('budget') && next.currency !== 'KRW') throw new TypeError('budget_currency');
     if (changed.includes('category') && !changed.includes('type')) next.type = 'clothing';
+    if (changed.includes('category') && ['bottoms','accessories'].includes(next.category) && !changed.includes('sleeve')) next.sleeve = 'any';
     return next;
   }
 
@@ -135,6 +137,8 @@
       '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.': 'Enter one upper budget, such as “50,000원 이하.”',
       '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.': 'Select KRW to apply a budget in Korean won.',
       '찾는 계절을 한 가지 말해 주세요.': 'Choose one season for your search.',
+       '긴팔 또는 반팔 중 하나를 골라 주세요.': 'Choose either long or short sleeves.',
+       '현재 확인된 상품 중 요청하신 소매 조건과 맞는 후보가 없습니다.': 'No verified products match the requested sleeve length.',
       '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.': 'Available color filters are black, navy, blue, white, beige, and gray. Choose one of these colors.',
       '원하는 조건을 직접 알려 주세요. 예를 들어 “검정 말고 네이비”는 네이비로 바꿉니다.': 'State the desired option directly. For example, “navy instead of black” changes the color to navy.'
     };
@@ -254,6 +258,7 @@
           unsupported_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           invalid_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           budget_currency: '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.',
+           unsupported_sleeve: '긴팔 또는 반팔 중 하나를 골라 주세요.',
           unsupported_season: '찾는 계절을 한 가지 말해 주세요.',
           unsupported_color: '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.',
           unsupported_type: '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.',
@@ -302,7 +307,9 @@
       else if (unconfirmed) pending.remove();
       else i18n.setText(pending, intent === 'more'
         ? '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.'
-        : '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
+        : conditions.sleeve&&conditions.sleeve!=='any'
+          ? '현재 확인된 상품 중 요청하신 소매 조건과 맞는 후보가 없습니다.'
+          : '현재 확인된 상품 중 이 조건과 맞는 후보가 없습니다. 색상이나 핏을 바꾸거나 다른 종류를 요청해 보세요.');
       if (unconfirmed) panel.append(element('p', '가격 확인이 필요한 후보가 {count}개 있습니다.', { count: unconfirmed }));
       if (hasProfile && products.length) {
         const reasons = products.some(product => product.proportionReasons?.length);

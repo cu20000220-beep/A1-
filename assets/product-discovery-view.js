@@ -43,6 +43,8 @@
   '슬랙스':'Slacks','데님':'Denim','셔츠':'Shirt','티셔츠':'T-shirt','니트·카디건':'Knitwear · cardigan','재킷':'Jacket','코트':'Coat','원피스':'Dress',
 
   '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'You have seen all available matches. Try changing the color, fit, or clothing type.',
+  '요청하신 소매 조건과 일치하는 상품을 찾지 못했습니다. 다른 소매나 의류를 찾아보세요.':'No verified products match the requested sleeve length. Try different sleeves or clothing.',
+  '소매 표기 일치':'Listed sleeve length matches',
   '조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'No matches. Try changing the color, fit, or clothing type.',
   '상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'Product information could not be loaded. Please try again.',
   '상품 정보를 불러오는 중입니다.':'Loading product information.',
@@ -151,7 +153,7 @@
  let loading=null,snapshot=null,requestController=null,loadGeneration=0,imageLoading=null,imageManifest=null,imageController=null;
  let approvedLoading=null,approvedSnapshot=null,approvedController=null;
  const reasonLabels={
-  type_matches:'상품 종류 일치',category_matches:'카테고리 일치',color_matches:'색상 일치',
+  sleeve_matches:'소매 표기 일치',type_matches:'상품 종류 일치',category_matches:'카테고리 일치',color_matches:'색상 일치',
   collection_matches:'컬렉션 일치',fit_matches:'핏 표기 일치',size_matches:'사이즈 표기 일치',
   observed_price_within_budget:'페이지 표시 가격 기준 예산 범위',
   purpose_label_matches:'선택한 용도에 참고할 상품 특징',purpose_coordination_hint:'선택한 용도에 참고할 수 있는 코디',
@@ -292,7 +294,7 @@
  // to browse the catalogue. A caller must explicitly submit useful conditions.
  function hasRequestedConditions(conditions){
   if(!conditions||typeof conditions!=='object'||Array.isArray(conditions))return false;
-  const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',style:'all',gender:'all',occasion:'all'};
+  const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',sleeve:'any',style:'all',gender:'all',occasion:'all'};
   // Size and budget refine clothing requests without identifying what to show.
   return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value);
  }
@@ -685,7 +687,7 @@
     I.setText(status,'찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠');
     return false;
    }
-   const token=++revision;last={...conditions};lastIncludeOutfit=includeOutfit===true;
+   const token=++revision;last={...conditions};lastIncludeOutfit=includeOutfit===true&&(!last.sleeve||last.sleeve==='any');
    heading.hidden=notice.hidden=false;
    lastProfile=validProfile(profile);lastPreferences={...preferences,measurements:{...preferences?.measurements}};lastExcluded=[...excludeProductUrls];
    reported=null;
@@ -723,7 +725,9 @@
     const partial=observed.status==='rejected'||registered.status==='rejected';
     fallback.hidden=cardOnly||!partial&&Boolean(approved.length);
     if(partial){I.setText(sourceStatus,'일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.');sourceStatus.hidden=false;retry.hidden=false;}
-    if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
+    if(last.sleeve&&last.sleeve!=='any'&&!ranked.length&&!budgetUnconfirmed.length&&!lastExcluded.length&&!partial){
+     I.setText(status,'요청하신 소매 조건과 일치하는 상품을 찾지 못했습니다. 다른 소매나 의류를 찾아보세요.');
+    }else if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
     else if(!ranked.length&&!budgetUnconfirmed.length)I.setText(status,cardOnly?(lastExcluded.length?'같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.'):'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
     else I.setText(status,'추천 상품 {count}개',{count:ranked.length+budgetUnconfirmed.length});
     if(displayedApproved.length){

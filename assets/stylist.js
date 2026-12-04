@@ -113,7 +113,8 @@
     // inferred for a budget inherited from a different currency.
     if(changed.has('currency'))conditions.budget=prefs.budget??null;
     if(parsed.type!=='clothing'){conditions.type=parsed.type;conditions.category=parsed.category;}
-    for(const [key,empty]of [['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any']])if(parsed[key]!==empty)conditions[key]=parsed[key];
+    if(['bottoms','accessories'].includes(conditions.category)&&parsed.sleeve==='any')conditions.sleeve='any';
+    for(const [key,empty]of [['color','any'],['sleeve','any'],['fit','any'],['purpose','any'],['style','all'],['season','any']])if(parsed[key]!==empty)conditions[key]=parsed[key];
     if(parsed.purpose!=='any')conditions.occasion=parsed.occasion;
     if(parsed.gender!=='all'||/공용|유니섹스|전체\s*(?:컬렉션|성별)|\bunisex\b|\ball\s+(?:genders|collections)\b/i.test(request.message))conditions.gender=parsed.gender;
     if(/(?:좀\s*더|조금\s*더|더)?\s*편(?:한|하게|안한)\s*(?:핏|바지|옷)?|\b(?:more\s+)?comfortable\s+(?:fit|trousers|pants|clothes)\b/i.test(request.message))conditions.fit='relaxed';
@@ -122,6 +123,7 @@
     Query.term(conditions,'ko');return conditions;
   }
   function previewClarification(error) {
+    if(error.message==='unsupported_sleeve')return '긴팔 또는 반팔 중 하나를 골라 주세요.';
     if(error.message==='unsupported_type')return '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.';
     if(error.message==='unsupported_brand')return '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.';
     if(error.message==='recommendation_declined')return '요청에 따라 상품을 추천하지 않았습니다.';
@@ -129,7 +131,7 @@
   }
   function meaningfulConditions(conditions) {
     if(window.A1ProductDiscoveryView?.hasRequestedConditions)return window.A1ProductDiscoveryView.hasRequestedConditions(conditions);
-    return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty)||Boolean(conditions.size);
+    return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['sleeve','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty)||Boolean(conditions.size);
   }
   function wantsProducts(request,conditions) {
     const text=request.message;
@@ -140,7 +142,7 @@
     if(advice&&!action)return false;
     const refinement=request.previewPreviousNeeds&&/좀\s*더|조금\s*더|그\s*조건|같은\s*조건|\b(?:more|those conditions|same conditions|instead)\b/i.test(text);
     const typed=Query.parse(text);
-    return meaningfulConditions(conditions)&&(action||refinement||typed.type!=='clothing'||['compare','discount'].includes(request.intent));
+    return meaningfulConditions(conditions)&&(action||refinement||typed.type!=='clothing'||typed.sleeve!=='any'||['compare','discount'].includes(request.intent));
   }
   function localAdvice(request,conditions,base) {
     const styles={
@@ -253,6 +255,7 @@
   }
   if(local)I.register({'등록 상품 자료를 확인하지 못했습니다. 공식 검색 대안을 이용해주세요.':'Registered product data could not be verified. Use official search alternatives.','예산 범위':'Within budget','스타일 일치':'Style matches','색상 일치':'Color matches','용도 일치':'Occasion matches','사이즈 표기 일치':'Listed size matches','컬렉션 일치':'Collection matches','사진상 비율 참고 규칙':'Photo-ratio reference rule','등록 후보 상품 비교 · 동일 상품 최저가 비교가 아닙니다.':'Registered candidate comparison · not a lowest-price comparison of identical items.','판매자 등록 자료 기준이며 실시간 가격·배송·세금·착용감은 보장하지 않습니다.':'Based on registered seller data; live prices, shipping, taxes and fit are not guaranteed.','조건 일치 점수':'Condition-match score','사이즈표 미제공':'Size chart not supplied'});
   if(local)I.register({
+    '긴팔 또는 반팔 중 하나를 골라 주세요.':'Choose either long or short sleeves.',
     '해석한 검색 조건':'Interpreted search conditions','예산':'Budget','예산 미지정':'No budget specified',
     '일부 검색 조건을 해석하지 못했습니다. 원하는 의류와 예산 상한을 다시 입력해주세요.':'Some search conditions could not be interpreted. Re-enter the clothing you want and one upper budget.',
     '동일성 기준':'Identity basis','배송 목적지 {destination} · 비교 통화 {currency}':'Delivery destination {destination} · comparison currency {currency}',
