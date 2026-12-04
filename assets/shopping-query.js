@@ -2,7 +2,7 @@
 'use strict';
 ((root,factory)=>{const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.A1ShoppingQuery=api;})(globalThis,()=>{
  const types=[
-  ['tshirt',/티\s*셔츠|(?:반팔|긴팔)\s*티|\bt[- ]?shirts?\b|\btees?\b/i,'티셔츠','T-shirt','tops'],
+  ['tshirt',/티\s*셔츠|(?:반팔|긴팔|반소매|긴소매)\s*티|\bt[- ]?shirts?\b|\btees?\b/i,'티셔츠','T-shirt','tops'],
   ['slacks',/슬랙스|\bslacks\b/i,'슬랙스','slacks','bottoms'],
   ['jeans',/청바지|데님|\bjeans\b|\bdenim\b/i,'청바지','jeans','bottoms'],
   ['trousers',/바지|팬츠|\btrousers\b|\bpants\b/i,'바지','trousers','bottoms'],
@@ -33,6 +33,10 @@
  // A known unsupported condition must stop the request, not disappear and
  // broaden it to unrelated clothing. These guards do not claim full language
  // understanding or infer an unreviewed product attribute.
+ const sleeves=[
+  ['short',/반\s*팔|반\s*소매|짧은\s*소매|\bshort[\s\p{Pd}]+sleeve(?:d|s)?\b/iu,'반팔','short-sleeve'],
+  ['long',/긴\s*팔|긴\s*소매|\blong[\s\p{Pd}]+sleeve(?:d|s)?\b/iu,'긴팔','long-sleeve']
+ ];
  const unsupportedTypes=/패딩|푸퍼|다운\s*(?:재킷|자켓|코트)|후드|맨투맨|스커트|치마|반바지|조끼|베스트|수영복|속옷|한복|신발|운동화|모자|가방|\b(?:puffers?|down\s+(?:jackets?|coats?)|hoodies?|sweatshirts?|skirts?|shorts?|vests?|swimwear|underwear|shoes?|sneakers?|hats?|bags?)\b/i;
  const unsupportedColors=/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|레드|브라운|갈색|하늘색|(?:라이트|스카이)\s*블루|초록(?:색)?|녹색|그린|노란(?:색)?|노랑(?:색)?|옐로|분홍|핑크|보라|퍼플|주황|오렌지|카키|민트|\b(?:(?:light|sky|baby|powder|pale)\s+blue|red|brown|green|yellow|pink|purple|orange|khaki|mint)\b/i;
  const unsupportedBrands=/브랜드|\bbrand\b|나이키|아디다스|뉴발란스|유니클로|무신사\s*스탠다드|그루브엔드|송지오|노스페이스|파타고니아|라코스테|구찌|프라다|샤넬|\b(?:nike|adidas|new\s*balance|uniqlo|musinsa\s*standard|groovend|songzio|north\s*face|patagonia|lacoste|gucci|prada|chanel|zara|h\s*&\s*m|wikimedia|jaju)\b/i;
@@ -47,9 +51,12 @@
   const normalized=text.normalize('NFKC');if(/https?:|data:|blob:|@|<|base64|\bsk-[\w-]{12,}|\d{2,3}[- ]\d{3,4}[- ]\d{4}/i.test(normalized))throw TypeError('private_query');
   if(/하지\s*말|하지마|추천\s*(?:안|싫)|추천(?:은|이|을)?\s*필요\s*없|\b(?:do\s+not|don't|stop)\s+(?:recommend|suggest|show|search)/i.test(normalized))throw TypeError('recommendation_declined');
   if(/말고|아닌|제외|빼고|\bwithout\b|\bexcept\b|\bnot\b/i.test(normalized))throw TypeError('unsupported_exclusion');
-  if(unsupportedTypes.test(normalized))throw TypeError('unsupported_type');
+  const matchedSleeves=sleeves.filter(x=>x[1].test(normalized));
+  if(matchedSleeves.length>1)throw TypeError('unsupported_sleeve');
+  // A short-sleeve modifier is not the unsupported garment “shorts”.
+  if(unsupportedTypes.test(normalized.replace(/\bshort[\s\p{Pd}]+sleeve(?:d|s)?\b/giu,' ')))throw TypeError('unsupported_type');
   if(unsupportedBrands.test(normalized))throw TypeError('unsupported_brand');
-  const type=types.find(x=>x[1].test(normalized)) || (/반팔/.test(normalized) ? types[0] : null);
+  const type=types.find(x=>x[1].test(normalized));
   const category=type?.[4] || categories.find(x=>x[1].test(normalized))?.[0] || 'all';
   const color=colors.find(x=>x[1].test(normalized));
   if(unsupportedColors.test(normalized))throw TypeError('unsupported_color');
@@ -64,7 +71,7 @@
   const fit=fits.find(x=>x[1].test(normalized)),purpose=purposes.find(x=>x[1].test(normalized));
   const matchedSeasons=seasons.filter(x=>x[1].test(normalized));
   if(matchedSeasons.length>1)throw TypeError('unsupported_season');
-  return {fit:fit?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/스트릿|스트리트웨어|\bstreetwear\b/i.test(normalized)?'streetwear':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all',size:parseSize(normalized)};
+  return {fit:fit?.[0]||'any',sleeve:matchedSleeves[0]?.[0]||'any',purpose:purpose?.[0]||'any',season:matchedSeasons[0]?.[0]||'any',type:type?.[0]||'clothing',category,color:color?.[0]||'any',gender,budget,currency:'KRW',style:/미니멀|minimal/i.test(normalized)?'minimal':/클래식|classic/i.test(normalized)?'classic':/스트릿|스트리트웨어|\bstreetwear\b/i.test(normalized)?'streetwear':/캐주얼|casual/i.test(normalized)?'casual':'all',occasion:purpose?.[4]||'all',size:parseSize(normalized)};
  }
  function garmentLabel(p,at){return (types.find(x=>x[0]===p.type)||categories.find(x=>x[0]===p.category))?.[at]||(at===2?'의류':'clothing');}
  function term(p,language='ko'){const type=types.find(x=>x[0]===p.type),color=colors.find(x=>x[0]===p.color);if(!['ko','en'].includes(language)||!['all','men','women'].includes(p.gender)||!['any',...colors.map(c=>c[0])].includes(p.color)||p.type!=='clothing'&&!type)throw TypeError('invalid_conditions');
@@ -72,19 +79,20 @@
   const fit=fits.find(x=>x[0]===(p.fit||'any'));if(p.fit&&p.fit!=='any'&&!fit)throw TypeError('invalid_conditions');
   const purpose=purposes.find(x=>x[0]===(p.purpose||'any'));if(p.purpose&&p.purpose!=='any'&&!purpose)throw TypeError('invalid_conditions');
   const season=seasons.find(x=>x[0]===p.season);if(p.season&&p.season!=='any'&&!season)throw TypeError('invalid_conditions');
-  const at=language==='ko'?2:3;return [(language==='ko'?{men:'남성',women:'여성'}:{men:'men',women:'women'})[p.gender],color?.[at],fit?.[at],garmentLabel(p,at),purpose?.[at],season?.[at]].filter(Boolean).join(' ');
+  const sleeve=sleeves.find(x=>x[0]===p.sleeve);if(p.sleeve&&p.sleeve!=='any'&&!sleeve)throw TypeError('invalid_conditions');
+  const at=language==='ko'?2:3;return [(language==='ko'?{men:'남성',women:'여성'}:{men:'men',women:'women'})[p.gender],color?.[at],fit?.[at],sleeve?.[at],garmentLabel(p,at),purpose?.[at],season?.[at]].filter(Boolean).join(' ');
  }
  function describe(p,language='ko'){
   term(p,language);
   const at=language==='ko'?2:3,unspecified=language==='ko'?'미지정':'Not specified',kind=garmentLabel(p,at);
-  return {kind:kind==='clothing'?'Clothing':kind,color:colors.find(x=>x[0]===p.color)?.[at]||unspecified,fit:fits.find(x=>x[0]===p.fit)?.[at]||unspecified,purpose:purposes.find(x=>x[0]===p.purpose)?.[at]||unspecified,season:seasons.find(x=>x[0]===p.season)?.[at]||unspecified,collection:(language==='ko'?{men:'남성',women:'여성',all:'전체'}:{men:'Men',women:'Women',all:'All'})[p.gender]};
+  return {sleeve:sleeves.find(x=>x[0]===p.sleeve)?.[at]||unspecified,kind:kind==='clothing'?'Clothing':kind,color:colors.find(x=>x[0]===p.color)?.[at]||unspecified,fit:fits.find(x=>x[0]===p.fit)?.[at]||unspecified,purpose:purposes.find(x=>x[0]===p.purpose)?.[at]||unspecified,season:seasons.find(x=>x[0]===p.season)?.[at]||unspecified,collection:(language==='ko'?{men:'남성',women:'여성',all:'전체'}:{men:'Men',women:'Women',all:'All'})[p.gender]};
  }
  function bodySuggestions(p,{metrics,consent=false}={}){
   if(consent!==true)return [];term(p);
   if(!metrics||Object.keys(metrics).sort().join(',')!=='legTorsoRatio,shoulderHipRatio'||!Number.isFinite(metrics.shoulderHipRatio)||metrics.shoulderHipRatio<.45||metrics.shoulderHipRatio>2.5||!Number.isFinite(metrics.legTorsoRatio)||metrics.legTorsoRatio<.6||metrics.legTorsoRatio>3.5)throw TypeError('invalid_body_reference');
   const reference=metrics.shoulderHipRatio>1.15?'shoulder_balance':metrics.shoulderHipRatio<.9?'light_layers':'balanced_lengths';
   const category=p.category||'all',specified=types.find(x=>x[0]===p.type);
-  const defaults={all:['shirt','trousers'],tops:['shirt'],bottoms:['trousers']};
+  const defaults={all:p.sleeve&&p.sleeve!=='any'?['shirt']:['shirt','trousers'],tops:['shirt'],bottoms:['trousers']};
   const kinds=specified&&(category==='all'||specified[4]===category)?[p.type]:(defaults[category]||['clothing']);
   return kinds.map(type=>{
    const suggestedCategory=types.find(x=>x[0]===type)?.[4]||category;

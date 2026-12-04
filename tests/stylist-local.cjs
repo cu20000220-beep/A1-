@@ -19,19 +19,22 @@ class Element {
   scrollIntoView(){this.scrolled=true;}
   focus(){this.focused=true;}
 }
-function setup({view=true,results=null}={}){
+function setup({view=true,results=null,handoff=false}={}){
   const document=new Element('document');document.root=true;document.createElement=tag=>new Element(tag);document.hidden=false;
   const mount=(id,tag='div',parent=document)=>{const el=new Element(tag);el.id=id;parent.append(el);return el;};
   const form=mount('stylist-form','form');form.elements={};
   const values={gender:'all',style:'all',category:'all',budget:'',currency:'KRW',destination:'KR',intent:'style',shoulderHipRatio:'',legTorsoRatio:''};
   for(const [key,value]of Object.entries(values)){const el=new Element('input');el.name=key;el.value=value;form.elements[key]=el;form.append(el);}
   for(const id of ['stylist-message','stylist-external-consent','stylist-analysis-consent','stylist-send','stylist-analysis-imported','stylist-status'])mount(id,id==='stylist-message'?'textarea':'input',form);
+  const panel=mount('analysis-controls','details',form);panel.open=false;
+  document.querySelector('#stylist-analysis-consent').closest=selector=>selector==='details'?panel:null;
   form.reset=()=>{for(const [key,value]of Object.entries(values))form.elements[key].value=value;};
   mount('stylist-chat');mount('stylist-config');mount('stylist-clear','button');mount('stylist-welcome','div',document.querySelector('#stylist-chat'));
   const window=new Element('window'),dictionary={};
   window.A1I18n={language:'ko',locale:'ko-KR',register(map){Object.assign(dictionary,map);},t(source,values){let out=this.language==='en'?dictionary[source]||source:source;for(const [k,v]of Object.entries(values||{}))out=out.replaceAll('{'+k+'}',String(v));return out;},setText(el,source,values){el.textContent=this.t(source,values);}};
   const requests=[],searches=[],views=[],timers=new Map();let nextTimer=0;
   const location={hostname:'a1fashion.pages.dev',origin:'https://a1fashion.pages.dev',href:'https://a1fashion.pages.dev/stylist.html',hash:'',pathname:'/stylist.html',search:''};
+  if(handoff){location.hash='#analysis=a1-public-fixture-20261204';window.opener={postMessage(){}};}
   const context={window,document,location,history:{replaceState(){}},console,URL,URLSearchParams,AbortController,Intl,Date,Set,Map,queueMicrotask,matchMedia:()=>({matches:true}),
     FormData:class{constructor(form){this.rows=Object.entries(form.elements).filter(([,el])=>!el.disabled).map(([name,el])=>[name,el.value]);}[Symbol.iterator](){return this.rows[Symbol.iterator]();}},
     fetch:async(url,options)=>{requests.push({url,options});throw Error('network blocked');},
@@ -40,6 +43,7 @@ function setup({view=true,results=null}={}){
   vm.runInContext(read('shopping-query.js'),context);window.A1ShoppingQuery=context.A1ShoppingQuery;
   vm.runInContext(read('shopping-conversation.js'),context);window.A1ShoppingConversation=context.A1ShoppingConversation;
   vm.runInContext(read('local-fashion-core.js'),context);
+  vm.runInContext(read('proportion-profile.js'),context);window.A1ProportionProfile=context.A1ProportionProfile;
   vm.runInContext(read('i18n-stylist.js'),context);
   function attachView(){window.A1ProductDiscoveryView={create(target,options){
     let productUrls=[],state='idle',revision=0,disposed=false;
@@ -60,6 +64,31 @@ function setup({view=true,results=null}={}){
   const send=async text=>{message.value=text;await form.dispatchEvent({type:'submit',preventDefault(){}});await Promise.resolve();await Promise.resolve();return chat.children.at(-1);};
   return{window,document,form,message,chat,requests,searches,views,timers,send,attachView,change:async(name,value)=>{const el=form.elements[name];el.value=value;await el.dispatchEvent({type:'change'});}};
 }
+test('analysis import reveals local opt-in, enables ranking only after consent, and honors source clear',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ const f=setup({handoff:true,results:(conditions,flags)=>D.search(snapshot,conditions,{profile:flags.profile}).candidates.map(x=>x.product.productUrl)});
+ const consent=f.document.querySelector('#stylist-analysis-consent');
+ const fromOpener=(type,extra={})=>f.window.dispatchEvent({type:'message',origin:'https://a1fashion.pages.dev',source:f.window.opener,data:{type,nonce:'a1-public-fixture-20261204',...extra}});
+ assert.equal(f.document.querySelector('#analysis-controls').open,false);
+ await fromOpener('a1:analysis-transfer',{metrics:{shoulderHipRatio:1.78,legTorsoRatio:1.41}});
+ assert.equal(f.document.querySelector('#analysis-controls').open,true);
+ assert.equal(consent.checked,false);
+ assert.equal(f.form.elements.shoulderHipRatio.disabled,true);
+ await f.send('흰 셔츠 추천해줘');
+ assert.equal(f.searches.at(-1).flags.profile,null);
+ assert.match(f.views.at(-1).summary().productUrls[0],/3487996$/);
+ consent.checked=true;await consent.dispatchEvent({type:'change'});
+ await f.send('흰 셔츠 추천해줘');
+ assert.ok(f.searches.at(-1).flags.profile);
+ assert.match(f.views.at(-1).summary().productUrls[0],/4358576$/);
+ await fromOpener('a1:analysis-cleared');
+ assert.equal(f.form.elements.shoulderHipRatio.value,'');
+ assert.equal(f.form.elements.legTorsoRatio.value,'');
+ assert.equal(consent.checked,false);
+ assert.equal(f.chat.children.length,1);
+ assert.equal(f.requests.length,0);
+});
+
 test('official site answers immediately with blocked APIs; load and greetings never request products',async()=>{
  const f=setup();await Promise.resolve();
  assert.equal(f.requests.length,0);assert.equal(f.searches.length,0);assert.equal(f.window.A1Preview,undefined);assert.equal(f.window.A1PublicLocal,undefined);
@@ -194,4 +223,116 @@ test('a late retry after conversation clearing cannot restore controls or old se
  await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
  finish(['https://example.test/stale']);await retry;
  assert.equal(bubble.querySelector('[data-stylist-more]'),null);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
+});
+
+
+test('color-only replacement refines one known garment, or asks for one without searching', async()=>{
+ for(const [request,color]of [['검정 말고 베이지','beige'],['베이지로 바꿔줘','beige'],['베이지로','beige'],['검정 말고 네이비','navy']]){
+  const f=setup();
+  const incomplete=await f.send(request);
+  assert.match(incomplete.textContent,/옷의 종류/);
+  assert.equal(f.searches.length,0);
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(request);
+  assert.equal(f.searches.length,2,request);
+  assert.equal(f.searches[1].conditions.type,'tshirt');
+  assert.equal(f.searches[1].conditions.color,color);
+  assert.equal(f.searches[1].conditions.size,'XL');
+  assert.equal(f.searches[1].conditions.gender,'women');
+  assert.equal(f.requests.length,0);
+ }
+});
+
+
+test('natural Korean and English color replacements search the requested color, never the rejected one', async()=>{
+ const phrases=['검정 대신 베이지 티셔츠 추천해줘','검정 말고 베이지 티셔츠 추천해줘',
+  '그럼 베이지로','베이지로 부탁해요','beige instead of black','beige T-shirt rather than black'];
+ for(const message of phrases){
+  const f=setup();
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(message);
+  assert.equal(f.searches.length,2,message);
+  assert.equal(f.searches[1].conditions.color,'beige',message);
+  assert.equal(f.searches[1].conditions.type,'tshirt',message);
+  assert.equal(f.searches[1].conditions.size,'XL',message);
+  assert.equal(f.searches[1].conditions.gender,'women',message);
+ }
+ const fresh=setup();
+ await fresh.send('검정 대신 베이지 티셔츠 추천해줘');
+ assert.equal(fresh.searches[0].conditions.color,'beige');
+ for(const message of ['black or blue instead of size XL','검정 대신 나이키 베이지 티셔츠 추천해줘',
+  '검정 대신 빨간 티셔츠 추천해줘','검정 대신 베이지 티셔츠 XL 또는 M 추천해줘',
+  '검정 대신 베이지 티셔츠를 추천하지 말아주세요']){
+  const f=setup();
+  await f.send('검정 티셔츠 추천해줘'); await f.send(message);
+  assert.equal(f.searches.length,1,message);
+ }
+});
+
+test('natural Korean color particles do not lose the current garment and size',async()=>{
+ const f=setup();
+ for(const [phrase,color] of [
+  ['그럼 파랑으로','blue'],['파란색으로 부탁해요','blue'],
+  ['검정 말고 파랑으로 바꿔줘','blue'],['회색으로','grey']
+ ]){
+  await f.send('검정 티셔츠 XL 추천해줘');
+  const before=f.searches.length;
+  await f.send(phrase);
+  assert.equal(f.searches.length,before+1,phrase);
+  const result=f.searches.at(-1).conditions;
+  assert.equal(result.color,color,phrase);assert.equal(result.type,'tshirt');assert.equal(result.size,'XL');
+ }
+ const fresh=setup();
+ const reply=await fresh.send('파랑으로');
+ assert.match(reply.textContent,/찾는 옷의 종류나 용도/);
+ assert.equal(fresh.searches.length,0);
+ assert.equal(fresh.requests.length,0);
+});
+
+test('stylist sends only sleeve-matching real IDs and keeps conditions in follow-ups',async()=>{
+ const catalog=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+ const matched=({conditions,flags})=>D.search(catalog,conditions,{now:catalog.observedAt+1000})
+  .candidates.map(({product})=>product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2);
+ const f=setup({results:(conditions,flags)=>matched({conditions,flags})});
+ let reply=await f.send('black short-sleeve T-shirt XL');
+ assert.match(reply.textContent,/검정 반팔 티셔츠/);
+ assert.ok(f.views.at(-1).summary().productUrls.some(url=>url.endsWith('variant=330289201')));
+ await f.send('다른 거');
+ assert.equal(f.searches.at(-1).conditions.sleeve,'short');
+ assert.equal(f.searches.at(-1).flags.excludeProductUrls.length,2);
+ reply=await f.send('긴팔로');
+ assert.match(reply.textContent,/검정 긴팔 티셔츠/);
+ assert.deepEqual(f.views.at(-1).summary().productUrls,[]);
+ assert.equal(f.searches.at(-1).conditions.color,'black');
+ assert.equal(f.searches.at(-1).conditions.type,'tshirt');
+ assert.equal(f.searches.at(-1).conditions.size,'XL');
+ assert.equal(f.requests.length,0);
+ const fresh=setup({results:(conditions,flags)=>matched({conditions,flags})});
+ await fresh.send('흰 긴팔 셔츠');
+ assert.deepEqual(fresh.views.at(-1).summary().productUrls,['https://www.29cm.co.kr/products/3423465']);
+});
+
+test('combined live-data controls preserve blue XL and sleeve intent across natural follow-ups',async()=>{
+ const catalog=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+ const f=setup({results:(conditions,flags)=>D.search(catalog,conditions,{now:catalog.observedAt+1000})
+  .candidates.map(({product})=>product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+ const current=()=>f.searches.at(-1).conditions;
+ const variants=()=>f.views.at(-1).summary().productUrls.map(url=>new URL(url).searchParams.get('variant'));
+ for(const change of ['그럼 파랑으로','검정 말고 파랑으로 바꿔줘']){
+  await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+  await f.send('검정 반팔 티셔츠 XL 추천해줘');
+  assert.ok(variants().includes('330289201'));
+  let answer=await f.send(change);
+  assert.match(answer.textContent,/파랑 반팔 티셔츠/);
+  assert.deepEqual(variants(),['217722766']);
+  assert.equal(current().sleeve,'short');assert.equal(current().size,'XL');
+  await f.send('다른 거');
+  assert.deepEqual(variants(),[]);
+  assert.equal(current().color,'blue');assert.equal(current().sleeve,'short');assert.equal(current().size,'XL');
+  answer=await f.send('긴팔로');
+  assert.match(answer.textContent,/파랑 긴팔 티셔츠/);
+  assert.deepEqual(variants(),[]);
+  assert.equal(current().color,'blue');assert.equal(current().sleeve,'long');assert.equal(current().size,'XL');
+ }
+ assert.equal(f.requests.length,0);
 });

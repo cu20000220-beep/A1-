@@ -37,7 +37,7 @@
     // the canvas, photo/file name, image bytes or full landmark result here.
     metrics = Object.freeze({ shoulderHipRatio: value.shoulderHipRatio, legTorsoRatio: value.legTorsoRatio });
     button.disabled = false;
-    text('분석 비율을 상담 화면으로 가져올 수 있습니다. 외부 AI 전송은 상담 화면에서 별도로 동의해야 합니다.');
+    text('두 비율을 무료 상담으로 가져올 수 있습니다. 상담 화면에서 동의한 경우에만 이 기기에서 사용합니다.');
   });
   button.addEventListener('click', () => {
     if (!valid(metrics)) return;
