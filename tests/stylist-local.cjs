@@ -336,3 +336,30 @@ test('combined live-data controls preserve blue XL and sleeve intent across natu
  }
  assert.equal(f.requests.length,0);
 });
+
+test('verified 29CM beige short sleeves retain M after a color change without inventing XL or long sleeves',async()=>{
+ const catalog=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+ const exact='https://www.29cm.co.kr/products/3239399';
+ const f=setup({results:(conditions,flags)=>D.search(catalog,conditions,{now:catalog.observedAt+1000})
+  .candidates.map(({product})=>product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+ const links=()=>f.views.at(-1).summary().productUrls;
+ await f.send('검정 반팔 티셔츠 M 추천해줘');
+ assert.ok(links().some(url=>url.endsWith('variant=330289195')));
+ await f.send('베이지로');
+ assert.equal(f.searches.at(-1).conditions.size,'M');
+ assert.equal(f.searches.at(-1).conditions.sleeve,'short');
+ assert.deepEqual(links(),[exact]);
+ await f.send('다른 거');
+ assert.deepEqual(links(),[]);
+ for(const [request,expected] of [
+  ['베이지 반팔 티셔츠 M',[exact]],
+  ['베이지 반팔 티셔츠 XL',[]],
+  ['베이지 긴팔 티셔츠 M',[]]
+ ]){
+  await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+  await f.send(request);
+  assert.deepEqual(links(),expected,request);
+ }
+ assert.equal(catalog.products.find(row=>row.id==='29cm-3239399').stock,'unknown');
+ assert.equal(f.requests.length,0);
+});
