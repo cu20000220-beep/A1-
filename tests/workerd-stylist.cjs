@@ -100,6 +100,13 @@ print(json.dumps(statements))
 (async () => {
   const bundled = await build({ stdin: { contents: `
     import { handleStylistRequest } from './server/ai-stylist.mjs';
+    import proof from './scripts/lib/stylist-intent-proof.cjs';
+    import observations from './assets/observed-products.json';
+    const proofCases = {
+      'proof-size': '사이즈 M으로',
+      'proof-no-match': '검정 말고 네이비',
+      'proof-invalid': '사이즈 M으로'
+    };
     const live = ${JSON.stringify(liveSettings)};
     // Scenario configuration exists ONLY in this test wrapper. The production
     // handler never accepts browser-selected live flags, budgets or models.
@@ -109,8 +116,20 @@ print(json.dumps(statements))
       one: { ...live, A1_AI_DAILY_USER_LIMIT: '1' },
       underfunded: { ...live, A1_AI_DAILY_BUDGET_MICRO_USD: '1' }
     };
-    export default { fetch(request, env) {
+    export default { async fetch(request, env) {
       const scenario = new URL(request.url).pathname.split('/')[1];
+      // This route exists only in the test wrapper. It never imports the
+      // current production handler or usage accounting into the proof.
+      if (Object.hasOwn(proofCases, scenario)) {
+        const date = observations.observedAt + 1000;
+        const before = proof.begin(observations, '검정 티셔츠 XL', date);
+        const after = await proof.followUp(observations, before.conditions, proofCases[scenario], date,
+          async ({allowed}) => JSON.stringify(scenario === 'proof-invalid'
+            ? {action:'refine', ...allowed, products:['fabricated-product']}
+            : {action:'refine', ...allowed}));
+        return Response.json({mode:'OFFLINE_FIXTURE_ONLY',before,after},
+          {headers:{'Cache-Control':'private, no-store'}});
+      }
       if (!Object.hasOwn(scenarios, scenario)) return new Response(null, { status: 404 });
       return handleStylistRequest({ request, env: { ...env, ...scenarios[scenario] } }, { now: ${now} });
     }};
@@ -148,6 +167,19 @@ print(json.dumps(statements))
     }
     const reservations = () => db.prepare('SELECT * FROM ai_usage_reservations ORDER BY created_at,request_id').all();
     await member('general'); await member('premium', 'PREMIUM');
+    for (const [scenario,state] of [['proof-size','matches'],['proof-no-match','no_matches'],['proof-invalid','clarify']]) {
+      const result = await call(scenario,{method:'GET',authenticated:false});
+      assert.equal(result.status,200);
+      const {mode,before,after} = result.value;
+      assert.equal(mode,'OFFLINE_FIXTURE_ONLY');
+      assert.equal(new URL(before.products[0].productUrl).searchParams.get('variant'),'330289201');
+      assert.equal(after.state,state);
+      assert.deepEqual(after.searchLinks,[]);
+      if (state==='matches') assert.equal(new URL(after.products[0].productUrl).searchParams.get('variant'),'330289195');
+      else assert.deepEqual(after.products,[]);
+    }
+    assert.equal(outbound.length,0,'proof does not access even the intercepted provider or auth network');
+    assert.equal((await reservations()).results.length,0,'proof does not reserve usage');
     const publicConfig = await call('demo', { method: 'GET', authenticated: false });
     assert.equal(publicConfig.status, 200); assert.equal(publicConfig.value.mode, 'DEMO'); assert.equal(publicConfig.value.photoUploads, false);
     assert.equal((await call('demo', { authenticated: false })).status, 401);
