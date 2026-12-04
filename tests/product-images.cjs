@@ -344,3 +344,23 @@ test('six new royal size options stay one family and do not inherit the Medium i
  assert.ok(M.fittingProduct(manifest,facts,medium.id,{now}));
  assert.equal(D.search(facts,{...base,color:'navy',size:'XL'},{now}).candidates.length,0);
 });
+
+test('seller garment length is tied to the exact Globe option without changing fitting authorization',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const products=D.validateSnapshot(facts,{now});
+ const sizes=new Map([['Small',70],['Medium',73],['Large',75],['X-Large',77],
+  ['2X-Large',81],['3X-Large',84]]);
+ for(const scheme of ['wikimedia-144573623-','wikimedia-93069306-']){
+  const group=products.filter(p=>p.id.startsWith(scheme));
+  assert.equal(group.length,7);
+  for(const p of group){
+   const length=sizes.get(p.offerSize);
+   if(length)assert.deepEqual(p.sizeChart,{unit:'cm',kind:'garment',rows:[{size:p.offerSize,length}]});
+   else assert.equal(p.sizeChart,null,'there is no 4XL row in the linked sizing guide');
+  }
+ }
+ for(const id of ['wikimedia-144573623-330289201','wikimedia-93069306-217722762']){
+  const entry=M.fittingProduct(manifest,facts,id,{now});assert.ok(entry);
+  assert.match(entry.productUrl,new RegExp(id.match(/(\d+)$/)[1]+'$'));
+ }
+});

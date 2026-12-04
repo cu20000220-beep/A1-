@@ -423,14 +423,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Small 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Small 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289193",
-      "offerSize": "Small"
+      "offerSize": "Small",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Small", "length": 70 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-330289195",
@@ -456,14 +463,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Medium 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Medium 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289195",
-      "offerSize": "Medium"
+      "offerSize": "Medium",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Medium", "length": 73 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-330289197",
@@ -489,14 +503,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289197",
-      "offerSize": "Large"
+      "offerSize": "Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Large", "length": 75 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-330289201",
@@ -522,14 +543,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289201",
-      "offerSize": "X-Large"
+      "offerSize": "X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "X-Large", "length": 77 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-330289203",
@@ -555,14 +583,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / 2X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / 2X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289203",
-      "offerSize": "2X-Large"
+      "offerSize": "2X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "2X-Large", "length": 81 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-330289205",
@@ -588,14 +623,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / 3X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / 3X-Large 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "330289205",
-      "offerSize": "3X-Large"
+      "offerSize": "3X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "3X-Large", "length": 84 }
+        ]
+      }
     },
     {
       "id": "wikimedia-144573623-40323516563542",
@@ -654,14 +696,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Medium · SKU 76647-30-M. 2012년 사진은 같은 전면 디자인의 참고 사진으로 촬영 사이즈와 현재 실측·재단은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Medium · SKU 76647-30-M. 2012년 사진은 같은 전면 디자인의 참고 사진으로 촬영 사이즈와 현재 실측·재단은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "217722762",
-      "offerSize": "Medium"
+      "offerSize": "Medium",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Medium", "length": 73 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-217722760",
@@ -687,14 +736,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Small · SKU 76647-30-S. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Small · SKU 76647-30-S. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "217722760",
-      "offerSize": "Small"
+      "offerSize": "Small",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Small", "length": 70 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-217722764",
@@ -720,14 +776,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Large · SKU 76647-30-L. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Large · SKU 76647-30-L. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "217722764",
-      "offerSize": "Large"
+      "offerSize": "Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "Large", "length": 75 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-217722766",
@@ -753,14 +816,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / X-Large · SKU 76647-30-XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / X-Large · SKU 76647-30-XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "217722766",
-      "offerSize": "X-Large"
+      "offerSize": "X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "X-Large", "length": 77 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-217722768",
@@ -786,14 +856,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 2X-Large · SKU 76647-30-2XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 2X-Large · SKU 76647-30-2XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "217722768",
-      "offerSize": "2X-Large"
+      "offerSize": "2X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "2X-Large", "length": 81 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-17772041733",
@@ -819,14 +896,21 @@
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 3X-Large · SKU 76647-30-3XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 3X-Large · SKU 76647-30-3XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
         "전면 중앙 흰 Wikipedia globe"
       ],
       "variantId": "17772041733",
-      "offerSize": "3X-Large"
+      "offerSize": "3X-Large",
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          { "size": "3X-Large", "length": 84 }
+        ]
+      }
     },
     {
       "id": "wikimedia-93069306-40323512303702",
