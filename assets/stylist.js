@@ -507,7 +507,16 @@
       if(value.type==='a1:analysis-cleared'){received=true;clearConversation();status('원래 분석이 지워지거나 계정이 바뀌어 상담 수치와 대화를 제거했습니다.');return;}
       const metrics=value.metrics;
       if(received||value.type!=='a1:analysis-transfer'||!metrics||Object.keys(metrics).sort().join(',')!=='legTorsoRatio,shoulderHipRatio'||!Number.isFinite(metrics.shoulderHipRatio)||!Number.isFinite(metrics.legTorsoRatio)||metrics.shoulderHipRatio<0.45||metrics.shoulderHipRatio>2.5||metrics.legTorsoRatio<0.6||metrics.legTorsoRatio>3.5)return;
-      received=true;form.elements.shoulderHipRatio.value=String(metrics.shoulderHipRatio);form.elements.legTorsoRatio.value=String(metrics.legTorsoRatio);$('#stylist-analysis-consent').checked=false;ratioInputs();$('#stylist-analysis-imported').hidden=false;tx('#stylist-analysis-imported','무료 분석에서 두 비율을 가져왔습니다. 상담에 사용하려면 아래에서 별도로 동의해주세요.');
+      received=true;
+      form.elements.shoulderHipRatio.value=String(metrics.shoulderHipRatio);
+      form.elements.legTorsoRatio.value=String(metrics.legTorsoRatio);
+      const consent=$('#stylist-analysis-consent');
+      consent.checked=false;
+      const panel=consent.closest('details');
+      if(panel)panel.open=true;
+      ratioInputs();
+      $('#stylist-analysis-imported').hidden=false;
+      tx('#stylist-analysis-imported','무료 분석에서 두 비율을 가져왔습니다. 상담에 사용하려면 아래에서 별도로 동의해주세요.');
     });
     opener.postMessage({type:'a1:request-analysis',nonce},location.origin);
   }

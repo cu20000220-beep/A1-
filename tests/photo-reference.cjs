@@ -364,6 +364,38 @@ test('the opt-in public example preserves an existing photo until explicitly req
   assert.equal(f.get('ai-analyze').disabled, true);
 });
 
+test('missing requestSubmit keeps the prepared photo ready for manual analysis', async () => {
+  for (const example of [true, false]) {
+    const f = fixture();
+    const form = f.get('ai-form');
+    form.requestSubmit = undefined;
+    if (example) {
+      await f.get('ai-sample-analyze').emit('click');
+    } else {
+      const consent = f.document.createElement('input');
+      consent.id = 'avatar-reference-consent';
+      consent.checked = true;
+      await f.choose(jpg);
+      assert.equal(consent.checked, true, 'the checked option reaches the same auto-start path');
+      assert.equal(f.fetches.length, 0, 'personal photo remains on-device');
+    }
+    assert.equal(f.get('ai-photo-preview').hidden, false);
+    assert.equal(f.get('ai-analyze').disabled, false);
+    assert.equal(f.get('ai-clear').disabled, false);
+    assert.equal(f.get('ai-analysis-cancel').hidden, true);
+    assert.match(f.get('ai-status').textContent, /사진이 준비됐습니다. 무료 분석 버튼/);
+    assert.equal(f.submissions.length, 0);
+    assert.equal(f.get('ai-reference-recovery').hidden, true, 'no diagnosis before analysis');
+    await form.emit('submit');
+    assert.match(f.get('ai-status').textContent, /WebGL/, 'the manual submit reaches the actual capability check');
+    assert.equal(f.get('ai-reference-recovery').dataset.failure, 'capability');
+    assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+    await f.get('ai-clear').emit('click');
+    assert.equal(f.get('ai-analyze').disabled, true);
+    assert.equal(f.get('ai-photo-preview').hidden, true);
+  }
+});
+
 test('clearing or choosing a personal photo aborts a pending example and ignores a late download', async () => {
   for (const replace of [false, true]) {
     let finish;

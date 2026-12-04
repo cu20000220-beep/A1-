@@ -672,7 +672,12 @@
       else fileInfo('{name} · 사진 준비 완료', { name: file.name });
       status('사진이 준비됐습니다. 무료 분석 버튼을 눌러주세요.');
       controls();
-      if (sample || avatarConsent()) $('#ai-form').requestSubmit();
+      // Older Safari has no requestSubmit. Leave the prepared photo and
+      // enabled Analyze button in place instead of reporting a decode error.
+      if (sample || avatarConsent()) {
+        const form = $('#ai-form');
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      }
     } catch (error) { if (token === revision) status(error.message, true); }
     controls();
   }
