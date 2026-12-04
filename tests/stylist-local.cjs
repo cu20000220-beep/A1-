@@ -214,3 +214,28 @@ test('color-only replacement refines one known garment, or asks for one without 
  }
 });
 
+
+test('natural Korean and English color replacements search the requested color, never the rejected one', async()=>{
+ const phrases=['검정 대신 베이지 티셔츠 추천해줘','검정 말고 베이지 티셔츠 추천해줘',
+  '그럼 베이지로','베이지로 부탁해요','beige instead of black','beige T-shirt rather than black'];
+ for(const message of phrases){
+  const f=setup();
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(message);
+  assert.equal(f.searches.length,2,message);
+  assert.equal(f.searches[1].conditions.color,'beige',message);
+  assert.equal(f.searches[1].conditions.type,'tshirt',message);
+  assert.equal(f.searches[1].conditions.size,'XL',message);
+  assert.equal(f.searches[1].conditions.gender,'women',message);
+ }
+ const fresh=setup();
+ await fresh.send('검정 대신 베이지 티셔츠 추천해줘');
+ assert.equal(fresh.searches[0].conditions.color,'beige');
+ for(const message of ['black or blue instead of size XL','검정 대신 나이키 베이지 티셔츠 추천해줘',
+  '검정 대신 빨간 티셔츠 추천해줘','검정 대신 베이지 티셔츠 XL 또는 M 추천해줘',
+  '검정 대신 베이지 티셔츠를 추천하지 말아주세요']){
+  const f=setup();
+  await f.send('검정 티셔츠 추천해줘'); await f.send(message);
+  assert.equal(f.searches.length,1,message);
+ }
+});

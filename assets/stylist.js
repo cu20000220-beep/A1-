@@ -166,25 +166,38 @@
   }
   function contextualColorRequest(request) {
     const text = request.message.trim().normalize('NFKC');
-    // Accept only a narrowly scoped color edit. Other exclusions, brands and
-    // complete garment requests still use the existing parser and guards.
-    const replacement = text.match(/^([가-힣]+)\s*(?:말고|대신)\s*([가-힣]+?)(?:로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?[.!?]*$/);
-    const change = text.match(/^([가-힣]+?)로(?:\s*(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?)?[.!?]*$/);
-    const target = replacement?.[2] || change?.[1];
-    if (!target) return null;
-    const isColor = value => {
-      const p = Query.parse(value);
-      return p.color !== 'any' && p.type === 'clothing' && p.fit === 'any'
-        && p.purpose === 'any' && p.season === 'any' && p.style === 'all' && p.gender === 'all' && !p.size;
-    };
-    if (!isColor(target) || replacement && !isColor(replacement[1])) return null;
-    if (!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') throw Error('color_needs_garment');
-    const conditions = resolvePreviewNeeds({...request,message:target});
+    const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
+    const en = text.match(/^(.+?)\s+(?:instead of|rather than)\s+(.+)$/i);
+    const change = text.match(/^(?:그럼\s+)?([가-힣]+?)로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
+    if (!ko && !en && !change) return null;
+
+    // Only replace an explicitly named color, never drop an excluded size,
+    // garment, brand or other condition from a compound request.
+    const colorToken = /^(?:검정(?:색)?|검은색?|블랙|네이비|남색|파랑(?:색)?|파란색?|청색|블루|흰(?:색)?|하얀색?|화이트|베이지(?:색)?|회색|그레이|차콜|black|navy|(?:royal )?blue|white|beige|gr[ae]y|charcoal)$/iu;
+    const trimEnding = value => value.trim().replace(/[.!?]+$/u, '').trim();
+    const rejected = ko ? trimEnding(ko[1]) : en ? trimEnding(en[2]) : '';
+    if (rejected && !colorToken.test(rejected)) {
+      if (en || /대신/.test(text)) throw Error('unsupported_exclusion');
+      return null;
+    }
+    const target = change ? change[1] : trimEnding(ko ? ko[2] : en[1]);
+    if (/(?:말고|대신)|\b(?:instead of|rather than)\b/i.test(target)) throw Error('unsupported_exclusion');
+    // Bare changes can include polite request words; full phrases go through
+    // the same guarded size, brand, color and garment parser as fresh requests.
+    const bare = target.match(/^([가-힣]+?)(?:로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?$/u);
+    const bareColor = colorToken.test(target) ? target : bare && colorToken.test(bare[1]) ? bare[1] : '';
+    if (change && !bareColor) return null;
+    const requestText = bareColor || target;
+    const parsed = Query.parse(requestText);
+    if (parsed.color === 'any' || !bareColor && parsed.type === 'clothing') throw Error('unsupported_exclusion');
+    const action = /추천|찾아|검색|보여|골라|\b(?:recommend|find|search|show|suggest)\b/i.test(target);
+    if (!bareColor && /세탁|관리법|어떻게|어때요|어울|\b(?:wash|care|explain|how)\b|\bwhat\s+(?:is|are)\b/i.test(target) && !action) throw Error('unsupported_exclusion');
+    if ((!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') && !action) {
+      throw Error(bareColor ? 'color_needs_garment' : 'unsupported_exclusion');
+    }
+    const conditions = resolvePreviewNeeds({...request,message:requestText});
     if (conditions.type === 'clothing') throw Error('color_needs_garment');
-    return {
-      ...conditions,
-      color: window.A1ShoppingConversation?.refine(target,conditions).color ?? conditions.color
-    };
+    return conditions;
   }
   function catalogAnswer(request){
     if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
