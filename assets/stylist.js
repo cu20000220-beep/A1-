@@ -164,6 +164,41 @@
     base.advice=base.advice.slice(0,5);
     base.reply=t(base.catalogRequested?'요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'지금 입력한 내용으로 코디 방향을 정리했습니다. 상품을 보려면 원하는 옷의 종류나 색상·용도를 함께 알려주세요.');
   }
+  function contextualColorRequest(request) {
+    const text = request.message.trim().normalize('NFKC');
+    const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
+    const en = text.match(/^(.+?)\s+(?:instead of|rather than)\s+(.+)$/i);
+    const change = text.match(/^(?:그럼\s+)?([가-힣]+?)(?:으)?로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
+    if (!ko && !en && !change) return null;
+
+    // Only replace an explicitly named color, never drop an excluded size,
+    // garment, brand or other condition from a compound request.
+    const colorToken = /^(?:검정(?:색)?|검은색?|블랙|네이비|남색|파랑(?:색)?|파란색?|청색|블루|흰(?:색)?|하얀색?|화이트|베이지(?:색)?|회색|그레이|차콜|black|navy|(?:royal )?blue|white|beige|gr[ae]y|charcoal)$/iu;
+    const trimEnding = value => value.trim().replace(/[.!?]+$/u, '').trim();
+    const rejected = ko ? trimEnding(ko[1]) : en ? trimEnding(en[2]) : '';
+    if (rejected && !colorToken.test(rejected)) {
+      if (en || /대신/.test(text)) throw Error('unsupported_exclusion');
+      return null;
+    }
+    const target = change ? change[1] : trimEnding(ko ? ko[2] : en[1]);
+    if (/(?:말고|대신)|\b(?:instead of|rather than)\b/i.test(target)) throw Error('unsupported_exclusion');
+    // Bare changes can include polite request words; full phrases go through
+    // the same guarded size, brand, color and garment parser as fresh requests.
+    const bare = target.match(/^([가-힣]+?)(?:으?로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?$/u);
+    const bareColor = colorToken.test(target) ? target : bare && colorToken.test(bare[1]) ? bare[1] : '';
+    if (change && !bareColor) return null;
+    const requestText = bareColor || target;
+    const parsed = Query.parse(requestText);
+    if (parsed.color === 'any' || !bareColor && parsed.type === 'clothing') throw Error('unsupported_exclusion');
+    const action = /추천|찾아|검색|보여|골라|\b(?:recommend|find|search|show|suggest)\b/i.test(target);
+    if (!bareColor && /세탁|관리법|어떻게|어때요|어울|\b(?:wash|care|explain|how)\b|\bwhat\s+(?:is|are)\b/i.test(target) && !action) throw Error('unsupported_exclusion');
+    if ((!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') && !action) {
+      throw Error(bareColor ? 'color_needs_garment' : 'unsupported_exclusion');
+    }
+    const conditions = resolvePreviewNeeds({...request,message:requestText});
+    if (conditions.type === 'clothing') throw Error('color_needs_garment');
+    return conditions;
+  }
   function catalogAnswer(request){
     if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
     const conversation = window.A1ShoppingConversation;
@@ -178,13 +213,13 @@
         return {previewLocal:true,needsClarification:true,reply:t('새 색상이나 품목을 원하면 새 검색을 요청해 주세요.'),products:[],searchLinks:[]};
       }
     }
-    let conditions;try{conditions=resolvePreviewNeeds(request);}catch(error){
+    let conditions, colorRefinement;try{colorRefinement=contextualColorRequest(request);conditions=colorRefinement||resolvePreviewNeeds(request);}catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(error.message==='color_needs_garment'?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
     const base=local.consult({...request,message:boundedMessage});
-    base.clothingConditions=conditions;base.catalogRequested=wantsProducts(request,conditions);
+    base.clothingConditions=conditions;base.catalogRequested=Boolean(colorRefinement)||wantsProducts(request,conditions);
     localAdvice(request,conditions,base);
     base.products=[];base.catalogSearchRows=[];base.searchLinks=[];base.bodySearchSuggestions=[];
     // Default form values and a generic greeting must never list arbitrary clothes.

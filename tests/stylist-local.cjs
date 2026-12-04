@@ -195,3 +195,67 @@ test('a late retry after conversation clearing cannot restore controls or old se
  finish(['https://example.test/stale']);await retry;
  assert.equal(bubble.querySelector('[data-stylist-more]'),null);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
 });
+
+
+test('color-only replacement refines one known garment, or asks for one without searching', async()=>{
+ for(const [request,color]of [['검정 말고 베이지','beige'],['베이지로 바꿔줘','beige'],['베이지로','beige'],['검정 말고 네이비','navy']]){
+  const f=setup();
+  const incomplete=await f.send(request);
+  assert.match(incomplete.textContent,/옷의 종류/);
+  assert.equal(f.searches.length,0);
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(request);
+  assert.equal(f.searches.length,2,request);
+  assert.equal(f.searches[1].conditions.type,'tshirt');
+  assert.equal(f.searches[1].conditions.color,color);
+  assert.equal(f.searches[1].conditions.size,'XL');
+  assert.equal(f.searches[1].conditions.gender,'women');
+  assert.equal(f.requests.length,0);
+ }
+});
+
+
+test('natural Korean and English color replacements search the requested color, never the rejected one', async()=>{
+ const phrases=['검정 대신 베이지 티셔츠 추천해줘','검정 말고 베이지 티셔츠 추천해줘',
+  '그럼 베이지로','베이지로 부탁해요','beige instead of black','beige T-shirt rather than black'];
+ for(const message of phrases){
+  const f=setup();
+  await f.send('여성 검정 티셔츠 XL 추천해줘');
+  await f.send(message);
+  assert.equal(f.searches.length,2,message);
+  assert.equal(f.searches[1].conditions.color,'beige',message);
+  assert.equal(f.searches[1].conditions.type,'tshirt',message);
+  assert.equal(f.searches[1].conditions.size,'XL',message);
+  assert.equal(f.searches[1].conditions.gender,'women',message);
+ }
+ const fresh=setup();
+ await fresh.send('검정 대신 베이지 티셔츠 추천해줘');
+ assert.equal(fresh.searches[0].conditions.color,'beige');
+ for(const message of ['black or blue instead of size XL','검정 대신 나이키 베이지 티셔츠 추천해줘',
+  '검정 대신 빨간 티셔츠 추천해줘','검정 대신 베이지 티셔츠 XL 또는 M 추천해줘',
+  '검정 대신 베이지 티셔츠를 추천하지 말아주세요']){
+  const f=setup();
+  await f.send('검정 티셔츠 추천해줘'); await f.send(message);
+  assert.equal(f.searches.length,1,message);
+ }
+});
+
+test('natural Korean color particles do not lose the current garment and size',async()=>{
+ const f=setup();
+ for(const [phrase,color] of [
+  ['그럼 파랑으로','blue'],['파란색으로 부탁해요','blue'],
+  ['검정 말고 파랑으로 바꿔줘','blue'],['회색으로','grey']
+ ]){
+  await f.send('검정 티셔츠 XL 추천해줘');
+  const before=f.searches.length;
+  await f.send(phrase);
+  assert.equal(f.searches.length,before+1,phrase);
+  const result=f.searches.at(-1).conditions;
+  assert.equal(result.color,color,phrase);assert.equal(result.type,'tshirt');assert.equal(result.size,'XL');
+ }
+ const fresh=setup();
+ const reply=await fresh.send('파랑으로');
+ assert.match(reply.textContent,/찾는 옷의 종류나 용도/);
+ assert.equal(fresh.searches.length,0);
+ assert.equal(fresh.requests.length,0);
+});
