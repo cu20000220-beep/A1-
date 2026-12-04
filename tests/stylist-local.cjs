@@ -19,19 +19,22 @@ class Element {
   scrollIntoView(){this.scrolled=true;}
   focus(){this.focused=true;}
 }
-function setup({view=true,results=null}={}){
+function setup({view=true,results=null,handoff=false}={}){
   const document=new Element('document');document.root=true;document.createElement=tag=>new Element(tag);document.hidden=false;
   const mount=(id,tag='div',parent=document)=>{const el=new Element(tag);el.id=id;parent.append(el);return el;};
   const form=mount('stylist-form','form');form.elements={};
   const values={gender:'all',style:'all',category:'all',budget:'',currency:'KRW',destination:'KR',intent:'style',shoulderHipRatio:'',legTorsoRatio:''};
   for(const [key,value]of Object.entries(values)){const el=new Element('input');el.name=key;el.value=value;form.elements[key]=el;form.append(el);}
   for(const id of ['stylist-message','stylist-external-consent','stylist-analysis-consent','stylist-send','stylist-analysis-imported','stylist-status'])mount(id,id==='stylist-message'?'textarea':'input',form);
+  const panel=mount('analysis-controls','details',form);panel.open=false;
+  document.querySelector('#stylist-analysis-consent').closest=selector=>selector==='details'?panel:null;
   form.reset=()=>{for(const [key,value]of Object.entries(values))form.elements[key].value=value;};
   mount('stylist-chat');mount('stylist-config');mount('stylist-clear','button');mount('stylist-welcome','div',document.querySelector('#stylist-chat'));
   const window=new Element('window'),dictionary={};
   window.A1I18n={language:'ko',locale:'ko-KR',register(map){Object.assign(dictionary,map);},t(source,values){let out=this.language==='en'?dictionary[source]||source:source;for(const [k,v]of Object.entries(values||{}))out=out.replaceAll('{'+k+'}',String(v));return out;},setText(el,source,values){el.textContent=this.t(source,values);}};
   const requests=[],searches=[],views=[],timers=new Map();let nextTimer=0;
   const location={hostname:'a1fashion.pages.dev',origin:'https://a1fashion.pages.dev',href:'https://a1fashion.pages.dev/stylist.html',hash:'',pathname:'/stylist.html',search:''};
+  if(handoff){location.hash='#analysis=a1-public-fixture-20261204';window.opener={postMessage(){}};}
   const context={window,document,location,history:{replaceState(){}},console,URL,URLSearchParams,AbortController,Intl,Date,Set,Map,queueMicrotask,matchMedia:()=>({matches:true}),
     FormData:class{constructor(form){this.rows=Object.entries(form.elements).filter(([,el])=>!el.disabled).map(([name,el])=>[name,el.value]);}[Symbol.iterator](){return this.rows[Symbol.iterator]();}},
     fetch:async(url,options)=>{requests.push({url,options});throw Error('network blocked');},
@@ -40,6 +43,7 @@ function setup({view=true,results=null}={}){
   vm.runInContext(read('shopping-query.js'),context);window.A1ShoppingQuery=context.A1ShoppingQuery;
   vm.runInContext(read('shopping-conversation.js'),context);window.A1ShoppingConversation=context.A1ShoppingConversation;
   vm.runInContext(read('local-fashion-core.js'),context);
+  vm.runInContext(read('proportion-profile.js'),context);window.A1ProportionProfile=context.A1ProportionProfile;
   vm.runInContext(read('i18n-stylist.js'),context);
   function attachView(){window.A1ProductDiscoveryView={create(target,options){
     let productUrls=[],state='idle',revision=0,disposed=false;
@@ -60,6 +64,31 @@ function setup({view=true,results=null}={}){
   const send=async text=>{message.value=text;await form.dispatchEvent({type:'submit',preventDefault(){}});await Promise.resolve();await Promise.resolve();return chat.children.at(-1);};
   return{window,document,form,message,chat,requests,searches,views,timers,send,attachView,change:async(name,value)=>{const el=form.elements[name];el.value=value;await el.dispatchEvent({type:'change'});}};
 }
+test('analysis import reveals local opt-in, enables ranking only after consent, and honors source clear',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ const f=setup({handoff:true,results:(conditions,flags)=>D.search(snapshot,conditions,{profile:flags.profile}).candidates.map(x=>x.product.productUrl)});
+ const consent=f.document.querySelector('#stylist-analysis-consent');
+ const fromOpener=(type,extra={})=>f.window.dispatchEvent({type:'message',origin:'https://a1fashion.pages.dev',source:f.window.opener,data:{type,nonce:'a1-public-fixture-20261204',...extra}});
+ assert.equal(f.document.querySelector('#analysis-controls').open,false);
+ await fromOpener('a1:analysis-transfer',{metrics:{shoulderHipRatio:1.78,legTorsoRatio:1.41}});
+ assert.equal(f.document.querySelector('#analysis-controls').open,true);
+ assert.equal(consent.checked,false);
+ assert.equal(f.form.elements.shoulderHipRatio.disabled,true);
+ await f.send('흰 셔츠 추천해줘');
+ assert.equal(f.searches.at(-1).flags.profile,null);
+ assert.match(f.views.at(-1).summary().productUrls[0],/3487996$/);
+ consent.checked=true;await consent.dispatchEvent({type:'change'});
+ await f.send('흰 셔츠 추천해줘');
+ assert.ok(f.searches.at(-1).flags.profile);
+ assert.match(f.views.at(-1).summary().productUrls[0],/4358576$/);
+ await fromOpener('a1:analysis-cleared');
+ assert.equal(f.form.elements.shoulderHipRatio.value,'');
+ assert.equal(f.form.elements.legTorsoRatio.value,'');
+ assert.equal(consent.checked,false);
+ assert.equal(f.chat.children.length,1);
+ assert.equal(f.requests.length,0);
+});
+
 test('official site answers immediately with blocked APIs; load and greetings never request products',async()=>{
  const f=setup();await Promise.resolve();
  assert.equal(f.requests.length,0);assert.equal(f.searches.length,0);assert.equal(f.window.A1Preview,undefined);assert.equal(f.window.A1PublicLocal,undefined);
