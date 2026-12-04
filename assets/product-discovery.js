@@ -97,11 +97,16 @@
   id:'wikimedia-144573623-'+variantId,variantId,color:'black',offerSize,
   familyId:'wikimedia-144573623',offerColor:'Black'
  }));
- const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,Object.freeze({
-  url:'https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762',
-  id:'wikimedia-93069306-217722762',variantId:'217722762',color:'blue',offerSize:'Medium',
+ const wikimediaRoyalVariants=[
+  ['217722762','Medium'],['217722760','Small'],['217722764','Large'],
+  ['217722766','X-Large'],['217722768','2X-Large'],['17772041733','3X-Large'],
+  ['40323512303702','4X-Large']
+ ].map(([variantId,offerSize])=>Object.freeze({
+  url:'https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant='+variantId,
+  id:'wikimedia-93069306-'+variantId,variantId,color:'blue',offerSize,
   familyId:'wikimedia-93069306',offerColor:'Royal blue'
- })]);
+ }));
+ const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,...wikimediaRoyalVariants]);
  const wikimediaPilot=wikimediaVariants[0];
  const wikimediaVariant=url=>wikimediaVariants.find(variant=>variant.url===url)||null;
  const familyKey=product=>wikimediaVariant(product.productUrl)?.familyId||product.productUrl;
@@ -257,12 +262,16 @@
   }
   // Sizes of one reviewed garment are options, not separate recommendations.
   // Filter sizes first so a requested XL keeps its own exact purchase URL.
-  const distinct=rows=>{
+  const distinct=(rows,preferPhotoOption=false)=>{
    const seen=new Set();
-   return rows.filter(row=>{const key=familyKey(row.product);if(seen.has(key))return false;seen.add(key);return true;});
+   // A size-neutral Royal recommendation should still open the established
+   // Medium demo. Never substitute it for a requested size or a filtered row.
+   const medium=preferPhotoOption&&!p.size?rows.find(row=>row.product.variantId==='217722762'):null;
+   return rows.filter(row=>{const key=familyKey(row.product);if(seen.has(key))return false;seen.add(key);return true;})
+    .map(row=>medium&&familyKey(row.product)===familyKey(medium.product)?medium:row);
   };
-  const selected=distinct(candidates.sort(rank).map(item=>item.row));
-  const unconfirmed=distinct(budgetUnconfirmed.sort(rank).map(item=>item.row));
+  const selected=distinct(candidates.sort(rank).map(item=>item.row),true);
+  const unconfirmed=distinct(budgetUnconfirmed.sort(rank).map(item=>item.row),true);
   const present=new Set([...selected,...unconfirmed].map(row=>familyKey(row.product)));
   // When the requested option exists but exceeds the budget, report that
   // option's real constraint instead of a sibling's size mismatch.

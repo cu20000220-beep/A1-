@@ -175,6 +175,15 @@
  }
  const displayProduct=(manifest,observations,id,{now=Date.now()}={})=>productWithImage(manifest,observations,id,now,false);
  const fittingProduct=(manifest,observations,id,{now=Date.now()}={})=>productWithImage(manifest,observations,id,now,true);
+ // The studio and product card must agree about the exact reviewed contour.
+ function hasReviewedOutline(product){
+  const variant=D.wikimediaVariant(product?.productUrl);
+  return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
+   product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
+ }
+ function requiresManualOutline(product){
+  return product?.sourceKind==='operator-authorized-observation'&&product.imageKind!=='isolated-garment'&&!hasReviewedOutline(product);
+ }
  function appendCredit(target,credit,I,modified=false){
   const note='{year}년 사진으로 디자인을 참고합니다. 구매 링크는 {color}/{size} 옵션입니다. 사진의 촬영 사이즈는 미확인으로, 실제 치수와 핏은 판매처에서 확인하세요.';
   I.register?.({[note]:'Design reference using a photograph dated {year}. The purchase link selects the {color}/{size} option. The photographed size is unconfirmed; check actual dimensions and fit with the seller.'});
@@ -193,5 +202,5 @@
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.
- return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
+ return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,hasReviewedOutline,requiresManualOutline,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
 });
