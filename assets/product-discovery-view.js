@@ -29,6 +29,8 @@
   '상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.':'Permission to use the original product image for 2D fitting could not be verified.',
   '2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.':'No product images have verified permission for 2D fitting.',
   '상품 원본 이미지 확인 중입니다.':'Checking the original product image.',
+  '2D 미리보기 전 옷의 가장자리를 직접 선택해야 합니다.':'Select the garment outline before opening the 2D preview.',
+  '윤곽 직접 선택':'Outline selection required',
   '상품 원본으로 2D 피팅을 이용할 수 있습니다.':'You can try this item in 2D using the original product image.',
   '상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.':'The product photo could not load. The seller link remains available.',
   '상품 이미지 자료를 준비하지 못했습니다. 상품 정보와 판매처 링크는 계속 사용할 수 있습니다.':'Product-image information could not load. Product facts and seller links remain available.',
@@ -43,6 +45,7 @@
   '슬랙스':'Slacks','데님':'Denim','셔츠':'Shirt','티셔츠':'T-shirt','니트·카디건':'Knitwear · cardigan','재킷':'Jacket','코트':'Coat','원피스':'Dress',
 
   '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'You have seen all available matches. Try changing the color, fit, or clothing type.',
+  '소매 표기 일치':'Listed sleeve length matches',
   '조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'No matches. Try changing the color, fit, or clothing type.',
   '상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'Product information could not be loaded. Please try again.',
   '상품 정보를 불러오는 중입니다.':'Loading product information.',
@@ -151,7 +154,7 @@
  let loading=null,snapshot=null,requestController=null,loadGeneration=0,imageLoading=null,imageManifest=null,imageController=null;
  let approvedLoading=null,approvedSnapshot=null,approvedController=null;
  const reasonLabels={
-  type_matches:'상품 종류 일치',category_matches:'카테고리 일치',color_matches:'색상 일치',
+  sleeve_matches:'소매 표기 일치',type_matches:'상품 종류 일치',category_matches:'카테고리 일치',color_matches:'색상 일치',
   collection_matches:'컬렉션 일치',fit_matches:'핏 표기 일치',size_matches:'사이즈 표기 일치',
   observed_price_within_budget:'페이지 표시 가격 기준 예산 범위',
   purpose_label_matches:'선택한 용도에 참고할 상품 특징',purpose_coordination_hint:'선택한 용도에 참고할 수 있는 코디',
@@ -292,7 +295,7 @@
  // to browse the catalogue. A caller must explicitly submit useful conditions.
  function hasRequestedConditions(conditions){
   if(!conditions||typeof conditions!=='object'||Array.isArray(conditions))return false;
-  const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',style:'all',gender:'all',occasion:'all'};
+  const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',sleeve:'any',style:'all',gender:'all',occasion:'all'};
   // Size and budget refine clothing requests without identifying what to show.
   return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value);
  }
@@ -338,6 +341,7 @@
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
    available:'상품 원본으로 2D 피팅을 이용할 수 있습니다.',
+   'manual-outline':'2D 미리보기 전 옷의 가장자리를 직접 선택해야 합니다.',
    'rights-unconfirmed':'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.',
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
@@ -349,7 +353,7 @@
    }
    if(!harmonized){note.textContent=I.t(fitStatusText[state]);return;}
    note.classList.add('product-discovery-readiness');
-   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
+   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','manual-outline':'윤곽 직접 선택','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
    note.replaceChildren(node('strong',I.t(labels[state])),node('span',I.t(fitStatusText[state])));
   }
   function appendProductTags(content,product){
@@ -643,7 +647,7 @@
      image.addEventListener('load',()=>{
       if(disposed||token!==revision||!fitting||!image.naturalWidth)return;
       const valid=P.fittingProduct(manifest,data,id);
-      setFitState(note,valid?'available':'rights-unconfirmed');action.disabled=!valid;
+      setFitState(note,!valid?'rights-unconfirmed':P.requiresManualOutline(valid)?'manual-outline':'available');action.disabled=!valid;
      });
      image.addEventListener('error',()=>{
       if(disposed||token!==revision)return;
@@ -685,7 +689,7 @@
     I.setText(status,'찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠');
     return false;
    }
-   const token=++revision;last={...conditions};lastIncludeOutfit=includeOutfit===true;
+   const token=++revision;last={...conditions};lastIncludeOutfit=includeOutfit===true&&(!last.sleeve||last.sleeve==='any');
    heading.hidden=notice.hidden=false;
    lastProfile=validProfile(profile);lastPreferences={...preferences,measurements:{...preferences?.measurements}};lastExcluded=[...excludeProductUrls];
    reported=null;

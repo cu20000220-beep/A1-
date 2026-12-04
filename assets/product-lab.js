@@ -438,11 +438,7 @@ function initializeProductLab(){
   [288,248],[274,362],[242,359],[200,345],[196,363],[164,366],[118,377],[111,307],[96,215],[84,163],[80,158],
   [71,173],[64,180],[56,182],[42,170],[5,121],[52,85],[97,37],[141,15],[160,22],[195,24],[217,19]
  ];
- const reviewedFlatLay=product=>{
-  const variant=window.A1ProductDiscovery?.wikimediaVariant(product?.productUrl);
-  return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
-   product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
- };
+ const reviewedFlatLay=product=>window.A1ProductImages?.hasReviewedOutline?.(product)===true;
  let cursor={x:.5,y:.5};
  function paintGarmentPreview(canvas){
   const scale=Math.min(1,360/Math.max(canvas.width,canvas.height));
