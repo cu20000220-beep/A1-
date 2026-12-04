@@ -45,7 +45,6 @@
   '슬랙스':'Slacks','데님':'Denim','셔츠':'Shirt','티셔츠':'T-shirt','니트·카디건':'Knitwear · cardigan','재킷':'Jacket','코트':'Coat','원피스':'Dress',
 
   '같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'You have seen all available matches. Try changing the color, fit, or clothing type.',
-  '요청하신 소매 조건과 일치하는 상품을 찾지 못했습니다. 다른 소매나 의류를 찾아보세요.':'No verified products match the requested sleeve length. Try different sleeves or clothing.',
   '소매 표기 일치':'Listed sleeve length matches',
   '조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'No matches. Try changing the color, fit, or clothing type.',
   '상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'Product information could not be loaded. Please try again.',
@@ -728,9 +727,7 @@
     const partial=observed.status==='rejected'||registered.status==='rejected';
     fallback.hidden=cardOnly||!partial&&Boolean(approved.length);
     if(partial){I.setText(sourceStatus,'일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.');sourceStatus.hidden=false;retry.hidden=false;}
-    if(last.sleeve&&last.sleeve!=='any'&&!ranked.length&&!budgetUnconfirmed.length&&!lastExcluded.length&&!partial){
-     I.setText(status,'요청하신 소매 조건과 일치하는 상품을 찾지 못했습니다. 다른 소매나 의류를 찾아보세요.');
-    }else if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
+    if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
     else if(!ranked.length&&!budgetUnconfirmed.length)I.setText(status,cardOnly?(lastExcluded.length?'같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.'):'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
     else I.setText(status,'추천 상품 {count}개',{count:ranked.length+budgetUnconfirmed.length});
     if(displayedApproved.length){

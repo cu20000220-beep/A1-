@@ -254,3 +254,19 @@ test('other-product phrasing keeps all existing filters and requests an explicit
   assert.throws(()=>conversation.moreConditions('다른 흰색 티셔츠',current),/different_conditions/);
   assert.throws(()=>conversation.moreConditions('다른 검정 셔츠',current),/different_conditions/);
 });
+
+test('home chat keeps the sleeve and size criteria without blaming only sleeves for no results', async () => {
+  const h = harness(); h.run('shopping-conversation.js');
+  const target = new Node(), actual = require('../assets/observed-products.json');
+  const D = require('../assets/product-discovery.js');
+  const chat = h.window.A1ShoppingConversation.create(target, {getConditions: () => Q.parse('의류'), search: async filters => {
+    assert.equal(filters.sleeve, 'short');
+    assert.equal(filters.size, 'XL');
+    const count = D.search(actual, filters, {now: actual.observedAt + 1000}).candidates.length;
+    assert.equal(count, 0);
+    return {state: 'ready', count, products: []};
+  }});
+  assert.equal(await chat.ask('베이지 반팔 티셔츠 XL'), true);
+  assert.match(target.textContent, /이 조건과 맞는 후보가 없습니다/);
+  assert.doesNotMatch(target.textContent, /요청하신 소매 조건/);
+});

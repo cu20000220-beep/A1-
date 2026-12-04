@@ -226,3 +226,15 @@ test('cards distinguish reviewed black outline, manual blue outline, and no fitt
     if (action) assert.equal(action.disabled, false);
   }
 });
+
+test('an empty multi-filter search does not blame sleeves when size or other conditions may be missing', async () => {
+  const h = harness({realSizes: true});
+  await h.view.search(h.query('베이지 반팔 티셔츠 M'), {requested: true});
+  assert.ok(h.target.querySelector('[data-discovery-id="29cm-3239399"]'));
+  for (const request of ['베이지 반팔 티셔츠 XL', '베이지 긴팔 티셔츠 M']) {
+    await h.view.search(h.query(request), {requested: true});
+    assert.equal(h.target.querySelectorAll('[data-discovery-id]').length, 0);
+    assert.match(h.feedback.status.textContent, /조건에 맞는 상품이 없습니다/);
+    assert.doesNotMatch(h.feedback.status.textContent, /소매 조건/);
+  }
+});
