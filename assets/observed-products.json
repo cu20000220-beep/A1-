@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1796295521386,
+  "observedAt": 1796351040836,
   "products": [
     {
       "id": "musinsa-996498",
@@ -662,6 +662,204 @@
       ],
       "variantId": "217722762",
       "offerSize": "Medium"
+    },
+    {
+      "id": "wikimedia-93069306-217722760",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2600,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "Small"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722760",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722760",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Small · SKU 76647-30-S. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "217722760",
+      "offerSize": "Small"
+    },
+    {
+      "id": "wikimedia-93069306-217722764",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2600,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "Large"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722764",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722764",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Large · SKU 76647-30-L. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "217722764",
+      "offerSize": "Large"
+    },
+    {
+      "id": "wikimedia-93069306-217722766",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2600,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "X-Large"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / X-Large · SKU 76647-30-XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "217722766",
+      "offerSize": "X-Large"
+    },
+    {
+      "id": "wikimedia-93069306-217722768",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2800,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "2X-Large"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722768",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722768",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 2X-Large · SKU 76647-30-2XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "217722768",
+      "offerSize": "2X-Large"
+    },
+    {
+      "id": "wikimedia-93069306-17772041733",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 2900,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "3X-Large"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=17772041733",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=17772041733",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 3X-Large · SKU 76647-30-3XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "17772041733",
+      "offerSize": "3X-Large"
+    },
+    {
+      "id": "wikimedia-93069306-40323512303702",
+      "name": "Globe royal t-shirt (unisex)",
+      "brand": "Wikimedia",
+      "retailerName": "Wikimedia Store",
+      "type": "tshirt",
+      "category": "tops",
+      "color": "blue",
+      "gender": "unisex",
+      "fit": null,
+      "price": 3000,
+      "currency": "USD",
+      "priceKind": "page-observation",
+      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "sizes": [
+        "4X-Large"
+      ],
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=40323512303702",
+      "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=40323512303702",
+      "checkedAt": 1796351040836,
+      "stock": "in_stock",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / 4X-Large · SKU 76647-30-4XL. 판매 가능 표시는 조회 시점 기준이며, 한국 배송은 확인하지 않았습니다. 이 옵션의 피팅 사진은 확인하지 않았습니다.",
+      "observedFeatures": [
+        "크루넥",
+        "반소매",
+        "전면 중앙 흰 Wikipedia globe"
+      ],
+      "variantId": "40323512303702",
+      "offerSize": "4X-Large"
     }
   ]
 }
