@@ -29,6 +29,8 @@
   '상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.':'Permission to use the original product image for 2D fitting could not be verified.',
   '2D 피팅 이용 권한이 확인된 상품 이미지가 없습니다.':'No product images have verified permission for 2D fitting.',
   '상품 원본 이미지 확인 중입니다.':'Checking the original product image.',
+  '2D 미리보기 전 옷의 가장자리를 직접 선택해야 합니다.':'Select the garment outline before opening the 2D preview.',
+  '윤곽 직접 선택':'Outline selection required',
   '상품 원본으로 2D 피팅을 이용할 수 있습니다.':'You can try this item in 2D using the original product image.',
   '상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.':'The product photo could not load. The seller link remains available.',
   '상품 이미지 자료를 준비하지 못했습니다. 상품 정보와 판매처 링크는 계속 사용할 수 있습니다.':'Product-image information could not load. Product facts and seller links remain available.',
@@ -338,6 +340,7 @@
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
    available:'상품 원본으로 2D 피팅을 이용할 수 있습니다.',
+   'manual-outline':'2D 미리보기 전 옷의 가장자리를 직접 선택해야 합니다.',
    'rights-unconfirmed':'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.',
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
@@ -349,7 +352,7 @@
    }
    if(!harmonized){note.textContent=I.t(fitStatusText[state]);return;}
    note.classList.add('product-discovery-readiness');
-   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
+   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','manual-outline':'윤곽 직접 선택','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
    note.replaceChildren(node('strong',I.t(labels[state])),node('span',I.t(fitStatusText[state])));
   }
   function appendProductTags(content,product){
@@ -643,7 +646,7 @@
      image.addEventListener('load',()=>{
       if(disposed||token!==revision||!fitting||!image.naturalWidth)return;
       const valid=P.fittingProduct(manifest,data,id);
-      setFitState(note,valid?'available':'rights-unconfirmed');action.disabled=!valid;
+      setFitState(note,!valid?'rights-unconfirmed':P.requiresManualOutline(valid)?'manual-outline':'available');action.disabled=!valid;
      });
      image.addEventListener('error',()=>{
       if(disposed||token!==revision)return;

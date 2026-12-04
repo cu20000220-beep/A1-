@@ -72,7 +72,7 @@ class Element {
   get src() { return this._src; }
 }
 
-function harness({failApproved = false, failObserved = false, onSettled = null} = {}) {
+function harness({failApproved = false, failObserved = false, onSettled = null, realSizes = false} = {}) {
   const observations = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/observed-products.json'), 'utf8'));
   const images = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/product-images.json'), 'utf8'));
   // Keep the original, reviewed grant within its recorded validity period.
@@ -105,7 +105,7 @@ function harness({failApproved = false, failObserved = false, onSettled = null} 
     }
   });
   const context = vm.createContext(window);
-  for (const file of ['i18n.js', 'shopping-query.js', 'product-discovery.js', 'product-images.js', 'product-discovery-view.js'])
+  for (const file of ['i18n.js', 'shopping-query.js', ...(realSizes ? ['wardrobe-suitability.js'] : []), 'product-discovery.js', 'product-images.js', 'product-discovery-view.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets', file), 'utf8'), context, {filename: file});
   const target = document.createElement('section'); document.body.append(target);
   const view = window.A1ProductDiscoveryView.create(target, {includeApproved: true, onSettled});
@@ -207,4 +207,22 @@ test('the shipped retry button reports its recovered real summary and disposed v
   h.view.dispose();const count=settled.length;
   h.window.A1I18n.setLanguage('ko');await h.settle();
   assert.equal(settled.length,count);
+});
+
+test('cards distinguish reviewed black outline, manual blue outline, and no fitting image', async () => {
+  const h = harness({realSizes: true});
+  for (const [query, id, state, copy] of [
+    ['파랑 티셔츠 M', 'wikimedia-93069306-217722762', 'manual-outline', /옷의 가장자리를 직접/],
+    ['검정 티셔츠 XL', 'wikimedia-144573623-330289201', 'available', /상품 원본으로 2D 피팅/],
+    ['파랑 티셔츠 XL', 'wikimedia-93069306-217722766', 'rights-unconfirmed', /이용 권한을 확인하지 못했습니다/]
+  ]) {
+    assert.equal(await h.view.search(h.query(query), {requested: true}), true);
+    await h.settle();
+    const card = h.target.querySelector('[data-discovery-id="'+id+'"]');
+    assert.ok(card, query);
+    assert.match(card.querySelector('[data-discovery-fit-state="'+state+'"]')?.textContent ?? '', copy, query);
+    const action = card.querySelector('[data-discovery-fit]');
+    assert.equal(Boolean(action), state !== 'rights-unconfirmed');
+    if (action) assert.equal(action.disabled, false);
+  }
 });

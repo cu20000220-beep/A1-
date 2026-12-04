@@ -364,3 +364,21 @@ test('seller garment length is tied to the exact Globe option without changing f
   assert.match(entry.productUrl,new RegExp(id.match(/(\d+)$/)[1]+'$'));
  }
 });
+
+test('reviewed automatic outline is limited to the original black image bytes and exact option',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const black=manifest.products.filter(p=>p.id.startsWith('wikimedia-144573623-'));
+ assert.equal(black.length,7);
+ for(const {id} of black){
+  const entry=M.fittingProduct(manifest,facts,id,{now});
+  assert.equal(M.hasReviewedOutline(entry),true);
+  assert.equal(M.requiresManualOutline(entry),false);
+  assert.equal(M.hasReviewedOutline({...entry,sha256:'0'.repeat(64)}),false);
+  assert.equal(M.hasReviewedOutline({...entry,id:'other-variant'}),false);
+ }
+ const royal=M.fittingProduct(manifest,facts,'wikimedia-93069306-217722762',{now});
+ assert.equal(M.hasReviewedOutline(royal),false);
+ assert.equal(M.requiresManualOutline(royal),true);
+ assert.equal(M.requiresManualOutline({...royal,imageKind:'isolated-garment'}),false);
+ assert.equal(M.fittingProduct(manifest,facts,'wikimedia-93069306-217722766',{now}),null);
+});
