@@ -168,7 +168,7 @@
     const text = request.message.trim().normalize('NFKC');
     const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
     const en = text.match(/^(.+?)\s+(?:instead of|rather than)\s+(.+)$/i);
-    const change = text.match(/^(?:그럼\s+)?([가-힣]+?)로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
+    const change = text.match(/^(?:그럼\s+)?([가-힣]+?)(?:으)?로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
     if (!ko && !en && !change) return null;
 
     // Only replace an explicitly named color, never drop an excluded size,
@@ -184,7 +184,7 @@
     if (/(?:말고|대신)|\b(?:instead of|rather than)\b/i.test(target)) throw Error('unsupported_exclusion');
     // Bare changes can include polite request words; full phrases go through
     // the same guarded size, brand, color and garment parser as fresh requests.
-    const bare = target.match(/^([가-힣]+?)(?:로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?$/u);
+    const bare = target.match(/^([가-힣]+?)(?:으?로)?(?:\s+(?:바꿔|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?)?$/u);
     const bareColor = colorToken.test(target) ? target : bare && colorToken.test(bare[1]) ? bare[1] : '';
     if (change && !bareColor) return null;
     const requestText = bareColor || target;

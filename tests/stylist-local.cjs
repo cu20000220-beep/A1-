@@ -239,3 +239,23 @@ test('natural Korean and English color replacements search the requested color, 
   assert.equal(f.searches.length,1,message);
  }
 });
+
+test('natural Korean color particles do not lose the current garment and size',async()=>{
+ const f=setup();
+ for(const [phrase,color] of [
+  ['그럼 파랑으로','blue'],['파란색으로 부탁해요','blue'],
+  ['검정 말고 파랑으로 바꿔줘','blue'],['회색으로','grey']
+ ]){
+  await f.send('검정 티셔츠 XL 추천해줘');
+  const before=f.searches.length;
+  await f.send(phrase);
+  assert.equal(f.searches.length,before+1,phrase);
+  const result=f.searches.at(-1).conditions;
+  assert.equal(result.color,color,phrase);assert.equal(result.type,'tshirt');assert.equal(result.size,'XL');
+ }
+ const fresh=setup();
+ const reply=await fresh.send('파랑으로');
+ assert.match(reply.textContent,/찾는 옷의 종류나 용도/);
+ assert.equal(fresh.searches.length,0);
+ assert.equal(fresh.requests.length,0);
+});
