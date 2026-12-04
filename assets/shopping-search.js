@@ -6,6 +6,7 @@
  const root=$('#shopping-search');if(!root||!P||!I||!Q||!C||!O||root.dataset.localShoppingInitialized||!window.A1ProductDiscoveryView)return;
  root.dataset.localShoppingInitialized='true';document.removeEventListener('a1:public-local-ready',initialize);document.removeEventListener('a1:public-beta-ready',initialize);
  I.register({
+ '소매':'Sleeves','긴팔 또는 반팔 중 하나를 골라 주세요.':'Choose either long or short sleeves.',
  '다른 상품 보기':'See other products',
  '추천 초기화':'Reset recommendations',
  '찾는 옷의 종류나 용도를 입력하고 의류 추천 받기를 눌러주세요.':'Enter a clothing type or occasion, then choose Get clothing recommendations.',
@@ -343,6 +344,7 @@
    const entries=[['의류 종류',description.kind],['색상',description.color],['핏',description.fit],
     ['용도',description.purpose],['계절',description.season||I.t('계절 미지정')],['컬렉션',description.collection],
     ['예산',filters.budget===null?I.t('예산 미지정'):filters.budget.toLocaleString(I.locale)+' KRW']];
+   if(filters.sleeve&&filters.sleeve!=='any')entries.splice(2,0,['소매',description.sleeve]);
    if(filters.size)entries.push(['원하는 사이즈',filters.size]);
    for(const [label,value] of entries){const group=node('div');group.append(node('dt',I.t(label)),node('dd',value));list.append(group);}
    interpreted.append(list);
@@ -350,6 +352,7 @@
  };
  function queryClarification(error){
   const messages={
+   unsupported_sleeve:'긴팔 또는 반팔 중 하나를 골라 주세요.',
    unsupported_type:'요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.',
    unsupported_brand:'브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.',
    unsupported_size:'사이즈는 하나만 지정해주세요. 검색어와 추가 조건의 사이즈가 다르면 하나를 지워주세요.',
