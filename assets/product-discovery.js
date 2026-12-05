@@ -72,7 +72,9 @@
  }
  function sizeChart(value,sizes,category){
   if(value==null)return null;
-  record(value,['unit','kind','rows']);
+  record(value,['unit','kind','rows','reference']);
+  const reference=value.reference;
+  if(reference!==undefined&&(reference!=='anvil-980-2019'||value.kind!=='garment'||category!=='tops'))fail('discovery_size_chart_invalid');
   if(value.unit!=='cm'||!['garment','body','unknown'].includes(value.kind)||!Array.isArray(value.rows)||value.rows.length>30||value.kind==='unknown'&&value.rows.length)fail('discovery_size_chart_invalid');
   const used=new Set();
   const rows=value.rows.map(row=>{
@@ -81,10 +83,11 @@
    if(!sizes.includes(size)||used.has(size))fail('discovery_size_chart_invalid');
    used.add(size);
    const dimensions=Object.entries(row).filter(([name])=>name!=='size');
+   if(reference&&dimensions.some(([key])=>key!=='length'))fail('discovery_size_chart_invalid');
    if(!dimensions.length||dimensions.some(([key,n])=>!Number.isFinite(n)||n<=0||n>300||key==='thighFlatWidth'&&(value.kind!=='garment'||category!=='bottoms')))fail('discovery_size_chart_invalid');
    return Object.freeze({size,...Object.fromEntries(dimensions)});
   });
-  return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
+  return rows.length?Object.freeze({unit:'cm',kind:value.kind,...(reference?{reference}:{}),rows:Object.freeze(rows)}):null;
  }
  const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
  // Only options observed in the official product JSON are permitted. A

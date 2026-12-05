@@ -64,6 +64,13 @@ class Element {
   }
   removeEventListener(name, listener) { this.listeners.set(name, (this.listeners.get(name) || []).filter(value => value !== listener)); }
   dispatchEvent(event) { for (const listener of [...(this.listeners.get(event.type) || [])]) listener(event); }
+  cloneNode(deep = false) {
+    const copy = new Element(this.tagName, this.ownerDocument);
+    copy._text = this._text; copy.className = this.className;
+    copy.attributes = {...this.attributes}; copy.dataset = {...this.dataset};
+    if (deep) for (const child of this.children) copy.append(child.cloneNode?.(true) || child.textContent);
+    return copy;
+  }
   focus() {}
   set src(value) {
     this._src = value;
@@ -72,7 +79,7 @@ class Element {
   get src() { return this._src; }
 }
 
-function harness({failApproved = false, failObserved = false, onSettled = null, realSizes = false} = {}) {
+function harness({failApproved = false, failObserved = false, onSettled = null, realSizes = false, compareObserved = false} = {}) {
   const observations = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/observed-products.json'), 'utf8'));
   const images = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/product-images.json'), 'utf8'));
   // Keep the original, reviewed grant within its recorded validity period.
@@ -108,7 +115,7 @@ function harness({failApproved = false, failObserved = false, onSettled = null, 
   for (const file of ['i18n.js', 'shopping-query.js', ...(realSizes ? ['wardrobe-suitability.js'] : []), 'product-discovery.js', 'product-images.js', 'product-discovery-view.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets', file), 'utf8'), context, {filename: file});
   const target = document.createElement('section'); document.body.append(target);
-  const view = window.A1ProductDiscoveryView.create(target, {includeApproved: true, onSettled});
+  const view = window.A1ProductDiscoveryView.create(target, {includeApproved: true, onSettled, compareObserved});
   const feedback = {
     status: target.querySelector('.product-discovery-status'),
     image: target.querySelector('.product-discovery-image-status'),
@@ -237,4 +244,32 @@ test('an empty multi-filter search does not blame sleeves when size or other con
     assert.match(h.feedback.status.textContent, /조건에 맞는 상품이 없습니다/);
     assert.doesNotMatch(h.feedback.status.textContent, /소매 조건/);
   }
+});
+
+test('home comparison preserves the exact option and distinguishes reference and seller garment measurements', async () => {
+ const h = harness({compareObserved:true,realSizes:true});
+ await h.view.search(h.query('파란 반팔 티셔츠 XL'), {requested:true});
+ const variant='wikimedia-93069306-217722766';
+ const compare=h.target.querySelector('[data-observed-compare="'+variant+'"]');
+ assert.ok(compare);
+ const details=h.target.querySelector('[data-discovery-source="'+variant+'"]').parentNode;
+ assert.match(details.textContent,/Anvil 980 \(2019\) 참고 치수표 \(cm\).*X-Large · 총장 77.*현재 판매분의 실측은 아닙니다/);
+ compare.dispatchEvent({type:'click',isTrusted:true});
+ const compared=h.target.querySelector('[data-observed-comparison-item="'+variant+'"]');
+ assert.ok(compared);
+ assert.match(compared.textContent,/Anvil 980 \(2019\) 참고 치수표 \(cm\).*X-Large · 총장 77.*현재 판매분의 실측은 아닙니다/);
+ assert.doesNotMatch(compared.textContent,/판매처 의류 실측표/);
+ const exact=h.target.querySelector('[data-discovery-buy="'+variant+'"]').href;
+ assert.match(exact,/\?variant=217722766$/);
+ assert.equal(compared.querySelector('a').href,exact);
+ h.window.A1I18n.setLanguage('en'); await h.settle();
+ assert.match(h.target.querySelector('[data-observed-comparison-item="'+variant+'"]').textContent,/Anvil 980 \(2019\) reference measurements \(cm\).*X-Large · Length 77/);
+
+ await h.window.A1I18n.setLanguage('ko');
+ await h.view.search(h.query('출근용 검정 세미와이드 슬랙스 080 사이즈'), {requested:true});
+ const ordinary='29cm-3735911';
+ h.target.querySelector('[data-observed-compare="'+ordinary+'"]').dispatchEvent({type:'click',isTrusted:true});
+ const sellerChart=h.target.querySelector('[data-observed-comparison-item="'+ordinary+'"]');
+ assert.match(sellerChart.textContent,/판매처 의류 실측표 \(cm\).*허벅지 단면 너비 32\.9/);
+ assert.doesNotMatch(sellerChart.textContent,/Anvil|참고 치수표/);
 });

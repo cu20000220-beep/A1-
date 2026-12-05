@@ -211,3 +211,17 @@ test('same exact black style across reviewed storefronts counts once and stays s
  }
  assert.equal(D.search(catalog,query,{now,excludeProductUrls:[otherSeller,spring]}).candidates.length,0);
 });
+
+test('Anvil reference provenance is bounded to the twelve researched length rows', () => {
+ const catalog=require('../assets/observed-products.json');
+ const products=D.validateSnapshot(catalog,{now:catalog.observedAt+1000});
+ const reference=products.filter(p=>p.sizeChart?.reference==='anvil-980-2019');
+ assert.equal(reference.length,12);
+ const xl=reference.find(p=>p.variantId==='217722766');
+ assert.deepEqual(xl.sizeChart.rows,[{size:'X-Large',length:77}]);
+ assert.equal(products.find(p=>p.id==='29cm-3735911').sizeChart.reference,undefined);
+ for(const [kind,reference,dimensions] of [['body','anvil-980-2019',{length:77}],['garment','arbitrary',{length:77}],['garment','anvil-980-2019',{chest:77}]]){
+  const input={...catalog,products:catalog.products.map(p=>p.id===xl.id?{...p,sizeChart:{unit:'cm',kind,reference,rows:[{size:'X-Large',...dimensions}]}}:p)};
+  assert.throws(()=>D.validateSnapshot(input,{now:catalog.observedAt+1000}),/chart_invalid/);
+ }
+});

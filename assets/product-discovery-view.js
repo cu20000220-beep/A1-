@@ -92,6 +92,8 @@
   '카디건':'Cardigan','일자 실루엣':'Straight silhouette',
   '허벅지 단면 너비':'Flat thigh width',
   '판매처 실측 · {size} 사이즈 허벅지 단면 너비 {width} cm (신체 치수 아님)':'Seller measurement · Size {size} flat thigh width {width} cm (not a body measurement)',
+  'Anvil 980 (2019) 참고 치수표 (cm)':'Anvil 980 (2019) reference measurements (cm)',
+  '판매처가 연결한 참고표입니다. 촬영 의류나 현재 판매분의 실측은 아닙니다.':'Reference chart linked by the seller; not measurements of the photographed item or current stock.',
   '판매처 의류 실측표 (cm)':'Seller garment measurements (cm)',
   '판매처 신체 치수표 (cm)':'Seller body measurements (cm)',
   '판매처 의류 정보':'Seller garment details',
@@ -398,7 +400,10 @@
     const values=Object.entries(row).filter(([key])=>key!=='size').map(([key,value])=>I.t(names[key])+' '+value.toLocaleString(I.locale));
     measurements.append(node('li',[row.size,...values].join(' · ')));
    }
-   details.append(node('p',I.t(chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)')),measurements);
+   const reference=chart.reference==='anvil-980-2019';
+   const label=reference?'Anvil 980 (2019) 참고 치수표 (cm)':chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)';
+   details.append(node('p',I.t(label)),measurements);
+   if(reference)details.append(node('p',I.t('판매처가 연결한 참고표입니다. 촬영 의류나 현재 판매분의 실측은 아닙니다.')));
   }
   function approvedLink(product,data,token,field,label,attribute){
    const url=product[field],link=node('a',I.t(label));link.href=url;link.referrerPolicy='no-referrer';
