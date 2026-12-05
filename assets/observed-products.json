@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1796351040836,
+  "observedAt": 1796448000000,
   "products": [
     {
       "id": "musinsa-996498",
@@ -945,6 +945,105 @@
       ],
       "variantId": "40323512303702",
       "offerSize": "4X-Large"
+    },
+    {
+      "id": "29cm-4349167",
+      "name": "세미와이드핏 기모 슬랙스 블랙 (456X21MME5)",
+      "brand": "에잇세컨즈",
+      "retailerName": "29CM",
+      "type": "slacks",
+      "category": "bottoms",
+      "color": "black",
+      "gender": "men",
+      "fit": "semiwide",
+      "price": null,
+      "currency": "KRW",
+      "priceKind": "unconfirmed",
+      "priceNote": "현재 가격과 옵션 재고는 이 자료에서 확인하지 않았습니다.",
+      "sizes": [
+        "076",
+        "078",
+        "080",
+        "082",
+        "084",
+        "086"
+      ],
+      "productUrl": "https://www.29cm.co.kr/products/4349167",
+      "sourceUrl": "https://www.29cm.co.kr/products/4349167",
+      "checkedAt": 1796448000000,
+      "stock": "unknown",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "29CM 공개 상품 사이즈표의 080 의류 실측입니다. 상품 페이지에서 사이즈를 선택하며, 옵션별 재고나 착용감은 확인되지 않았습니다.",
+      "observedFeatures": [
+        "세미와이드",
+        "기모 안감"
+      ],
+      "seasons": [
+        "winter"
+      ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "080",
+            "thighFlatWidth": 33.9,
+            "length": 104
+          }
+        ]
+      }
+    },
+    {
+      "id": "29cm-3735911",
+      "name": "세미와이드핏 스프링 슬랙스 블랙 (456121MME5)",
+      "brand": "에잇세컨즈",
+      "retailerName": "29CM",
+      "type": "slacks",
+      "category": "bottoms",
+      "color": "black",
+      "gender": "men",
+      "fit": "semiwide",
+      "price": null,
+      "currency": "KRW",
+      "priceKind": "unconfirmed",
+      "priceNote": "현재 가격과 옵션 재고는 이 자료에서 확인하지 않았습니다.",
+      "sizes": [
+        "074",
+        "076",
+        "078",
+        "080",
+        "082",
+        "084",
+        "086"
+      ],
+      "productUrl": "https://www.29cm.co.kr/products/3735911",
+      "sourceUrl": "https://www.29cm.co.kr/products/3735911",
+      "checkedAt": 1796448000000,
+      "stock": "unknown",
+      "imageUrl": null,
+      "imageRights": "unverified",
+      "fittingRights": "unverified",
+      "sourceNote": "29CM 공개 상품 사이즈표의 080 의류 실측입니다. 상품 페이지에서 사이즈를 선택하며, 옵션별 재고나 착용감은 확인되지 않았습니다.",
+      "observedFeatures": [
+        "세미와이드",
+        "오피스룩"
+      ],
+      "seasons": [
+        "spring"
+      ],
+      "sizeChart": {
+        "unit": "cm",
+        "kind": "garment",
+        "rows": [
+          {
+            "size": "080",
+            "thighFlatWidth": 32.9,
+            "length": 104
+          }
+        ]
+      }
     }
   ]
 }
