@@ -355,7 +355,7 @@ test('seller garment length is tied to the exact Globe option without changing f
   assert.equal(group.length,7);
   for(const p of group){
    const length=sizes.get(p.offerSize);
-   if(length)assert.deepEqual(p.sizeChart,{unit:'cm',kind:'garment',rows:[{size:p.offerSize,length}]});
+   if(length)assert.deepEqual(p.sizeChart,{unit:'cm',kind:'garment',reference:'anvil-980-2019',rows:[{size:p.offerSize,length}]});
    else assert.equal(p.sizeChart,null,'there is no 4XL row in the linked sizing guide');
   }
  }

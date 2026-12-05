@@ -177,3 +177,51 @@ test('type, free-text name, and ambiguous sleeve labels do not establish sleeve 
   assert.equal(result.excluded[0].reason,'sleeve_unconfirmed');
  }
 });
+
+test('selected 080 slacks show exact retailer garment widths, without mixing options or claiming fit',()=>{
+ const catalog=require('../assets/observed-products.json');
+ const now=catalog.observedAt+1000;
+ const query='출근용 검정 세미와이드 슬랙스 080 사이즈';
+ const rows=D.search(catalog,query,{now}).candidates;
+ for(const [id,width] of [['29cm-4349167',33.9],['29cm-3735911',32.9]]){
+  const match=rows.find(row=>row.product.id===id);
+  assert.deepEqual(match?.thighEvidence,{size:'080',width});
+  assert.equal(match.product.sourceUrl,match.product.productUrl);
+  assert.equal(match.product.stock,'unknown');
+  assert.equal(match.canFit,false);
+ }
+ for(const unresolved of ['078 사이즈','80 사이즈','']){
+  const others=D.search(catalog,'검정 세미와이드 슬랙스 '+unresolved,{now}).candidates;
+  assert.ok(others.every(row=>!row.thighEvidence),unresolved);
+ }
+ const patch={sizeChart:{unit:'cm',kind:'body',rows:[{size:'M',thighFlatWidth:32.9}]}};
+ assert.throws(()=>D.validateSnapshot(snapshot([row(patch)]),{now}),/chart_invalid/);
+});
+
+test('same exact black style across reviewed storefronts counts once and stays seen after filtering',()=>{
+ const winter='https://www.29cm.co.kr/products/4349167',otherSeller='https://www.musinsa.com/products/7618252',spring='https://www.29cm.co.kr/products/3735911';
+ const rows=[winter,otherSeller,spring].map((url,i)=>row({id:'PRIVATE-'+i,productUrl:url,sourceUrl:url,sizes:['080'],fit:'semiwide'}));
+ const query='검정 세미와이드 슬랙스 080 사이즈',catalog=snapshot(rows);
+ const first=D.search(catalog,query,{now});
+ assert.equal(first.snapshotCount,2);
+ assert.deepEqual(first.candidates.map(row=>row.product.productUrl),[winter,spring]);
+ for(const seen of [winter,otherSeller]){
+  const next=D.search(catalog,query,{now,excludeProductUrls:[seen]});
+  assert.deepEqual(next.candidates.map(row=>row.product.productUrl),[spring]);
+ }
+ assert.equal(D.search(catalog,query,{now,excludeProductUrls:[otherSeller,spring]}).candidates.length,0);
+});
+
+test('Anvil reference provenance is bounded to the twelve researched length rows', () => {
+ const catalog=require('../assets/observed-products.json');
+ const products=D.validateSnapshot(catalog,{now:catalog.observedAt+1000});
+ const reference=products.filter(p=>p.sizeChart?.reference==='anvil-980-2019');
+ assert.equal(reference.length,12);
+ const xl=reference.find(p=>p.variantId==='217722766');
+ assert.deepEqual(xl.sizeChart.rows,[{size:'X-Large',length:77}]);
+ assert.equal(products.find(p=>p.id==='29cm-3735911').sizeChart.reference,undefined);
+ for(const [kind,reference,dimensions] of [['body','anvil-980-2019',{length:77}],['garment','arbitrary',{length:77}],['garment','anvil-980-2019',{chest:77}]]){
+  const input={...catalog,products:catalog.products.map(p=>p.id===xl.id?{...p,sizeChart:{unit:'cm',kind,reference,rows:[{size:'X-Large',...dimensions}]}}:p)};
+  assert.throws(()=>D.validateSnapshot(input,{now:catalog.observedAt+1000}),/chart_invalid/);
+ }
+});

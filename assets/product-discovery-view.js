@@ -90,6 +90,10 @@
   '와이드핏':'Wide fit','여유핏':'Relaxed fit','허리 밴딩':'Elastic waist','높은 허리선':'High rise',
   '반소매':'Short sleeves','긴소매':'Long sleeves','셋인 숄더':'Set-in shoulder','드롭 숄더':'Drop shoulder',
   '카디건':'Cardigan','일자 실루엣':'Straight silhouette',
+  '허벅지 단면 너비':'Flat thigh width',
+  '판매처 실측 · {size} 사이즈 허벅지 단면 너비 {width} cm (신체 치수 아님)':'Seller measurement · Size {size} flat thigh width {width} cm (not a body measurement)',
+  'Anvil 980 (2019) 참고 치수표 (cm)':'Anvil 980 (2019) reference measurements (cm)',
+  '판매처가 연결한 참고표입니다. 촬영 의류나 현재 판매분의 실측은 아닙니다.':'Reference chart linked by the seller; not measurements of the photographed item or current stock.',
   '판매처 의류 실측표 (cm)':'Seller garment measurements (cm)',
   '판매처 신체 치수표 (cm)':'Seller body measurements (cm)',
   '판매처 의류 정보':'Seller garment details',
@@ -390,13 +394,16 @@
   }
   function appendSizeChart(details,chart){
    if(!chart?.rows?.length)return;
-   const names={chest:'가슴',waist:'허리',hips:'엉덩이',inseam:'안쪽 다리',shoulders:'어깨',length:'총장'};
+   const names={chest:'가슴',waist:'허리',hips:'엉덩이',inseam:'안쪽 다리',shoulders:'어깨',length:'총장',thighFlatWidth:'허벅지 단면 너비'};
    const measurements=node('ul');
    for(const row of chart.rows){
     const values=Object.entries(row).filter(([key])=>key!=='size').map(([key,value])=>I.t(names[key])+' '+value.toLocaleString(I.locale));
     measurements.append(node('li',[row.size,...values].join(' · ')));
    }
-   details.append(node('p',I.t(chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)')),measurements);
+   const reference=chart.reference==='anvil-980-2019';
+   const label=reference?'Anvil 980 (2019) 참고 치수표 (cm)':chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)';
+   details.append(node('p',I.t(label)),measurements);
+   if(reference)details.append(node('p',I.t('판매처가 연결한 참고표입니다. 촬영 의류나 현재 판매분의 실측은 아닙니다.')));
   }
   function approvedLink(product,data,token,field,label,attribute){
    const url=product[field],link=node('a',I.t(label));link.href=url;link.referrerPolicy='no-referrer';
@@ -551,6 +558,10 @@
    const link=node('a',I.t('판매처에서 상품 보기'));link.href=p.productUrl;link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.dataset.discoveryBuy=p.id;
    link.addEventListener('click',event=>{if(!event.isTrusted||disposed||token!==revision||!D.safeProductUrl(p.productUrl)||link.href!==p.productUrl)event.preventDefault();});
    actions.append(link);content.append(actions);
+   if(row.thighEvidence){
+    const evidence=node('p',I.t('판매처 실측 · {size} 사이즈 허벅지 단면 너비 {width} cm (신체 치수 아님)',{size:row.thighEvidence.size,width:row.thighEvidence.width.toLocaleString(I.locale)}));
+    evidence.dataset.discoveryThigh='';content.append(evidence);
+   }
    const fittingNote=node('p');fittingNote.className='product-discovery-stock';
    setFitState(fittingNote,showImages?'waiting':'rights-unconfirmed');content.append(fittingNote);
    const details=node('details');details.className='product-discovery-details';
@@ -567,7 +578,7 @@
    const source=node('a',I.t('출처 상품 페이지'));
    source.href=p.sourceUrl;source.rel='noopener noreferrer';source.referrerPolicy='no-referrer';source.dataset.discoverySource=p.id;
    source.addEventListener('click',event=>{if(!event.isTrusted||disposed||token!==revision||!D.safeProductUrl(p.sourceUrl)||source.href!==p.sourceUrl)event.preventDefault();});
-   if(!cardOnly)details.append(source);
+   if(!cardOnly||row.thighEvidence)details.append(source);
    if(p.observedFeatures.length)details.append(node('p',p.observedFeatures.join(' · ')));
    const copy=node('button',I.t('상품 링크 복사'));copy.type='button';copy.dataset.discoveryCopy=p.id;
    const address=node('input');address.type='url';address.readOnly=true;address.value=p.productUrl;address.setAttribute('aria-label',I.t('상품 링크 복사'));address.className='product-discovery-address';
@@ -705,7 +716,7 @@
     if(disposed||token!==revision||!target.isConnected)return false;
     const data=observed.value,catalog=registered.value;
     if(!data&&!catalog)throw Error('discovery_unavailable');
-    const result=data?D.search(data,last,{profile:lastProfile,preferences:lastPreferences}):{candidates:[],budgetUnconfirmed:[],excluded:[],snapshotCount:0};
+    const result=data?D.search(data,last,{profile:lastProfile,preferences:lastPreferences,excludeProductUrls:lastExcluded}):{candidates:[],budgetUnconfirmed:[],excluded:[],snapshotCount:0};
     const now=Date.now();
     const {rows:approvedRows,excluded:approvedExcluded,blockedUrls}=approvedRecommendations(catalog,last,lastProfile,lastPreferences,now);
     const approved=approvedRows.filter(row=>!lastExcluded.includes(row.product.productUrl));

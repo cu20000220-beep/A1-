@@ -46,7 +46,7 @@
  const shortSleeveFeatures=['반소매','반팔','짧은 소매','short sleeve','short sleeves'];
  const longSleeveFeatures=['긴소매','긴팔','long sleeve','long sleeves'];
  const fiberLabel=/^(면|코튼|폴리에스터|나일론|울|양모|린넨|리넨|레이온|스판덱스|cotton|polyester|nylon|wool|linen|rayon|spandex|elastane)\s*(\d{1,3}(?:\.\d{1,2})?)\s*%$/i;
- const measures=['chest','waist','hips','inseam','shoulders','length'];
+ const measures=['chest','waist','hips','inseam','shoulders','length','thighFlatWidth'];
  const fail=code=>{throw TypeError(code);};
  const record=(value,fields)=>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!fields.includes(key)))fail('discovery_fields_invalid');};
  const text=(value,max)=>{if(typeof value!=='string'||!value.trim()||value.length>max||/[\u0000-\u001f<>]/u.test(value))fail('discovery_text_invalid');return value.trim().normalize('NFC');};
@@ -70,9 +70,11 @@
   const present=Q.SEASONS.filter(season=>allSeasonLabels.some(label=>labels.has(label))||explicitSeasons[season].some(label=>labels.has(label)));
   return present.length?Object.freeze(present):null;
  }
- function sizeChart(value,sizes){
+ function sizeChart(value,sizes,category){
   if(value==null)return null;
-  record(value,['unit','kind','rows']);
+  record(value,['unit','kind','rows','reference']);
+  const reference=value.reference;
+  if(reference!==undefined&&(reference!=='anvil-980-2019'||value.kind!=='garment'||category!=='tops'))fail('discovery_size_chart_invalid');
   if(value.unit!=='cm'||!['garment','body','unknown'].includes(value.kind)||!Array.isArray(value.rows)||value.rows.length>30||value.kind==='unknown'&&value.rows.length)fail('discovery_size_chart_invalid');
   const used=new Set();
   const rows=value.rows.map(row=>{
@@ -81,10 +83,11 @@
    if(!sizes.includes(size)||used.has(size))fail('discovery_size_chart_invalid');
    used.add(size);
    const dimensions=Object.entries(row).filter(([name])=>name!=='size');
-   if(!dimensions.length||dimensions.some(([,n])=>!Number.isFinite(n)||n<=0||n>300))fail('discovery_size_chart_invalid');
+   if(reference&&dimensions.some(([key])=>key!=='length'))fail('discovery_size_chart_invalid');
+   if(!dimensions.length||dimensions.some(([key,n])=>!Number.isFinite(n)||n<=0||n>300||key==='thighFlatWidth'&&(value.kind!=='garment'||category!=='bottoms')))fail('discovery_size_chart_invalid');
    return Object.freeze({size,...Object.fromEntries(dimensions)});
   });
-  return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
+  return rows.length?Object.freeze({unit:'cm',kind:value.kind,...(reference?{reference}:{}),rows:Object.freeze(rows)}):null;
  }
  const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
  // Only options observed in the official product JSON are permitted. A
@@ -110,7 +113,14 @@
  const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,...wikimediaRoyalVariants]);
  const wikimediaPilot=wikimediaVariants[0];
  const wikimediaVariant=url=>wikimediaVariants.find(variant=>variant.url===url)||null;
- const familyKey=product=>wikimediaVariant(product.productUrl)?.familyId||product.productUrl;
+ // Only explicitly reviewed brand/style/color mappings. Do not merge by
+ // similar names, infer matching sizes, or copy one merchant's chart.
+ const reviewedFamilies=new Map([
+  ['https://www.29cm.co.kr/products/4349167','8seconds:456X21MME5:black'],
+  ['https://www.musinsa.com/products/7618252','8seconds:456X21MME5:black']
+ ]);
+ const familyKeyForUrl=url=>wikimediaVariant(url)?.familyId||reviewedFamilies.get(url)||url;
+ const familyKey=product=>familyKeyForUrl(product.productUrl);
  function safeProductUrl(value){
   try{
    if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f]/u.test(value))return false;
@@ -149,7 +159,7 @@
    if(!Array.isArray(value.sizes)||value.sizes.length>30||!Array.isArray(value.observedFeatures)||value.observedFeatures.length>30)fail('discovery_list_invalid');
    const checkedAt=time(value.checkedAt,now);if(checkedAt>observedAt)fail('discovery_time_invalid');
    const sizes=Object.freeze([...new Set(value.sizes.map(v=>text(v,30)))]),observedFeatures=Object.freeze([...new Set(value.observedFeatures.map(v=>text(v,100)))]);
-   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,stock,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes)};
+   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,stock,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes,value.category)};
    ids.add(product.id);urls.add(product.productUrl);return Object.freeze(product);
   }));
  }
@@ -202,7 +212,7 @@
   else if(season==='winter'&&has(fleeceLabels))feature='fleece';
   return feature?Object.freeze({season,basis:'observed-feature',feature}):null;
  }
- function search(snapshot,input,{now=Date.now(),profile,preferences}={}){
+ function search(snapshot,input,{now=Date.now(),profile,preferences,excludeProductUrls=[]}={}){
   const products=validateSnapshot(snapshot,{now}),p=conditions(input),candidates=[],budgetUnconfirmed=[],excluded=[];
   const wardrobe=preferences?getSuitability():null;
   if(wardrobe&&!p.size&&typeof preferences.size==='string')p.size=preferences.size.trim();
@@ -214,7 +224,9 @@
    ||b.priceFreshness-a.priceFreshness
    ||Number(b.row.product.price!==null)-Number(a.row.product.price!==null)||b.row.product.checkedAt-a.row.product.checkedAt;
   const normalizeSize=getSuitability()?.normalizeSize;
+  const seenFamilies=new Set(excludeProductUrls.map(familyKeyForUrl));
   for(const product of products){
+   if(seenFamilies.has(familyKey(product)))continue;
    if(p.currency==='USD'&&p.budget===null&&product.currency!=='USD')continue;
    let reason=null;
    const observedText=[product.name,...product.observedFeatures].join(' · ');
@@ -264,8 +276,11 @@
    const matches=proportions?.evidence(product,profile)||[];
    const assessment=wardrobe?.assess(product,{conditions:p,preferences,profile,proportionReasons:matches,reasons,seasonEvidence});
    if(assessment?.excluded){excluded.push(Object.freeze({product,reason:assessment.excluded}));continue;}
+   const exactChartSize=p.size&&product.sizeChart?.kind==='garment'?product.sizeChart.rows.find(
+    entry=>(normalizeSize?.(entry.size)??entry.size.toLowerCase())===(normalizeSize?.(p.size)??p.size.toLowerCase())):null;
+   const thighEvidence=exactChartSize?.thighFlatWidth?Object.freeze({size:exactChartSize.size,width:exactChartSize.thighFlatWidth}):null;
    const row=Object.freeze({product,reasons:Object.freeze(reasons),warnings:Object.freeze(warnings),canFit:false,
-    ...(assessment?{suitability:assessment}:{}),
+    ...(thighEvidence?{thighEvidence}:{}),...(assessment?{suitability:assessment}:{}),
     ...(matches.length?{proportionReasons:Object.freeze(matches)}:{}),...(seasonEvidence?{seasonEvidence}:{})});
    const proportionCount=proportions?.weight(matches,{ignoreFit:p.fit!=='any'})||0;
    const seasonConfidence=seasonEvidence?.basis==='source-label'?2:seasonEvidence?1:0;
