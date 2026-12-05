@@ -1,6 +1,7 @@
 """Bounded offline Blender refinement with exact licensed photo UVs."""
 from collections import deque
 from hashlib import sha256
+from math import exp
 from os import environ
 from pathlib import Path
 from statistics import median
@@ -14,9 +15,32 @@ PROJECT = Path(__file__).resolve().parents[3]
 OUTPUT = Path(environ['A1_CLOTH_OUTPUT']).expanduser().resolve()
 OUTPUT.mkdir(parents=True, exist_ok=True)
 ASSET = PROJECT/'assets/gltf-proof/avatar.glb'
-SOURCE = PROJECT/'assets/catalog-images/wikimedia-144573623-330289193.jpg'
-SHA = 'fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6'
-assert sha256(SOURCE.read_bytes()).hexdigest() == SHA
+# Each input is a reviewed catalog image. The optional selector is an exact
+# retail variant ID; the historical image does not verify the pictured size.
+VARIANTS = {
+    '330289193': {
+        'product': '144573623', 'option': 'Black / Small', 'dimensions': (402, 388),
+        'sha256': 'fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6',
+        'rows': (25, 355), 'logo_x': 203, 'logo_blend': (65, 88, 160, 180),
+        'unobserved_color': (.016, .015, .014), 'edge_color': (.014, .013, .012),
+    },
+    '217722762': {
+        'product': '93069306', 'option': 'Royal Blue / Medium', 'dimensions': (366, 402),
+        'sha256': '95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7',
+        'rows': (20, 375), 'logo_x': 180, 'logo_blend': (77, 103, 184, 205), 'monotone_logo': True,
+        'unobserved_color': (.005, .075, .27), 'edge_color': (.004, .066, .235),
+    }
+}
+VARIANT_ID = environ.get('A1_CLOTH_VARIANT', '330289193')
+if VARIANT_ID not in VARIANTS:
+    raise ValueError('Only catalog variants 330289193 and 217722762 are reviewed for this experiment.')
+INPUT = VARIANTS[VARIANT_ID]
+BODY = environ.get('A1_CLOTH_BODY', 'neutral')
+if BODY not in ('neutral', 'synthetic-waist'):
+    raise ValueError('Only the neutral or synthetic-waist public mannequin is available.')
+SOURCE = PROJECT/'assets/catalog-images'/f'wikimedia-{INPUT["product"]}-{VARIANT_ID}.jpg'
+if sha256(SOURCE.read_bytes()).hexdigest() != INPUT['sha256']:
+    raise ValueError('Reviewed original photograph SHA-256 mismatch.')
 started = perf_counter()
 
 def clear():
@@ -58,20 +82,23 @@ def weld(mesh):
 
 def attach_photograph(garment):
     image = bpy.data.images.load(str(SOURCE))
+    source_width, source_height = image.size
+    if (source_width, source_height) != INPUT['dimensions']:
+        raise ValueError('Decoded photograph dimensions differ from the reviewed catalog asset.')
     image.pack()
-    assert tuple(image.size) == (402, 388)
     values = tuple(image.pixels)
     def dark(x,y):
-        k = ((387-y)*402+x)*4
+        k = ((source_height-1-y)*source_width+x)*4
         return sum(values[k:k+3]) / 3 < .61
     # Trace each row to keep texture lookup inside the source silhouette. The
     # white puzzle-globe interior is preserved; only opaque row extrema matter.
     row_edges = []
-    for row in range(388):
-        columns = [x for x in range(402) if dark(x,row)]
-        row_edges.append((min(columns)+3,max(columns)-3) if len(columns)>20 else (114,280))
+    fallback_edges = (round(source_width*114/402), round(source_width*280/402))
+    for row in range(source_height):
+        columns = [x for x in range(source_width) if dark(x,row)]
+        row_edges.append((min(columns)+3,max(columns)-3) if len(columns)>20 else fallback_edges)
     mat = material('Commons front photograph · CC BY-SA 3.0', (.018,.018,.018), .85)
-    base = material('Unobserved surface · neutral dark sample', (.016,.015,.014), .90)
+    base = material('Unobserved surface · approximate color', INPUT['unobserved_color'], .90)
     surface = mat.node_tree.nodes.get('Principled BSDF')
     surface.inputs['Sheen Weight'].default_value = .06
     surface.inputs['Specular IOR Level'].default_value = .22
@@ -112,12 +139,15 @@ def attach_photograph(garment):
     links=mat.node_tree.links
     links.new(mask.outputs['Color'],mix.inputs[0])
     links.new(tex.outputs['Color'],mix.inputs[1])
-    mix.inputs[2].default_value=(.014,.013,.012,1)
+    mix.inputs[2].default_value=(*INPUT['edge_color'],1)
     links.new(mix.outputs['Color'],surface.inputs['Base Color'])
     garment.data.materials.clear()
     garment.data.materials.append(mat)
     garment.data.materials.append(base)
     uv = garment.data.uv_layers.active or garment.data.uv_layers.new(name='Licensed front projection')
+    row_top,row_bottom = INPUT['rows']
+    row_span = row_bottom-row_top
+    blend_top,logo_top,logo_bottom,blend_bottom = INPUT['logo_blend']
     verts = [v.co for v in garment.data.vertices]
     zmin,zmax = min(v.z for v in verts),max(v.z for v in verts)
     height = zmax-zmin
@@ -135,7 +165,7 @@ def attach_photograph(garment):
         for li in p.loop_indices:
             v = verts[garment.data.loops[li].vertex_index]
             t = min(1,max(0,(v.z-zmin)/height))
-            row = int(355 - t*330)
+            row = int(row_bottom - t*row_span)
             l,r = ranges[round(t*71)]
             left,right = row_edges[row]
             u = max(0,min(1,(v.x-l)/max(.02,r-l)))
@@ -144,12 +174,28 @@ def attach_photograph(garment):
             # Blend only outside its core, avoiding a repeated or redrawn logo.
             if p.material_index==0:
                 coreX=max(0,min(1,(.120-abs(v.x))/.050))
-                coreY=max(0,min(1,(row-65)/23,(180-row)/20))
+                coreY=max(0,min(1,(row-blend_top)/(logo_top-blend_top),(blend_bottom-row)/(blend_bottom-logo_bottom)))
                 weight=coreX*coreY
-                planar=203+v.x*330/height
+                planar=INPUT['logo_x']+v.x*row_span/height
+                if INPUT.get('monotone_logo'):
+                    # Map the outer chest to the edges of the logo zone in the
+                    # same direction as the interior. A spatial cross-fade can
+                    # otherwise reverse the texture lookup and repeat the mark.
+                    inner=.09
+                    left_anchor=INPUT['logo_x']-inner*row_span/height
+                    right_anchor=INPUT['logo_x']+inner*row_span/height
+                    if l < -inner < inner < r and left < left_anchor < right_anchor < right:
+                        if v.x < -inner:
+                            planar=left+(left_anchor-left)*max(0,(v.x-l)/(-inner-l))
+                        elif v.x > inner:
+                            planar=right_anchor+(right-right_anchor)*min(1,(v.x-inner)/(r-inner))
+                        weight=coreY
+                    else:
+                        weight=0
                 sample_x=sample_x*(1-weight)+planar*weight
-            uv.data[li].uv = ((sample_x+.5)/402,1-(row+.5)/388)
-    print('TEXTURE', 'source', image.name, 'source_sha256',SHA,'polygons',count,flush=True)
+            uv.data[li].uv = ((sample_x+.5)/source_width,1-(row+.5)/source_height)
+    print('TEXTURE', 'variant', VARIANT_ID, 'option', INPUT['option'], 'source', image.name,
+          'size', (source_width,source_height),'source_sha256',INPUT['sha256'],'polygons',count,flush=True)
 
 def evaluated(obj):
     g=bpy.context.evaluated_depsgraph_get()
@@ -161,6 +207,18 @@ for o in (body,garment):
     activate(o)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     weld(o.data)
+
+if BODY=='synthetic-waist':
+    # Reproduce the original synthetic torso test on the same public mesh.
+    # This uses no measurements, photo or user information.
+    for vertex in body.data.vertices:
+        x,y,z=vertex.co
+        waist=exp(-((z-1.135)/.14)**2)
+        shoulders=exp(-((z-1.40)/.095)**2)
+        vertex.co.x=x*(1+.075*waist-.035*shoulders)
+        vertex.co.y=y*(1+.04*waist)
+    body.data.update()
+    print('PUBLIC_SYNTHETIC_PROFILE','waist-width +7.5%; shoulder-width −3.5%; waist-depth +4% (peak)',flush=True)
 
 body.data.materials.clear()
 body.data.materials.append(material('Matte neutral CC0 mannequin',(.32,.32,.32), .66))
@@ -205,6 +263,11 @@ cloth.collision_settings.distance_min=.004
 cloth.collision_settings.use_self_collision=True
 cloth.collision_settings.self_distance_min=.003
 scene=bpy.context.scene
+scene['catalog_product_id']=INPUT['product']
+scene['catalog_retail_variant_id']=VARIANT_ID
+scene['catalog_option']=INPUT['option']
+scene['test_body']=BODY
+scene['reference_scope']='Historical photograph projection on approximate generic shirt geometry.'
 scene.frame_start=1
 scene.frame_end=26
 scene.gravity=(0,0,-9.81)
