@@ -20,7 +20,9 @@
   let busy = false;
   let revision = 0;
   let libraryPromise = null;
-  let runtimeInitialization = null;
+  let runtimeDrained = null;
+  let runtimeCleanupFailed = false;
+  const runtimeDrainLimit = 12000;
   let activeRun = null;
   let statusSource = '사진을 선택해주세요. 분석 결과까지 무료로 확인할 수 있습니다.';
   let statusError = false;
@@ -32,6 +34,7 @@
     silhouette: () => photoSilhouette
   });
   const analysisStages = Object.freeze({
+    cleanup: '이전 AI 분석이 아직 정리되지 않았습니다. 페이지를 새로고침하거나 수동 2D 미리보기를 사용하세요.',
     library: 'AI 분석 실행 파일을 불러오지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     runtime: 'AI 모델 또는 WASM을 시작하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
     inference: 'AI가 사진의 기준점을 처리하지 못했습니다. 다시 시도하거나 사진만으로 2D 미리보기를 사용하세요.',
@@ -45,6 +48,7 @@
     quality: '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.'
   });
   window.A1I18n?.register({
+    [analysisStages.cleanup]: 'The previous AI analysis has not finished closing. Reload the page or use the manual 2D preview.',
     [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
     [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
     '이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.': 'Waiting for the previous AI runtime to finish. If this takes too long, reload the page and retry.',
@@ -348,20 +352,29 @@
     return pose;
   }
 
-  function initializePose(pose, isCurrent, onStart) {
-    // MediaPipe's loader writes shared window factories while initializing.
-    // A cancelled initialization cannot be interrupted inside WASM, so a
-    // retry or garment request must wait before loading a second runtime.
-    const previous = runtimeInitialization || Promise.resolve();
-    const work = previous.catch(() => {}).then(() => {
-      if (!isCurrent()) throw new Error('분석을 취소했습니다.');
-      onStart?.();
-      return pose.initialize();
-    });
-    runtimeInitialization = work;
-    const release = () => { if (runtimeInitialization === work) runtimeInitialization = null; };
-    work.then(release, release);
-    return work;
+  function claimRuntime() {
+    if (runtimeDrained || runtimeCleanupFailed) return null;
+    let release;
+    runtimeDrained = new Promise(resolve => { release = resolve; });
+    return () => { runtimeDrained = null; release(); };
+  }
+
+  async function closePose(pose) {
+    try { await pose.close(); }
+    catch (error) {
+      // A failed close cannot certify that the native resources are gone.
+      runtimeCleanupFailed = true;
+      throw error;
+    }
+  }
+
+  function releaseAfterNativeWork(release, pose, work) {
+    if (!release) return;
+    const dispose = () => pose ? closePose(pose) : undefined;
+    // UI cancellation is immediate. Native teardown must wait for initialize,
+    // reset, or send to settle, then wait for close itself.
+    const closing = work ? work.then(dispose, dispose) : dispose();
+    Promise.resolve(closing).then(release, release);
   }
 
   function bodyLandmarks(landmarks) {
@@ -468,7 +481,7 @@
   async function estimateGarmentPose(canvas, { signal } = {}) {
     const abortReason = () => signal.reason ?? new DOMException('Garment pose cancelled', 'AbortError');
     if (signal?.aborted) throw abortReason();
-    if (!canvas || canvas.width < 2 || canvas.height < 2) return null;
+    if (!canvas || canvas.width < 2 || canvas.height < 2 || busy || runtimeDrained || runtimeCleanupFailed) return null;
     // Garment landmarks are optional: keep manual 2D placement available
     // without starting a runtime that can show a blocking WebGL error.
     try { checkWebGL(); } catch { return null; }
@@ -481,26 +494,22 @@
       await timeout(Promise.race([work, cancellation]), milliseconds);
       if (signal?.aborted) throw abortReason();
     };
-    let pose, work, points = null, current = true;
+    let pose, work, release, points = null, current = true;
     try {
       await wait(loadLibrary(), 45000);
+      if (busy || !(release = claimRuntime())) return null;
       pose = createPose();
-      pose.onResults(result => { points = bodyLandmarks(result.poseLandmarks); });
-      work = initializePose(pose, () => current && !signal?.aborted);
+      pose.onResults(result => { if (current && !signal?.aborted) points = bodyLandmarks(result.poseLandmarks); });
+      work = Promise.resolve().then(() => pose.initialize());
       await wait(work, 90000);
       work = pose.send({ image: canvas });
       await wait(work, 45000);
+      work = null; // Successful send settled; initiate close before returning.
       return points;
     } finally {
       current = false;
       signal?.removeEventListener('abort', abort);
-      if (pose) {
-        // Do not close the runtime while an abandoned inference is still
-        // executing inside WASM.
-        const dispose = async () => { try { await pose.close(); } catch { /* Best-effort cleanup. */ } };
-        if (work) work.then(dispose, dispose);
-        else await dispose();
-      }
+      releaseAfterNativeWork(release, pose, work);
     }
   }
 
@@ -697,11 +706,19 @@
     // Static asset downloads may finish, but cancellation releases the UI now.
     const wait = (promise, milliseconds, message) => timeout(Promise.race([promise, run.cancellation]), milliseconds, message);
     activeRun = run;
-    let pose, stage = 'capability', resultError;
+    let pose, release, stage = 'cleanup', resultError;
     busy = true;
     referenceRecovery();
     controls();
     try {
+      if (runtimeDrained) {
+        status('이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.');
+        await wait(runtimeDrained, runtimeDrainLimit, analysisStages.cleanup);
+      }
+      if (!run.current || token !== revision) return;
+      release = claimRuntime();
+      if (!release) throw new Error(analysisStages.cleanup);
+      stage = 'capability';
       checkWebGL();
       stage = 'library';
       if (!advisor?.analyzePose) throw new Error('AI 분석 실행 파일을 불러오지 못했습니다. 페이지를 새로고침해주세요.');
@@ -728,11 +745,11 @@
           points = bodyLandmarks(result.poseLandmarks);
           if (segmentation) widths = silhouetteWidths(result.segmentationMask, points, source);
         });
-        if (runtimeInitialization) status('이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.');
-        await operation(() => initializePose(current, () => run.current && token === revision,
-          () => {
-            if (segmentation) status('AI 모델과 기기 실행기를 준비하고 있습니다.');
-          }), 90000);
+        await operation(() => {
+          if (!run.current || token !== revision) throw new Error('분석을 취소했습니다.');
+          if (segmentation) status('AI 모델과 기기 실행기를 준비하고 있습니다.');
+          return current.initialize();
+        }, 90000);
         if (token !== revision) return;
         stage = 'inference';
         if (segmentation) status('AI가 사진 속 어깨·골반·다리 기준점을 찾고 있습니다.');
@@ -747,7 +764,7 @@
         const failed = pose;
         pose = null;
         if (failed) {
-          run.work = Promise.resolve().then(() => failed.close());
+          run.work = Promise.resolve().then(() => closePose(failed));
           await wait(run.work, 5000, analysisStages[stage]);
         }
         if (token !== revision) return;
@@ -792,12 +809,7 @@
       }
     } finally {
       run.current = false;
-      if (pose) {
-        // Do not destroy WASM memory while an outstanding operation is using it.
-        const dispose = () => pose.close().catch(() => {});
-        if (run.work) run.work.then(dispose, dispose);
-        else { try { await pose.close(); } catch { /* Dispose best-effort after failure. */ } }
-      }
+      releaseAfterNativeWork(release, pose, run.work);
       if (activeRun === run) {
         activeRun = null;
         busy = false;
