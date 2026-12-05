@@ -101,23 +101,22 @@
   return item;
  };
  const portraitChanged = () => document.dispatchEvent(new CustomEvent('a1:studio-portrait-changed'));
- function resetPortrait() {
+ function resetPortrait({signalChange=true} = {}) {
   portraitAbort?.abort(); portraitAbort=null; portraitKey=null;
-  if(!portraitResult)return;
-  portraitModule.releaseStudioModel(portraitResult); portraitResult=null;
-  portraitOutput.replaceChildren(); portraitChanged();
+  if(portraitResult){portraitModule.releaseStudioModel(portraitResult);portraitResult=null;portraitOutput.replaceChildren();}
+  if(signalChange)portraitChanged();
  }
  async function updatePortrait(profile) {
   const personalized=Boolean(profile&&Object.keys(profile).length);
   portrait.hidden=!personalized&&!defaultPortraitRequested;
-  if(portrait.hidden){resetPortrait();portrait.dataset.state='idle';return;}
+  if(portrait.hidden){portrait.dataset.state='idle';resetPortrait();return;}
   const title=personalized?'맞춤형 실사 스타일 모델 · 2D':'기본 실사 스타일 모델 · 2D';
   I.setText(portraitTitle,title);
   const model=portraitSelect.value,proportions=personalized?profile:{},key=JSON.stringify([model,proportions]);
   if(key===portraitKey)return;
-  resetPortrait(); portraitKey=key;
+  resetPortrait({signalChange:false}); portraitKey=key;
   const request=new AbortController();portraitAbort=request;
-  portrait.dataset.state='loading';portraitRetry.hidden=true;
+  portrait.dataset.state='loading';portraitRetry.hidden=true;portraitChanged();
   I.setText(portraitStatus,personalized?'맞춤 2D 모델을 만드는 중입니다.':'기본 2D 모델을 준비하고 있습니다.');
   try{
    const renderer=portraitModule??=await import('./studio-personal-model.js');
@@ -132,7 +131,7 @@
   }catch{
    if(request.signal.aborted)return;
    portraitKey=null;portrait.dataset.state='error';portraitRetry.hidden=false;
-   I.setText(portraitStatus,'2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.');
+   I.setText(portraitStatus,'2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.');portraitChanged();
   }finally{if(portraitAbort===request)portraitAbort=null;}
  }
  function clearReference() {
@@ -210,9 +209,9 @@
   estimatedRevision++;estimatedView?.clear();
   if(!estimatedView)estimatedMount?.replaceChildren();
   studioMeasurements?.clear();
-  resetPortrait();
   if(portrait){portrait.hidden=true;portrait.dataset.state='idle';}
   if(personal)personal.hidden=true;
+  resetPortrait();
   wardrobePreferences?.clear();
   recommendations?.clear();
   conversation?.clear();
@@ -426,6 +425,7 @@
  mountPersonal();
  window.A1StudioPortrait=Object.freeze({
   fittingTarget:()=>personal.hidden||portrait.hidden||portrait.dataset.state!=='ready'?null:portraitResult?.canvas||null,
+  fittingTargetPending:()=>!personal.hidden&&!portrait.hidden&&portrait.dataset.state==='loading',
   prepareDefault(){
    if(valid(metrics)||defaultPortraitRequested)return;
    defaultPortraitRequested=true;
