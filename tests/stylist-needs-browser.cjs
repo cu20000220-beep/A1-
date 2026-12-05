@@ -48,7 +48,7 @@ async function assertNoPrivateRequests(page,requests){
    assert.equal(await trousersLink.getAttribute('href'),'https://retailer.example/items/TROUSERS');
    assert.equal(await trousersLink.evaluate(link=>link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))),false,'a synthetic click cannot navigate');
    answer=await send(page,language==='ko'?'좀 더 편한 핏으로':'a more comfortable fit');let conditions=await answer.locator('[data-stylist-conditions]').innerText();
-   assert.match(conditions,language==='ko'?/남성 검정 루즈핏 바지 출근용/:/men black relaxed trousers office/);assert.match(conditions,/200,000/);assert.match(conditions,/M/);assert.equal(await answer.locator('.stylist-product').count(),1);
+   assert.match(conditions,language==='ko'?/남성 검정 바지 출근용/:/men black trousers office/);assert.match(conditions,language==='ko'?/착용감 선호: 편안함/:/Comfort preference: Comfort/);assert.match(conditions,/200,000/);assert.match(conditions,/M/);assert.equal(await answer.locator('.stylist-product').count(),1);
    assert.equal(await answer.locator('[data-stylist-body-suggestions]').count(),0,'no body suggestions without separate consent');
    // Language rerender uses the same saved needs, not the vague latest message.
    await page.evaluate(lang=>A1I18n.setLanguage(lang),language==='ko'?'en':'ko');assert.match(await lastAnswer(page).locator('[data-stylist-conditions]').innerText(),/200,000/);await page.evaluate(lang=>A1I18n.setLanguage(lang),language);
