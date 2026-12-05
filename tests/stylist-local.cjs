@@ -363,3 +363,47 @@ test('verified 29CM beige short sleeves retain M after a color change without in
  assert.equal(catalog.products.find(row=>row.id==='29cm-3239399').stock,'unknown');
  assert.equal(f.requests.length,0);
 });
+
+test('standalone sizes refine a known garment, preserve 080 and do not repeat slacks',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ for(const reply of ['사이즈는 080','080 사이즈','080으로','사이즈 080 보여줘','그럼 080으로 바꿔주세요']){
+  let matched=[];
+  const f=setup({results:(conditions,flags)=>{
+   matched=D.search(snapshot,conditions,{excludeProductUrls:flags.excludeProductUrls}).candidates.slice(0,2);
+   return matched.map(x=>x.product.productUrl);
+  }});
+  await f.send('출근용 검정 세미와이드 슬랙스 추천해줘');assert.equal(f.searches.length,1);assert.ok(matched.every(row=>!row.thighEvidence));
+  const prior=f.searches[0].conditions;
+  await f.send(reply);assert.equal(f.searches.length,2,reply);
+  assert.deepEqual(f.searches.at(-1).conditions,{...prior,size:'080'},reply);
+  assert.deepEqual(matched.map(row=>row.thighEvidence?.width).sort(),[32.9,33.9],reply);
+  await f.send('다른 거');assert.deepEqual(f.searches.at(-1).conditions,{...prior,size:'080'},reply);
+  assert.equal(f.searches.at(-1).flags.excludeProductUrls.length,2);
+  assert.equal(matched.length,0,'do not repeat either seen garment');
+  assert.equal(f.requests.length,0);
+ }
+});
+
+test('standalone size without a garment asks what to find; questions and ambiguous replies do not trigger cards',async()=>{
+ for(const text of ['사이즈 080 추천해줘','080으로','080 사이즈','size XL please','사이즈 080 추천','사이즈 080을 추천해주실래요?']){
+  const f=setup();const reply=await f.send(text);
+  assert.equal(f.searches.length,0,text);assert.match(reply.textContent,/찾는 옷의 종류나 용도/);
+ }
+ const prior=setup();await prior.send('검정 세미와이드 슬랙스 추천해줘');
+ for(const text of ['80cm','허리 80','080 사이즈가 뭐예요?','사이즈 080 또는 082 사이즈','size XL and L']){
+  await prior.send(text);assert.equal(prior.searches.length,1,text);
+ }
+});
+
+test('size refinement works for a different garment and an unavailable size does not broaden it',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ let matched=[];
+ const f=setup({results:(conditions,flags)=>{matched=D.search(snapshot,conditions,{excludeProductUrls:flags.excludeProductUrls}).candidates;return matched.map(x=>x.product.productUrl);}});
+ await f.send('검정 반팔 티셔츠 M 추천해줘');const prior=f.searches.at(-1).conditions;
+ await f.send('사이즈 XL로 바꿔줘');
+ assert.deepEqual(f.searches.at(-1).conditions,{...prior,size:'XL'});
+ assert.ok(matched.some(row=>row.product.variantId==='330289201'));
+ await f.send('사이즈 XXXXXXX');assert.equal(f.searches.length,2);
+ await f.send('출근용 검정 세미와이드 슬랙스 추천해줘');
+ await f.send('099 사이즈');assert.equal(f.searches.at(-1).conditions.size,'099');assert.equal(matched.length,0);
+});

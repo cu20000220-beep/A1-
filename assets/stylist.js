@@ -133,9 +133,10 @@
     if(window.A1ProductDiscoveryView?.hasRequestedConditions)return window.A1ProductDiscoveryView.hasRequestedConditions(conditions);
     return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['sleeve','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty)||Boolean(conditions.size);
   }
+  const asksForProducts=text=>/추천|찾아|찾고|검색|보여|골라|구매|\b(?:recommend|find|search|show|buy|suggest)\b/i.test(text);
   function wantsProducts(request,conditions) {
     const text=request.message;
-    const action=/추천|찾아|찾고|검색|보여|골라|구매|\b(?:recommend|find|search|show|buy|suggest)\b/i.test(text);
+    const action=asksForProducts(text);
     // A garment noun in a question does not request products. An explicit
     // recommendation/search verb still permits a constrained garment request.
     const advice=/세탁|관리법|관리\s*방법|무슨\s*뜻|차이|설명|어떻게|어때요|어울|뭐(?:예요|야)|\b(?:wash|care|explain|meaning|difference|how)\b|\bwhat\s+(?:is|are)\b/i.test(text);
@@ -201,6 +202,18 @@
     if (conditions.type === 'clothing') throw Error('color_needs_garment');
     return conditions;
   }
+  function contextualSizeRequest(request) {
+    const text=request.message.trim().normalize('NFKC').replace(/[.!]+$/u,'').trim();
+    // Only a standalone size selection, not a measurement, sizing question,
+    // or a compound line that might introduce other filters.
+    const match=text.match(/^(?:그럼\s+)?(?:(사이즈(?:는|은|를)?|size)\s*[:=]?\s*)?(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|[0-9]{1,3})\s*(사이즈)?\s*(으?로)?(?:\s*(?:(?:바꿔|변경해|보여|추천(?:해)?|검색(?:해)?|찾아|골라)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)|please))?$/iu);
+    if(!match||/^[0-9]+$/.test(match[2])&&!match[1]&&!match[3]&&!match[4])return null;
+    const previous=request.previewPreviousNeeds;
+    if(!previous||previous.type==='clothing')throw Error('size_needs_garment');
+    const conditions=resolvePreviewNeeds({...request,message:'사이즈 '+match[2]});
+    if(conditions.type==='clothing')throw Error('size_needs_garment');
+    return conditions;
+  }
   function catalogAnswer(request){
     if(!Query){const base=local.consult(request);base.searchLinks=[];base.clothingConditions=null;return base;}
     const conversation = window.A1ShoppingConversation;
@@ -215,13 +228,15 @@
         return {previewLocal:true,needsClarification:true,reply:t('새 색상이나 품목을 원하면 새 검색을 요청해 주세요.'),products:[],searchLinks:[]};
       }
     }
-    let conditions, colorRefinement;try{colorRefinement=contextualColorRequest(request);conditions=colorRefinement||resolvePreviewNeeds(request);}catch(error){
+    let conditions, refinement;try{refinement=contextualColorRequest(request)||contextualSizeRequest(request);conditions=refinement||resolvePreviewNeeds(request);
+      if(conditions.size&&conditions.type==='clothing'&&!meaningfulConditions({...conditions,size:''})&&asksForProducts(request.message))throw Error('size_needs_garment');
+    }catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(error.message==='color_needs_garment'?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(['color_needs_garment','size_needs_garment'].includes(error.message)?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
     const base=local.consult({...request,message:boundedMessage});
-    base.clothingConditions=conditions;base.catalogRequested=Boolean(colorRefinement)||wantsProducts(request,conditions);
+    base.clothingConditions=conditions;base.catalogRequested=Boolean(refinement)||wantsProducts(request,conditions);
     localAdvice(request,conditions,base);
     base.products=[];base.catalogSearchRows=[];base.searchLinks=[];base.bodySearchSuggestions=[];
     // Default form values and a generic greeting must never list arbitrary clothes.
