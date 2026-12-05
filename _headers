@@ -12,11 +12,13 @@
   X-Frame-Options: DENY
 
 /global*
+  Cache-Control: no-cache
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
 
 /stylist*
+  Cache-Control: no-cache
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
@@ -58,4 +60,79 @@
   Cache-Control: no-cache
 
 /assets/fitting-studio-photo.js
+  Cache-Control: no-cache
+
+/
+  Cache-Control: no-cache
+
+/index*
+  Cache-Control: no-cache
+
+/assets/shopping-query.js
+  Cache-Control: no-cache
+
+/assets/shopping-conversation.js
+  Cache-Control: no-cache
+
+/assets/shopping-search.js
+  Cache-Control: no-cache
+
+/assets/product-discovery-view.js
+  Cache-Control: no-cache
+
+/assets/stylist.js
+  Cache-Control: no-cache
+
+/assets/stylist-analysis-bridge.js
+  Cache-Control: no-cache
+
+/assets/global-public-shopping.js
+  Cache-Control: no-cache
+
+/assets/global.css
+  Cache-Control: no-cache
+
+/assets/global.js
+  Cache-Control: no-cache
+
+/assets/i18n-global.js
+  Cache-Control: no-cache
+
+/assets/i18n-info.js
+  Cache-Control: no-cache
+
+/assets/i18n-stylist.js
+  Cache-Control: no-cache
+
+/assets/i18n.js
+  Cache-Control: no-cache
+
+/assets/preview-experience.js
+  Cache-Control: no-cache
+
+/assets/product-catalog.js
+  Cache-Control: no-cache
+
+/assets/product-discovery.js
+  Cache-Control: no-cache
+
+/assets/product-images.js
+  Cache-Control: no-cache
+
+/assets/product-lab.js
+  Cache-Control: no-cache
+
+/assets/product-matching.js
+  Cache-Control: no-cache
+
+/assets/wardrobe-suitability.js
+  Cache-Control: no-cache
+
+/assets/observed-products.json
+  Cache-Control: no-cache
+
+/assets/product-images.json
+  Cache-Control: no-cache
+
+/credits*
   Cache-Control: no-cache

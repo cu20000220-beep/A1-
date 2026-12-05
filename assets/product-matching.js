@@ -12,13 +12,13 @@
  function preferences(value){
   if(!value||Object.keys(value).some(k=>!['style','gender','currency','budget','occasion','size','color','avoid','bodyConsent','metrics'].includes(k))||!styles.includes(value.style)||!['all','women','men','unisex'].includes(value.gender)||!currencies.includes(value.currency)
    ||!Number.isSafeInteger(value.budget)||value.budget<0||value.budget>1e9||!['all','work','casual','event'].includes(value.occasion)
-   ||typeof value.size!=='string'||value.size.length>20||!['any','navy','black','white','beige'].includes(value.color)
+   ||typeof value.size!=='string'||value.size.length>20||!['any','navy','blue','black','white','beige'].includes(value.color)
    ||!Array.isArray(value.avoid)||value.avoid.some(v=>!['tight','cropped','low-rise','logos'].includes(v))||typeof value.bodyConsent!=='boolean'
    ||value.bodyConsent&&!validMetrics(value.metrics))throw new TypeError('invalid_preferences');
   return {style:value.style,gender:value.gender,currency:value.currency,budget:value.budget,occasion:value.occasion,size:value.size.trim(),color:value.color,avoid:[...new Set(value.avoid)],bodyConsent:value.bodyConsent,...(value.bodyConsent?{metrics:{...value.metrics}}:{})};
  }
  const fold=v=>typeof v==='string'?v.normalize('NFC').trim().toLowerCase():'';
- const colorTokens={navy:['navy','네이비'],black:['black','블랙','검정'],white:['white','화이트','흰색'],beige:['beige','베이지']};
+ const colorTokens={navy:['navy','네이비'],blue:['blue','royal blue','파랑','파란색','블루','로열 블루'],black:['black','블랙','검정'],white:['white','화이트','흰색'],beige:['beige','베이지']};
  function rank(products,input,{now=Date.now(),mode='approved',profile,suitability,allowUnknownPrice=false}={}){
   const p=preferences(input);
   const checksBudget=mode!=='approved'||allowUnknownPrice!==true;

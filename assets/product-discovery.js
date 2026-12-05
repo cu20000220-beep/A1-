@@ -11,7 +11,7 @@
  const categories=['tops','bottoms','outerwear','dresses','accessories'];
  const types=['clothing','tshirt','slacks','jeans','trousers','shirt','knit','cardigan','jacket','coat','dress'];
  const fits=['any','semiwide','oversized','relaxed','wide','straight','slim','regular'];
- const colors=['any','black','white','navy','beige','grey'];
+ const colors=['any','black','white','navy','beige','grey','blue'];
  const typeCategory={tshirt:'tops',shirt:'tops',knit:'tops',cardigan:'tops',slacks:'bottoms',jeans:'bottoms',trousers:'bottoms',jacket:'outerwear',coat:'outerwear',dress:'dresses'};
  const cardiganLabel=/가디건|카디건|\bcardigans?\b/i;
  const sleepwearLabel=/파자마|잠옷|\b(?:pajamas?|pyjamas?|sleepwear)\b/i;
@@ -86,16 +86,31 @@
   return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
  }
  const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
- const wikimediaPilot=Object.freeze({
-  url:'https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289193',
-  id:'wikimedia-144573623-330289193',variantId:'330289193',color:'black',offerSize:'Small'
- });
+ // Only options observed in the official product JSON are permitted. A
+ // sibling option never inherits a reviewed URL by changing its query string.
+ const wikimediaBlackVariants=[
+  ['330289193','Small'],['330289195','Medium'],['330289197','Large'],
+  ['330289201','X-Large'],['330289203','2X-Large'],['330289205','3X-Large'],
+  ['40323516563542','4X-Large']
+ ].map(([variantId,offerSize])=>Object.freeze({
+  url:'https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant='+variantId,
+  id:'wikimedia-144573623-'+variantId,variantId,color:'black',offerSize,
+  familyId:'wikimedia-144573623',offerColor:'Black'
+ }));
+ const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,Object.freeze({
+  url:'https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762',
+  id:'wikimedia-93069306-217722762',variantId:'217722762',color:'blue',offerSize:'Medium',
+  familyId:'wikimedia-93069306',offerColor:'Royal blue'
+ })]);
+ const wikimediaPilot=wikimediaVariants[0];
+ const wikimediaVariant=url=>wikimediaVariants.find(variant=>variant.url===url)||null;
+ const familyKey=product=>wikimediaVariant(product.productUrl)?.familyId||product.productUrl;
  function safeProductUrl(value){
   try{
    if(typeof value!=='string'||value.length>2048||/[\u0000-\u0020\u007f]/u.test(value))return false;
    const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||url.port||url.hash||url.href!==value)return false;
    if(['www.musinsa.com','musinsa.com','www.29cm.co.kr','29cm.co.kr'].includes(url.hostname))return /^\/products\/[1-9]\d*$/.test(url.pathname)&&!url.search;
-   if(url.hostname==='store.wikimedia.org')return value===wikimediaPilot.url;
+   if(url.hostname==='store.wikimedia.org')return Boolean(wikimediaVariant(value));
    if(url.hostname==='groovend.com')return value===groovendPilot.url||(url.pathname==='/product/detail.html'&&/^\?product_no=[1-9]\d*$/.test(url.search));
    if(!['www.uniqlo.com','uniqlo.com'].includes(url.hostname)||!/^\/kr\/ko\/products\/E\d+-\d+\/\d+$/.test(url.pathname))return false;
    const seen=new Set();for(const[key,item]of url.searchParams){if(!['colorDisplayCode','sizeDisplayCode'].includes(key)||seen.has(key)||!/^\d{1,4}$/.test(item))return false;seen.add(key);}return true;
@@ -107,16 +122,17 @@
   const observedAt=time(snapshot.observedAt,now),ids=new Set(),urls=new Set();
   return Object.freeze(snapshot.products.map(value=>{
    record(value,rowFields);
-   const exactVariant=[groovendPilot,wikimediaPilot].find(pilot=>pilot.url===value.productUrl);
+   const wikimedia=wikimediaVariant(value.productUrl);
+   const exactVariant=wikimedia||(groovendPilot.url===value.productUrl?groovendPilot:null);
    const stock=value.stock===undefined?'unknown':value.stock;
    if(typeof value.id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(value.id)||ids.has(value.id)||!types.includes(value.type)||!categories.includes(value.category)
     ||typeCategory[value.type]&&typeCategory[value.type]!==value.category||value.color!==null&&!colors.includes(value.color)||!['men','women','unisex','unknown'].includes(value.gender)
-    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!==(exactVariant===wikimediaPilot?'USD':'KRW')||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
+    ||value.fit!==null&&!fits.includes(value.fit)||value.currency!==(wikimedia?'USD':'KRW')||!['unknown','out_of_stock','in_stock'].includes(stock))fail('discovery_product_invalid');
    if(!safeProductUrl(value.productUrl)||value.sourceUrl!==value.productUrl||urls.has(value.productUrl))fail('discovery_product_url_invalid');
    const source=new URL(value.sourceUrl);
    if(exactVariant){
     for(const key of ['id','variantId','color','offerSize'])if(value[key]!==exactVariant[key])fail('discovery_product_url_invalid');
-    if(exactVariant===wikimediaPilot&&(value.type!=='tshirt'||value.gender!=='unisex'||value.sizes?.length!==1))fail('discovery_product_invalid');
+    if(wikimedia&&(value.type!=='tshirt'||value.gender!=='unisex'||value.sizes?.length!==1))fail('discovery_product_invalid');
     if(!Array.isArray(value.sizes)||!value.sizes.includes(value.offerSize))fail('discovery_product_invalid');
    }else{
     if(Object.hasOwn(value,'variantId')||Object.hasOwn(value,'offerSize'))fail('discovery_product_url_invalid');
@@ -131,7 +147,10 @@
    ids.add(product.id);urls.add(product.productUrl);return Object.freeze(product);
   }));
  }
- const priceAmount=product=>product.id===wikimediaPilot.id&&product.currency==='USD'&&product.priceKind==='page-observation'?product.price/100:product.price;
+ const priceAmount=product=>{
+  const variant=wikimediaVariant(product.productUrl);
+  return variant&&variant.id===product.id&&product.currency==='USD'&&product.priceKind==='page-observation'?product.price/100:product.price;
+ };
  function conditions(value){
   if(typeof value==='string')value=Q.parse(value);
   record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size']);
@@ -236,11 +255,24 @@
    const priceFreshness=!stale&&product.price!==null?1:0;
    (p.budget!==null&&comparablePrice===null?budgetUnconfirmed:candidates).push({row,confirmed,purpose:suitability,style,proportionCount,seasonConfidence,priceFreshness});
   }
-  return Object.freeze({candidates:Object.freeze(candidates.sort(rank).map(item=>item.row)),budgetUnconfirmed:Object.freeze(budgetUnconfirmed.sort(rank).map(item=>item.row)),excluded:Object.freeze(excluded),snapshotCount:products.length});
+  // Sizes of one reviewed garment are options, not separate recommendations.
+  // Filter sizes first so a requested XL keeps its own exact purchase URL.
+  const distinct=rows=>{
+   const seen=new Set();
+   return rows.filter(row=>{const key=familyKey(row.product);if(seen.has(key))return false;seen.add(key);return true;});
+  };
+  const selected=distinct(candidates.sort(rank).map(item=>item.row));
+  const unconfirmed=distinct(budgetUnconfirmed.sort(rank).map(item=>item.row));
+  const present=new Set([...selected,...unconfirmed].map(row=>familyKey(row.product)));
+  // When the requested option exists but exceeds the budget, report that
+  // option's real constraint instead of a sibling's size mismatch.
+  const rejected=distinct(excluded.filter(row=>!present.has(familyKey(row.product)))
+   .sort((a,b)=>Number(a.reason==='size_mismatch')-Number(b.reason==='size_mismatch')));
+  return Object.freeze({candidates:Object.freeze(selected),budgetUnconfirmed:Object.freeze(unconfirmed),excluded:Object.freeze(rejected),snapshotCount:new Set(products.map(familyKey)).size});
  }
  function currentlyAvailable(product,{now=Date.now()}={}){
   return Number.isSafeInteger(now)&&product?.stock==='in_stock'&&Number.isSafeInteger(product.checkedAt)
    &&product.checkedAt>0&&product.checkedAt<=now&&now-product.checkedAt<24*3600000;
  }
- return Object.freeze({wikimediaPilot,priceAmount,validateSnapshot,search,safeProductUrl,currentlyAvailable});
+ return Object.freeze({wikimediaPilot,wikimediaVariants,wikimediaVariant,priceAmount,validateSnapshot,search,safeProductUrl,currentlyAvailable});
 });

@@ -179,6 +179,46 @@ test('reset clears filters, interpreted conditions and the selected fitting with
   assert.equal(fittingCleared, true);
 });
 
+test('homepage free-text size reaches discovery and conflicting size controls stop the search', async () => {
+  const h = harness(); h.run('shopping-search.js');
+  const form = h.nodes.get('shopping-search-form');
+  h.nodes.get('shopping-query').value = '검정 티셔츠 사이즈 XL';
+  await form.emit('submit'); await h.tick();
+  assert.equal(h.searches.at(-1).size, 'XL');
+  assert.match(h.nodes.get('shopping-interpreted').textContent, /원하는 사이즈.*XL/);
+  const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');
+  const actual = D.search(snapshot, h.searches.at(-1), {now: Math.max(Date.now(), snapshot.observedAt)});
+  assert.ok(actual.candidates.some(row => row.product.variantId === '330289201' && row.product.offerSize === 'X-Large'));
+  assert.ok(actual.candidates.every(row => row.product.offerSize !== 'Small'));
+  const before = h.searches.length;
+  h.nodes.get('shopping-size').value = 'M';
+  await form.emit('submit'); await h.tick();
+  assert.equal(h.searches.length, before);
+  assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+  assert.match(h.nodes.get('shopping-query-status').textContent, /사이즈는 하나만/);
+});
+
+test('unsupported or refused homepage requests remove earlier results and do not fetch broader matches', async () => {
+  const h = harness(); h.run('shopping-search.js');
+  const form = h.nodes.get('shopping-search-form');
+  h.nodes.get('shopping-query').value = '검정 티셔츠';
+  await form.emit('submit'); await h.tick();
+  const before = h.searches.length;
+  for (const [message, reason] of [
+    ['검정 패딩', /품목은 현재 검색에서 구분할 수 없습니다/],
+    ['초록 셔츠', /색상은 아직 검색 조건으로 지원하지 않습니다/],
+    ['나이키 검정 티셔츠', /브랜드 조건은 현재 자동으로 구분하지 않습니다/],
+    ['검정 티셔츠를 추천하지 말아주세요', /요청에 따라 상품을 추천하지 않았습니다/]
+  ]) {
+    h.nodes.get('shopping-query').value = message;
+    await form.emit('submit'); await h.tick();
+    assert.equal(h.searches.length, before, message);
+    assert.equal(h.nodes.get('shopping-discovery').hidden, true, message);
+    assert.equal(h.nodes.get('shopping-products').hidden, true, message);
+    assert.match(h.nodes.get('shopping-query-status').textContent, reason, message);
+  }
+});
+
 test('clothing style questions are advice, while garment requests and explicit recommendations remain searches', () => {
   for (const message of ['검정 셔츠가 어울리나요?', '와이드핏이 뭐예요?', '흰 셔츠랑 어떻게 코디해요?', 'How should I style a black shirt?', 'What is a relaxed fit?'])
     assert.equal(Chat.requestIntent(message), 'advice', message);

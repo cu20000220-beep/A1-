@@ -1,0 +1,82 @@
+{
+  "checkedAt": 1796295521386,
+  "sourceUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+  "productId": 144573623,
+  "title": "Globe black t-shirt (Unisex)",
+  "options": [
+    {
+      "name": "Size",
+      "position": 1,
+      "values": [
+        "Small",
+        "Medium",
+        "Large",
+        "X-Large",
+        "2X-Large",
+        "3X-Large",
+        "4X-Large"
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "id": 330289193,
+      "title": "Small",
+      "price": 2600,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 330289195,
+      "title": "Medium",
+      "price": 2600,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 330289197,
+      "title": "Large",
+      "price": 2600,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 330289201,
+      "title": "X-Large",
+      "price": 2600,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 330289203,
+      "title": "2X-Large",
+      "price": 2800,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 330289205,
+      "title": "3X-Large",
+      "price": 2900,
+      "available": true,
+      "featured_image": null
+    },
+    {
+      "id": 40323516563542,
+      "title": "4X-Large",
+      "price": 3000,
+      "available": true,
+      "featured_image": null
+    }
+  ],
+  "images": [
+    "//cdn.shopify.com/s/files/1/0160/7500/files/Wiki_03_Mobile_Video_2.gif?v=1729266722",
+    "//cdn.shopify.com/s/files/1/0160/7500/files/GlobeBlack__1.jpg?v=1690222910",
+    "//cdn.shopify.com/s/files/1/0160/7500/files/GlobeBalckBack__1.jpg?v=1690222910"
+  ],
+  "notes": [
+    "Public official product JSON observation, not a real-time guarantee.",
+    "No customer information, account request, purchase, image-use grant or paid service call.",
+    "Images and design reference require a separate Commons license and visual-match review."
+  ]
+}

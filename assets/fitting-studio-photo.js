@@ -162,7 +162,7 @@
         markReload('timeout'); script.remove(); finish(Error('TIMEOUT'));
       }, 15000);
       script.async = false;
-      script.src = '/' + path;
+      script.src = '/' + path + '?v=completion-20261203-1';
       script.onload = () => finish();
       script.onerror = () => {
         script.remove(); scripts.delete(path);
@@ -201,7 +201,7 @@
       const intro = mount.querySelector('.lab-intro');
       if (intro) intro.hidden = true;
     }
-    for (const path of ['assets/garment-pose.js', 'assets/product-lab.js', 'assets/lab-entry.js', 'assets/avatar-photo-bridge.js', 'assets/ai-studio.js']) {
+    for (const path of ['assets/garment-pose.js', 'assets/product-lab.js', 'assets/lab-entry.js', 'assets/avatar-photo-bridge.js', 'assets/stylist-analysis-bridge.js', 'assets/ai-studio.js']) {
       await loadScript(path);
       if (token !== revision) throw Error('CANCELLED');
     }

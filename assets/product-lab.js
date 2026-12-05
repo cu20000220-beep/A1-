@@ -438,8 +438,11 @@ function initializeProductLab(){
   [288,248],[274,362],[242,359],[200,345],[196,363],[164,366],[118,377],[111,307],[96,215],[84,163],[80,158],
   [71,173],[64,180],[56,182],[42,170],[5,121],[52,85],[97,37],[141,15],[160,22],[195,24],[217,19]
  ];
- const reviewedFlatLay=product=>product?.id==='wikimedia-144573623-330289193'&&product.authorizationBasis==='cc-by-sa-3.0'&&
-  product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
+ const reviewedFlatLay=product=>{
+  const variant=window.A1ProductDiscovery?.wikimediaVariant(product?.productUrl);
+  return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
+   product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
+ };
  let cursor={x:.5,y:.5};
  function paintGarmentPreview(canvas){
   const scale=Math.min(1,360/Math.max(canvas.width,canvas.height));
@@ -541,7 +544,6 @@ function initializeProductLab(){
   '상품 이미지를 2D 피팅에 사용할 수 없습니다.':'The product image could not be used for 2D fitting.',
   '이 상품의 공식 페이지를 확인하거나 이용 권한이 있는 의류 사진을 직접 선택하세요.':'Visit the official product page or choose a garment image you have permission to use.',
   '상품 원본 이미지':'Original product image',
-  '2013년 공개 사진을 사용한 디자인 참고입니다. 구매 링크는 현재 Black/Small 옵션이며 실제 크기와 핏은 판매처에서 확인하세요.':'Design reference using the 2013 public photograph. The purchase link selects the current Black/Small option. Check actual dimensions and fit with the seller.',
   '원본 사진 · 변형 없음':'Original photo · unmodified',
   '의류 사진 일부를 잘라 크기와 위치를 조정한 로컬 2D 합성':'Local 2D composite with the garment photo cropped, resized and positioned',
   '공개 라이선스 상품 사진 · 내 사진 사용에는 별도 동의가 필요합니다.':'Publicly licensed product photograph · using your own photo requires separate consent.',

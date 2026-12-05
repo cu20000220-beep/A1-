@@ -82,7 +82,7 @@
       ||a.matches('[data-discovery-approved-buy],[data-discovery-approved-source]')&&a.closest('[data-approved-recommendation]')&&a.closest('#avatar-recommendation-results,[data-stylist-discovery]')&&window.A1ProductCatalog?.safeUrl(a.href)
       ||a.hasAttribute('data-outfit-buy')&&a.closest('[data-outfit-item]')&&a.closest('#avatar-recommendation-results,[data-stylist-discovery]')&&window.A1ProductCatalog?.safeBuyerUrl(a.href)
       ||a.matches('[data-lab-catalog-buy],[data-lab-catalog-source]')&&a.closest('#lab-root .lab-approved-card')
-      ||a.matches('[data-discovery-buy],[data-discovery-source]')&&a.closest('#shopping-discovery,[data-stylist-discovery],#lab-observed-products,#avatar-recommendation-results')&&window.A1ProductDiscovery?.safeProductUrl(a.href))return;
+      ||a.matches('[data-discovery-buy],[data-discovery-source]')&&a.closest('#shopping-discovery,[data-stylist-discovery],#lab-observed-products,#avatar-recommendation-results,#global-observed-products,#global-observed-comparison')&&window.A1ProductDiscovery?.safeProductUrl(a.href))return;
     const controlled=a.hasAttribute('data-public-retailer')||a.closest('#retailer-results,#preview-style-results,.stylist-search-links');
     let merchant=false;try{merchant=stores.some(row=>new URL(row[2]).hostname===new URL(a.href).hostname);}catch{}
     if(!controlled&&!merchant)return;

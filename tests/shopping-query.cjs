@@ -88,6 +88,63 @@ test('category-only searches preserve that category in official search and body-
 
 const Chat = require('../assets/shopping-conversation.js');
 
+test('unsupported explicit garments, colors and brands never widen into other catalog conditions', () => {
+ for (const [message, code] of [
+  ['검정 패딩', 'unsupported_type'],
+  ['black puffer jacket', 'unsupported_type'],
+  ['하늘색 셔츠', 'unsupported_color'],
+  ['초록 티셔츠', 'unsupported_color'],
+  ['노란 티셔츠', 'unsupported_color'],
+  ['나이키 검정 티셔츠', 'unsupported_brand'],
+  ['Nike black T-shirt', 'unsupported_brand'],
+  ['브랜드 ACME의 검정 셔츠', 'unsupported_brand'],
+  ['검정 티셔츠를 추천하지 말아주세요', 'recommendation_declined']
+ ]) {
+  assert.throws(() => Q.parse(message), error => error.message === code, message);
+  assert.throws(() => Chat.refine(message), error => error.message === code, message);
+ }
+});
+
+test('size is a shared local condition and never becomes a retailer URL parameter', () => {
+ for (const message of ['검정 티셔츠 사이즈 XL', '검정 티셔츠 XL', 'black tee size XL', '검정 티셔츠 XL사이즈', '검정 티셔츠 사이즈는 ＸＬ']) {
+  const parsed = Q.parse(message);
+  assert.equal(parsed.size, 'XL', message);
+  assert.equal(Chat.refine(message).size, 'XL', message);
+  for (const row of Q.links(parsed)) assert.doesNotMatch(row.searchUrl, /size|XL/i);
+ }
+ assert.equal(Q.parse('오버사이즈 티셔츠').fit, 'oversized');
+ assert.equal(Q.parse('오버사이즈 티셔츠').size, '');
+ for (const message of ["men's black t-shirt", 'women’s white shirt', "MEN'S BLACK T-SHIRT", 'I’m looking for black trousers'])
+  assert.equal(Q.parse(message).size, '', message);
+ assert.equal(Q.parse("men's black t-shirt size s").size, 'S');
+ assert.equal(Q.parse('셔츠 사이즈 100').size, '100');
+ for (const message of ['셔츠 사이즈 9999', '셔츠 사이즈 extra-large', '셔츠 XL/M', '셔츠 사이즈 M 또는 L'])
+  assert.throws(() => Q.parse(message), /unsupported_size/, message);
+ const snapshot = require('../assets/observed-products.json'), D = require('../assets/product-discovery.js');
+ const result = D.search(snapshot, Q.parse('검정 티셔츠 사이즈 XL'), {now: Math.max(Date.now(), snapshot.observedAt)});
+ assert.ok(result.candidates.some(row => row.product.variantId === '330289201' && row.product.offerSize === 'X-Large'));
+ assert.ok(result.candidates.every(row => row.product.offerSize !== 'Small'));
+ for (const row of result.candidates.filter(row => !row.product.sizes.length)) {
+  assert.ok(row.warnings.includes('size_unconfirmed'));
+  assert.ok(!row.reasons.includes('size_matches'));
+ }
+});
+
+test('the bounded guards preserve supported real clothing requests', () => {
+ const snapshot = require('../assets/observed-products.json'), D = require('../assets/product-discovery.js');
+ const now = Math.max(Date.now(), snapshot.observedAt);
+ for (const [message, type, color] of [
+  ['흰색 출근용 셔츠', 'shirt', 'white'],
+  ['검정 슬랙스 5만원 이하', 'slacks', 'black'],
+  ['여성 네이비 카디건', 'cardigan', 'navy']
+ ]) {
+  const conditions = Q.parse(message), results = D.search(snapshot, conditions, {now});
+  assert.equal(conditions.type, type); assert.equal(conditions.color, color);
+  assert.ok(results.candidates.length > 0, message);
+  for (const {product} of results.candidates) assert.equal(product.color, color);
+ }
+});
+
 test('outfit requests recognize date, campus and streetwear conditions without putting the message in a search URL', () => {
  const date = Chat.refine('가을 데이트 코디');
  assert.equal(date.purpose, 'event');
@@ -178,6 +235,19 @@ test('unsupported red intent cannot silently become an any-color product search'
  assert.equal(Q.parse('흰 셔츠').color,'white');
  assert.equal(Q.parse('티셔츠').color,'any');
  assert.equal(Q.parse('redwood t-shirt').color,'any');
+});
+
+test('blue requests retain their color and garment type rather than becoming navy or unfiltered',()=>{
+ for(const q of ['파란 티셔츠','파랑 티셔츠','블루 티셔츠','blue t-shirt','royal blue t-shirt']){
+  const parsed=Q.parse(q);
+  assert.equal(parsed.color,'blue',q);
+  assert.equal(parsed.type,'tshirt',q);
+  assert.equal(Chat.refine(q,Q.parse('의류')).color,'blue',q);
+  assert.match(Q.term(parsed,'en'),/blue T-shirt/);
+ }
+ assert.equal(Q.parse('파란 셔츠').type,'shirt');
+ assert.equal(Q.parse('네이비 티셔츠').color,'navy');
+ for(const q of ['하늘색 티셔츠','light blue t-shirt','sky blue t-shirt'])assert.throws(()=>Q.parse(q),/unsupported_color/,q);
 });
 
 test('explicit brown requests never become generic or another color in search or stylist chat',()=>{

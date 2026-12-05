@@ -19,7 +19,7 @@ class Element {
   scrollIntoView(){this.scrolled=true;}
   focus(){this.focused=true;}
 }
-function setup({view=true}={}){
+function setup({view=true,results=null}={}){
   const document=new Element('document');document.root=true;document.createElement=tag=>new Element(tag);document.hidden=false;
   const mount=(id,tag='div',parent=document)=>{const el=new Element(tag);el.id=id;parent.append(el);return el;};
   const form=mount('stylist-form','form');form.elements={};
@@ -30,7 +30,7 @@ function setup({view=true}={}){
   mount('stylist-chat');mount('stylist-config');mount('stylist-clear','button');mount('stylist-welcome','div',document.querySelector('#stylist-chat'));
   const window=new Element('window'),dictionary={};
   window.A1I18n={language:'ko',locale:'ko-KR',register(map){Object.assign(dictionary,map);},t(source,values){let out=this.language==='en'?dictionary[source]||source:source;for(const [k,v]of Object.entries(values||{}))out=out.replaceAll('{'+k+'}',String(v));return out;},setText(el,source,values){el.textContent=this.t(source,values);}};
-  const requests=[],searches=[],timers=new Map();let nextTimer=0;
+  const requests=[],searches=[],views=[],timers=new Map();let nextTimer=0;
   const location={hostname:'a1fashion.pages.dev',origin:'https://a1fashion.pages.dev',href:'https://a1fashion.pages.dev/stylist.html',hash:'',pathname:'/stylist.html',search:''};
   const context={window,document,location,history:{replaceState(){}},console,URL,URLSearchParams,AbortController,Intl,Date,Set,Map,queueMicrotask,matchMedia:()=>({matches:true}),
     FormData:class{constructor(form){this.rows=Object.entries(form.elements).filter(([,el])=>!el.disabled).map(([name,el])=>[name,el.value]);}[Symbol.iterator](){return this.rows[Symbol.iterator]();}},
@@ -38,14 +38,27 @@ function setup({view=true}={}){
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id);},navigator:{}};
   vm.createContext(context);
   vm.runInContext(read('shopping-query.js'),context);window.A1ShoppingQuery=context.A1ShoppingQuery;
+  vm.runInContext(read('shopping-conversation.js'),context);window.A1ShoppingConversation=context.A1ShoppingConversation;
   vm.runInContext(read('local-fashion-core.js'),context);
   vm.runInContext(read('i18n-stylist.js'),context);
-  function attachView(){window.A1ProductDiscoveryView={create(target,options){return{target,search(conditions,flags){searches.push({conditions:JSON.parse(JSON.stringify(conditions)),flags,options});},dispose(){}};}};}
+  function attachView(){window.A1ProductDiscoveryView={create(target,options){
+    let productUrls=[],state='idle',revision=0,disposed=false;
+    const view={target,search(conditions,flags){
+      const token=++revision;state='loading';productUrls=[];
+      searches.push({conditions:JSON.parse(JSON.stringify(conditions)),flags,options});
+      return Promise.resolve().then(()=>results?results(conditions,flags):[]).then(urls=>{
+        if(disposed||token!==revision)return false;
+        productUrls=urls;state='ready';options.onSettled?.(view.summary());return true;
+      },()=>{if(disposed||token!==revision)return false;state='error';options.onSettled?.(view.summary());return false;});
+    },summary(){return {state,productUrls};},dispose(){disposed=true;revision++;state='cleared';productUrls=[];}};
+    views.push(view);return view;
+  }};}
+
   if(view)attachView();
   vm.runInContext(read('stylist.js'),context);
   const message=document.querySelector('#stylist-message'),chat=document.querySelector('#stylist-chat');
-  const send=async text=>{message.value=text;await form.dispatchEvent({type:'submit',preventDefault(){}});await Promise.resolve();return chat.children.at(-1);};
-  return{window,document,form,message,chat,requests,searches,timers,send,attachView,change:async(name,value)=>{const el=form.elements[name];el.value=value;await el.dispatchEvent({type:'change'});}};
+  const send=async text=>{message.value=text;await form.dispatchEvent({type:'submit',preventDefault(){}});await Promise.resolve();await Promise.resolve();return chat.children.at(-1);};
+  return{window,document,form,message,chat,requests,searches,views,timers,send,attachView,change:async(name,value)=>{const el=form.elements[name];el.value=value;await el.dispatchEvent({type:'change'});}};
 }
 test('official site answers immediately with blocked APIs; load and greetings never request products',async()=>{
  const f=setup();await Promise.resolve();
@@ -92,4 +105,93 @@ test('garment questions stay advisory while explicit garment recommendations tak
   const answer=await f.send(message);assert.equal(f.searches.length,0,message);assert.equal(answer.querySelector('[data-stylist-discovery]'),null,message);
  }
  await f.send('어울리는 색의 셔츠 추천해줘');assert.equal(f.searches.length,1);assert.equal(f.searches[0].conditions.type,'shirt');assert.equal(f.searches[0].flags.requested,true);assert.equal(f.requests.length,0);
+});
+
+test('stylist uses the shared size parser and never substitutes unsupported explicit requests',async()=>{
+ const f=setup();
+ await f.send('검정 티셔츠 XL 추천해줘');
+ assert.equal(f.searches.at(-1).conditions.size,'XL');
+ await f.send('그 조건에서 사이즈 M으로');
+ assert.equal(f.searches.at(-1).conditions.size,'M');
+ const before=f.searches.length;
+ for(const [message,reason]of [
+  ['검정 패딩 추천해주세요',/품목은 현재 검색에서 구분할 수 없습니다/],
+  ['초록 셔츠 추천해주세요',/색을 임의의 상품으로 바꾸지 않았습니다/],
+  ['나이키 검정 티셔츠 추천해주세요',/브랜드 조건은 현재 자동으로 구분하지 않습니다/],
+  ['검정 티셔츠를 추천하지 말아주세요',/요청에 따라 상품을 추천하지 않았습니다/],
+  ['검정 티셔츠 사이즈 XL 또는 M',/사이즈는/]
+ ]){
+  const answer=await f.send(message);
+  assert.equal(f.searches.length,before,message);
+  assert.equal(answer.querySelector('[data-stylist-discovery]'),null,message);
+  assert.match(answer.textContent,reason,message);
+ }
+ assert.equal(f.requests.length,0);
+});
+
+test('other-product button and typed reply keep the accepted conditions and never re-show earlier pages',async()=>{
+ const catalog=['https://example.test/1','https://example.test/2','https://example.test/3'];
+ const f=setup({results:(_conditions,flags)=>catalog.filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+ let answer=await f.send('남성 검정 출근 바지 20만원 이하 사이즈 M');
+ let more=answer.querySelector('[data-stylist-more]');
+ assert.ok(more);assert.equal(more.type,'button');assert.equal(f.searches[0].options.cardOnly,true);
+ await f.change('budget','150000');
+ f.message.value='아직 보내지 않은 입력';
+ await more.dispatchEvent({type:'click'});
+ assert.equal(f.message.value,'아직 보내지 않은 입력');
+ assert.equal(answer.querySelector('[data-stylist-more]'),null);
+ assert.deepEqual(f.searches[1].conditions,f.searches[0].conditions);
+ assert.deepEqual(Array.from(f.searches[1].flags.excludeProductUrls),catalog.slice(0,2));
+ answer=await f.send('다른 거');
+ assert.deepEqual(f.searches[2].conditions,f.searches[0].conditions);
+ assert.deepEqual(Array.from(f.searches[2].flags.excludeProductUrls),catalog);
+ assert.equal(answer.querySelector('[data-stylist-more]'),null);
+ assert.equal(answer.textContent.includes('공식 판매처에서 직접 찾기'),false);
+ await f.send('그 조건으로 찾아주세요');
+ assert.equal(f.searches[3].conditions.budget,150000);
+});
+
+test('rapid typed follow-up waits for the current page before excluding its items',async()=>{
+ let finish;
+ const f=setup({results:(_conditions,flags)=>flags.excludeProductUrls.length?[]:new Promise(resolve=>{finish=resolve;})});
+ const first=await f.send('검정 티셔츠 추천해줘');
+ assert.equal(first.querySelector('[data-stylist-more]'),null);
+ const pending=f.send('다른 거 보여줘');
+ await Promise.resolve();
+ assert.equal(f.searches.length,1);
+ finish(['https://example.test/1']);
+ await pending;
+ assert.equal(f.searches.length,2);
+ assert.deepEqual(Array.from(f.searches[1].flags.excludeProductUrls),['https://example.test/1']);
+});
+
+
+test('a recovered internal retry publishes other-products controls and excludes the real visible page',async()=>{
+ const D=require('../assets/product-discovery.js'),snapshot=JSON.parse(read('observed-products.json'));
+ for(const first of ['empty','failed']){
+  let attempt=0;
+  const f=setup({results:(conditions,flags)=>{
+   if(attempt++===0){if(first==='failed')throw Error('Simulated offline catalog');return [];}
+   return D.search(snapshot,conditions).candidates.map(row=>row.product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2);
+  }});
+  const bubble=await f.send('검정 티셔츠 추천해줘');assert.equal(bubble.querySelector('[data-stylist-more]'),null);
+  f.message.value='아직 보내지 않은 질문';
+  await f.views[0].search(f.searches[0].conditions,{...f.searches[0].flags,refresh:true});
+  const visible=[...f.views[0].summary().productUrls];assert.ok(visible.length);
+  const more=bubble.querySelector('[data-stylist-more]');assert.ok(more);assert.equal(f.message.value,'아직 보내지 않은 질문');
+  await more.dispatchEvent({type:'click'});await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(Array.from(f.searches.at(-1).flags.excludeProductUrls),visible);
+  assert.ok(f.views.at(-1).summary().productUrls.every(url=>!visible.includes(url)));
+  assert.equal(f.message.value,'아직 보내지 않은 질문');
+ }
+});
+
+test('a late retry after conversation clearing cannot restore controls or old seen products',async()=>{
+ let attempt=0,finish;
+ const f=setup({results:()=>attempt++===0?[]:new Promise(resolve=>{finish=resolve;})});
+ const bubble=await f.send('검정 티셔츠 추천해줘');
+ const retry=f.views[0].search(f.searches[0].conditions,{...f.searches[0].flags,refresh:true});await Promise.resolve();
+ await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+ finish(['https://example.test/stale']);await retry;
+ assert.equal(bubble.querySelector('[data-stylist-more]'),null);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
 });

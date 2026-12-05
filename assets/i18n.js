@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const key = 'a1-fashion:language';
-  const dictionary = new Map([['언어 선택', 'Language'], ['↗', '→']]);
+  const dictionary = new Map([['언어 선택', 'Language'], ['파랑', 'Blue'], ['↗', '→']]);
   const textSources = new WeakMap(), attributeSources = new WeakMap(), bindings = new Map();
   let language, scheduled = false, observer;
   try { const saved = localStorage.getItem(key); if (saved === 'ko' || saved === 'en') language = saved; } catch { /* Browser language is sufficient when storage is unavailable. */ }

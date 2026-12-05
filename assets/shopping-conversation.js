@@ -12,7 +12,7 @@
   const explanation = /^(?:왜\s*(?:추천(?:했어|했어요|하나요)?|잘\s*맞(?:아|아요|나요)?)?|추천\s*이유(?:를)?\s*(?:알려\s*(?:줘(?:요)?|주세요))?|why(?: (?:this|these|do you recommend (?:this|these|it)))?)[.!?\s]*$/i;
   const comparison = /^(?:(?:추천\s*(?:상품|후보)(?:을|를)?|이\s*상품들(?:을)?|(?:상위\s*)?(?:두|2)\s*(?:상품|개)(?:를)?)\s*)?비교(?:해)?\s*(?:주세요|줘(?:요)?)?[.!?\s]*$|^compare(?: (?:these(?: products)?|both(?: products)?|the (?:top two|two) (?:products|options|picks)))?[.!?\s]*$/i;
   const reset = /^(?:처음부터(?:\s*다시)?|조건\s*초기화|start over|reset filters)[.!?\s]*$/i;
-  const more = /^(?:다른\s*(?:상품|추천|후보|옷)(?:을|를)?(?:\s*(?:보기|보여\s*(?:줘(?:요)?|주세요)?|추천(?:해\s*(?:줘(?:요)?|주세요))?))?|(?:show (?:me )?)?(?:more|other) (?:products|options|matches)|show more)[.!?\s]*$/i;
+  const more = /^(?:다른\s*(?:상품|추천|후보|옷|거|것|걸)(?:을|를)?(?:\s*(?:보기|보여\s*(?:줘(?:요)?|주세요)?|추천(?:해\s*(?:줘(?:요)?|주세요))?))?|(?:show (?:me )?)?(?:more|other) (?:products|options|matches)|show more)[.!?\s]*$/i;
   const another = /^(?:다른\s+|another\s+)(.+)$/i;
   function alternativeTerms(text) {
     if (more.test(text)) return '';
@@ -104,6 +104,10 @@
       '대화 지우기': 'Clear conversation',
       '검색 조건을 초기화했습니다. 찾는 옷의 종류나 용도를 알려주세요.': 'Search conditions have been reset. Tell us the clothing type or occasion.',
       '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠': 'Tell us the clothing type or occasion. For example: black slacks or office shirts.',
+      '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.': 'This clothing type is not supported by the current search. No different type has been recommended instead.',
+      '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.': 'Brand filters are not supported yet. No other brand has been recommended instead.',
+      '사이즈는 “사이즈 M”처럼 하나만 입력해주세요.': 'Enter one size, such as “size M”.',
+      '요청에 따라 상품을 추천하지 않았습니다.': 'No products were recommended, as requested.',
       '색상은 상하의 중 한쪽을 중심으로 정하고, 다른 쪽은 차분한 색부터 비교해보세요. 핏은 한쪽에 여유를 주면 실루엣을 조절하기 쉽습니다.': 'Choose one main color for your top or bottoms, then try a quieter color for the other. Giving one piece more room can help balance the silhouette.',
       '특정 옷을 찾고 싶다면 종류와 용도를 말해 주세요. 요청한 조건으로만 상품을 찾습니다.': 'To find clothes, tell us the type and occasion. Products are shown only for your requested conditions.',
       '적용한 조건 {terms}': 'Using {terms}',
@@ -131,7 +135,7 @@
       '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.': 'Enter one upper budget, such as “50,000원 이하.”',
       '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.': 'Select KRW to apply a budget in Korean won.',
       '찾는 계절을 한 가지 말해 주세요.': 'Choose one season for your search.',
-      '현재 색상 조건은 검정, 네이비, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.': 'Available color filters are black, navy, white, beige, and gray. Choose one of these colors.',
+      '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.': 'Available color filters are black, navy, blue, white, beige, and gray. Choose one of these colors.',
       '원하는 조건을 직접 알려 주세요. 예를 들어 “검정 말고 네이비”는 네이비로 바꿉니다.': 'State the desired option directly. For example, “navy instead of black” changes the color to navy.'
     };
     i18n.register(translations);
@@ -251,7 +255,11 @@
           invalid_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           budget_currency: '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.',
           unsupported_season: '찾는 계절을 한 가지 말해 주세요.',
-          unsupported_color: '현재 색상 조건은 검정, 네이비, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.',
+          unsupported_color: '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.',
+          unsupported_type: '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.',
+          unsupported_brand: '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.',
+          unsupported_size: '사이즈는 “사이즈 M”처럼 하나만 입력해주세요.',
+          recommendation_declined: '요청에 따라 상품을 추천하지 않았습니다.',
           unsupported_exclusion: '원하는 조건을 직접 알려 주세요. 예를 들어 “검정 말고 네이비”는 네이비로 바꿉니다.'
         };
         panel.append(element('p', errors[error.message] || '옷 종류, 색상, 핏, 계절, 용도 또는 예산을 말해 주세요. 예를 들어 “검정 슬랙스” 또는 “여름용으로”라고 물을 수 있습니다.'));

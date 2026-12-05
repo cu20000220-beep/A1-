@@ -97,3 +97,129 @@ test('recommendation routing preserves the bridge-owned readiness flag and does 
   assert.ok(t.visible(t.personal));
   assert.ok(t.visible(t.estimate));
 });
+
+// Exercise each entry point's real bridge wiring without a browser or AI
+// model. The surrounding runtime is a small double; the loader, prepare
+// function and same-origin ratio broker below are the production sources.
+function bridgeFixture() {
+  const broker = fs.readFileSync(path.join(__dirname, '../assets/stylist-analysis-bridge.js'), 'utf8');
+  const listeners = () => {
+    const events = new Map();
+    return {
+      events,
+      addEventListener(type, handler) {
+        if (!events.has(type)) events.set(type, []);
+        events.get(type).push(handler);
+      },
+      removeEventListener(type, handler) {
+        events.set(type, (events.get(type) || []).filter(value => value !== handler));
+      },
+      dispatchEvent(event) {
+        for (const handler of [...(events.get(event.type) || [])]) handler(event);
+      }
+    };
+  };
+  const location = { href: 'https://a1.example.test/fitting-studio', origin: 'https://a1.example.test' };
+  const button = { ...listeners(), disabled: true };
+  const status = { textContent: '' };
+  const nodes = new Map([
+    ['#stylist-analysis-open', button], ['#stylist-analysis-status', status],
+    ['#lab-root', { dataset: { loadState: 'ready' } }], ['#ai-studio', {}],
+    ['#lab-open-avatar', { dataset: { naturalBridge: 'true' } }],
+    ...['avatar-reference-consent', 'ai-form', 'ai-photo', 'lab-local-photo-fit', 'lab-local-photo-consent'].map(id => ['#' + id, {}])
+  ]);
+  const document = {
+    ...listeners(), scripts: [],
+    querySelector(selector) { return nodes.get(selector) || null; },
+    querySelectorAll(selector) { return nodes.has(selector) ? [nodes.get(selector)] : []; },
+    createElement() { return { remove() {} }; }
+  };
+  const messages = [], opened = [], loaded = [];
+  const child = { postMessage(data, origin) { messages.push({ data: JSON.parse(JSON.stringify(data)), origin }); } };
+  const I = { setText(node, value) { node.textContent = value; }, refresh() {} };
+  const window = {
+    ...listeners(), A1I18n: I,
+    open(url, name) { opened.push({ url, name }); return child; },
+    A1BodyAnalysis: { analyzePose() {} }, A1ProductMatching: { validMetrics() {} },
+    A1ProductCatalog: { validateSnapshot() {} }, A1CatalogFitting: { open() {} },
+    A1ProductDiscovery: { search() {} }, A1ProductDiscoveryView: { create() {} },
+    A1ShoppingQuery: { parse() {}, links() {} }, A1LabTemplates: { load() {}, initialize() {} },
+    A1LabNavigation: { open() {} }, initializeProductLab() {}
+  };
+  const context = vm.createContext({
+    window, document, location, I, URL, setTimeout, clearTimeout,
+    crypto: { randomUUID: () => '123e4567-e89b-42d3-a456-426614174000' },
+    scripts: new Map(), revision: 0, mounted: false,
+    requireRuntime(condition) { assert.ok(condition, 'required studio runtime is ready'); },
+    markReload() { assert.fail('entry wiring must not require a page reload'); }
+  });
+  document.head = { append(script) {
+    script.src = new URL(script.src, location.href).href;
+    document.scripts.push(script);
+    const file = new URL(script.src).pathname.slice(1);
+    loaded.push(file);
+    if (file === 'assets/stylist-analysis-bridge.js') vm.runInContext(broker, context);
+    script.onload();
+  } };
+  const loaderSource = source.slice(source.indexOf('  function loadScript(path) {'), source.indexOf('  async function prepare(token) {'));
+  const prepareSource = source.slice(source.indexOf('  async function prepare(token) {'), source.indexOf('  async function open(target'));
+  vm.runInContext(loaderSource + '\n' + prepareSource, context);
+  return {
+    button, document, window, child, messages, opened, loaded,
+    async load(entry) {
+      if (entry === 'product-lab') {
+        const html = fs.readFileSync(path.join(__dirname, '../product-lab.html'), 'utf8');
+        const paths = [...html.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map(match => match[1].split('?')[0]);
+        const bridges = paths.filter(file => file === 'assets/stylist-analysis-bridge.js');
+        assert.equal(bridges.length, 1, 'standalone lab must mount the consultation broker once');
+        assert.ok(paths.indexOf(bridges[0]) < paths.indexOf('assets/ai-studio.js'), 'broker must listen before analysis can finish');
+        vm.runInContext(broker, context);
+      } else {
+        await context.prepare(0);
+        await context.prepare(0);
+        assert.equal(loaded.filter(file => file === 'assets/stylist-analysis-bridge.js').length, 1, 'reopening the lazy studio must not duplicate the broker');
+        assert.ok(loaded.indexOf('assets/stylist-analysis-bridge.js') < loaded.indexOf('assets/ai-studio.js'), 'lazy analysis must load after its consultation listener');
+      }
+    }
+  };
+}
+
+for (const entry of ['product-lab', 'lazy-studio']) {
+  test(`${entry} enables consultation only for valid analysis and transfers two ratios once`, async () => {
+    const f = bridgeFixture();
+    await f.load(entry);
+    assert.equal(f.document.events.get('a1:analysis-ready').length, 1);
+    assert.equal(f.button.disabled, true);
+    f.document.dispatchEvent({ type: 'a1:photo-reference-ready', detail: { photo: 'PRIVATE-REFERENCE' } });
+    assert.equal(f.button.disabled, true, 'a manual photo is not an AI measurement result');
+    f.document.dispatchEvent({ type: 'a1:analysis-ready', detail: { metrics: { shoulderHipRatio: NaN, legTorsoRatio: 1.4 } } });
+    assert.equal(f.button.disabled, true);
+    f.document.dispatchEvent({ type: 'a1:analysis-ready', detail: {
+      metrics: { shoulderHipRatio: 1.1, legTorsoRatio: 1.5 },
+      photo: 'PRIVATE-PHOTO', filename: 'PRIVATE-FILENAME', landmarks: [999]
+    } });
+    assert.equal(f.button.disabled, false);
+    f.button.dispatchEvent({ type: 'click' });
+    assert.equal(f.opened.length, 1);
+    const target = new URL(f.opened[0].url);
+    const nonce = target.hash.slice('#analysis='.length);
+    assert.equal(target.pathname, '/stylist.html');
+    assert.equal(target.search, '');
+    assert.doesNotMatch(target.href, /PRIVATE|1\.1|1\.5/);
+    const request = { type: 'message', origin: 'https://a1.example.test', source: f.child,
+      data: { type: 'a1:request-analysis', nonce } };
+    f.window.dispatchEvent({ ...request, origin: 'https://other.example.test' });
+    assert.equal(f.messages.length, 0);
+    f.window.dispatchEvent(request);
+    f.window.dispatchEvent(request);
+    assert.deepEqual(f.messages, [{ origin: 'https://a1.example.test', data: {
+      type: 'a1:analysis-transfer', nonce, metrics: { shoulderHipRatio: 1.1, legTorsoRatio: 1.5 }
+    } }]);
+    f.document.dispatchEvent({ type: 'a1:analysis-cleared' });
+    assert.equal(f.button.disabled, true);
+    assert.equal(f.messages.at(-1).data.type, 'a1:analysis-cleared');
+    f.window.dispatchEvent(request);
+    assert.equal(f.messages.filter(message => message.data.type === 'a1:analysis-transfer').length, 1);
+    assert.doesNotMatch(JSON.stringify(f.messages), /PRIVATE|filename|landmarks/);
+  });
+}
