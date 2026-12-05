@@ -12,6 +12,7 @@
   I.register({'현재 조건에 맞는 승인 피드 상품은 없습니다. 공식페이지 확인 후보는 별도로 표시합니다.':'No approved feed products match these conditions. Official-page candidates are shown separately.',
     '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.':'This clothing type is not supported by the current search. No different type has been recommended instead.',
     '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.':'Brand filters are not supported yet. No other brand has been recommended instead.',
+    '바꿀 색상을 하나만 골라 주세요.':'Choose one replacement color.',
     '요청에 따라 상품을 추천하지 않았습니다.':'No products were recommended, as requested.',
     '착용감 선호':'Comfort preference','편안함':'Comfort','신축성':'Stretch','통기성':'Breathability','움직임의 편안함':'Ease of movement',
     '판매처가 공개한 근거를 우선합니다. 실제 착용감은 확인할 수 없습니다.':'We prioritize published seller evidence. Actual comfort cannot be verified.',
@@ -141,6 +142,7 @@
     Query.term(conditions,'ko');return conditions;
   }
   function previewClarification(error) {
+    if(error.message==='ambiguous_color')return '바꿀 색상을 하나만 골라 주세요.';
     if(error.message==='unsupported_sleeve')return '긴팔 또는 반팔 중 하나를 골라 주세요.';
     if(error.message==='unsupported_type')return '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.';
     if(error.message==='unsupported_brand')return '브랜드 조건은 현재 자동으로 구분하지 않습니다. 브랜드가 다른 상품을 대신 추천하지 않았습니다.';
@@ -187,23 +189,47 @@
     base.advice=base.advice.slice(0,5);
     base.reply=t(base.catalogRequested?'요청한 조건에 맞춰 코디 방향을 정리했습니다. 아래 상품은 해당 조건으로만 찾습니다.':'지금 입력한 내용으로 코디 방향을 정리했습니다. 상품을 보려면 원하는 옷의 종류나 색상·용도를 함께 알려주세요.');
   }
+  const colorToken = /^(?:검정(?:색)?|검은색?|블랙|네이비|남색|파랑(?:색)?|파란색?|청색|블루|흰(?:색)?|하얀색?|화이트|베이지(?:색)?|회색|그레이|차콜|black|navy|(?:royal )?blue|white|beige|gr[ae]y|charcoal)$/iu;
+  const colorChoices=new RegExp('(?:^|\\s)'+colorToken.source.slice(1,-1)
+    +'(?:이나|나|\\s*(?:또는|혹은|/|,)|\\s+or\\s+)\\s*'+colorToken.source.slice(1,-1)
+    +'(?=$|\\s|[.,!?]|으?로(?:$|\\s))','iu');
+  function compoundColorTerm(text) {
+    const words=text.replace(/^그럼\s+/u,'').split(/\s+/u);
+    for(let boundary=1;boundary<words.length;boundary++){
+      const color=words.slice(0,boundary).join(' ');
+      if(!colorToken.test(color))continue;
+      const extra=words.slice(boundary).join(' ');
+      const size=standaloneSize(extra);
+      if(size)return color+' 사이즈 '+size;
+      const sleeve=extra.match(/^(반\s*팔|반\s*소매|짧은\s*소매|긴\s*팔|긴\s*소매|(?:short|long)[\s-]+sleeve(?:d|s)?)(?:\s*(?:으?로))?(?:\s+(?:(?:바꿔|변경해|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)|please))?$/iu);
+      if(sleeve)return color+' '+sleeve[1];
+    }
+    return null;
+  }
   function contextualColorRequest(request) {
     const text = request.message.trim().normalize('NFKC');
     const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
     const en = text.match(/^(.+?)\s+(?:instead of|rather than)\s+(.+)$/i);
     const change = text.match(/^(?:그럼\s+)?([가-힣]+?)(?:으)?로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
-    if (!ko && !en && !change) return null;
-
-    // Only replace an explicitly named color, never drop an excluded size,
-    // garment, brand or other condition from a compound request.
-    const colorToken = /^(?:검정(?:색)?|검은색?|블랙|네이비|남색|파랑(?:색)?|파란색?|청색|블루|흰(?:색)?|하얀색?|화이트|베이지(?:색)?|회색|그레이|차콜|black|navy|(?:royal )?blue|white|beige|gr[ae]y|charcoal)$/iu;
     const trimEnding = value => value.trim().replace(/[.!?]+$/u, '').trim();
     const rejected = ko ? trimEnding(ko[1]) : en ? trimEnding(en[2]) : '';
     if (rejected && !colorToken.test(rejected)) {
       if (en || /대신/.test(text)) throw Error('unsupported_exclusion');
       return null;
     }
-    const target = change ? change[1] : trimEnding(ko ? ko[2] : en[1]);
+    const target = change ? change[1] : trimEnding(ko ? ko[2] : en ? en[1] : text);
+    const action = asksForProducts(target);
+    const asksAdvice=/세탁|관리법|어떻게|어때요|어울|뭐(?:예요|야)|\b(?:wash|care|explain|how)\b|\bwhat\s+(?:is|are)\b/i.test(target);
+    if(!action&&asksAdvice&&!ko&&!en)return null;
+    if(colorChoices.test(target))throw Error('ambiguous_color');
+    const compound=!change&&!/[?？]\s*$/u.test(text)&&compoundColorTerm(target);
+    if(compound){
+      if(!request.previewPreviousNeeds||request.previewPreviousNeeds.type==='clothing')throw Error('color_needs_garment');
+      const conditions=resolvePreviewNeeds({...request,message:compound});
+      if(conditions.type==='clothing')throw Error('color_needs_garment');
+      return conditions;
+    }
+    if(!ko&&!en&&!change)return null;
     if (/(?:말고|대신)|\b(?:instead of|rather than)\b/i.test(target)) throw Error('unsupported_exclusion');
     // Bare changes can include polite request words; full phrases go through
     // the same guarded size, brand, color and garment parser as fresh requests.
@@ -213,8 +239,7 @@
     const requestText = bareColor || target;
     const parsed = Query.parse(requestText);
     if (parsed.color === 'any' || !bareColor && parsed.type === 'clothing') throw Error('unsupported_exclusion');
-    const action = /추천|찾아|검색|보여|골라|\b(?:recommend|find|search|show|suggest)\b/i.test(target);
-    if (!bareColor && /세탁|관리법|어떻게|어때요|어울|\b(?:wash|care|explain|how)\b|\bwhat\s+(?:is|are)\b/i.test(target) && !action) throw Error('unsupported_exclusion');
+    if (!bareColor && asksAdvice && !action) throw Error('unsupported_exclusion');
     if ((!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') && !action) {
       throw Error(bareColor ? 'color_needs_garment' : 'unsupported_exclusion');
     }
@@ -222,15 +247,20 @@
     if (conditions.type === 'clothing') throw Error('color_needs_garment');
     return conditions;
   }
-  function contextualSizeRequest(request) {
-    const text=request.message.trim().normalize('NFKC').replace(/[.!]+$/u,'').trim();
+  function standaloneSize(message) {
+    const text=message.trim().normalize('NFKC').replace(/[.!]+$/u,'').trim();
     // Only a standalone size selection, not a measurement, sizing question,
     // or a compound line that might introduce other filters.
     const match=text.match(/^(?:그럼\s+)?(?:(사이즈(?:는|은|를)?|size)\s*[:=]?\s*)?(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|[0-9]{1,3})\s*(사이즈)?\s*(으?로)?(?:\s*(?:(?:바꿔|변경해|보여|추천(?:해)?|검색(?:해)?|찾아|골라)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)|please))?$/iu);
     if(!match||/^[0-9]+$/.test(match[2])&&!match[1]&&!match[3]&&!match[4])return null;
+    return match[2];
+  }
+  function contextualSizeRequest(request) {
+    const size=standaloneSize(request.message);
+    if(!size)return null;
     const previous=request.previewPreviousNeeds;
     if(!previous||previous.type==='clothing')throw Error('size_needs_garment');
-    const conditions=resolvePreviewNeeds({...request,message:'사이즈 '+match[2]});
+    const conditions=resolvePreviewNeeds({...request,message:'사이즈 '+size});
     if(conditions.type==='clothing')throw Error('size_needs_garment');
     return conditions;
   }

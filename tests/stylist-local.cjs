@@ -468,3 +468,50 @@ test('stretch intent uses seller evidence, not color or cut as a proxy',async()=
  assert.equal(matched[1].suitability.factors.comfort.state,'unknown');
  assert.ok(matched[1].suitability.checks.includes('stretch_unconfirmed'));
 });
+
+test('compound color correction keeps the garment and stores exact size or sleeve even with no matches', async()=>{
+ const D=require('../assets/product-discovery.js'),snapshot=JSON.parse(read('observed-products.json'));
+ for(const [correction,color,size,sleeve,variant] of [
+  ['파랑 XL로 바꿔줘','blue','XL','short','217722766'],
+  ['검정 말고 파랑 XL로','blue','XL','short','217722766'],
+  ['검정 말고 베이지 XL로','beige','XL','short',null],
+  ['검정 말고 네이비 긴팔로','navy','M','long',null],
+  ['royal blue size XL instead of black','blue','XL','short','217722766'],
+  ['blue XL please','blue','XL','short','217722766']
+ ]){
+  let rows=[];
+  const f=setup({results:(conditions,flags)=>{
+   rows=D.search(snapshot,conditions,{preferences:flags.preferences,excludeProductUrls:flags.excludeProductUrls}).candidates;
+   return rows.map(r=>r.product.productUrl);
+  }});
+  await f.send('검정 반팔 티셔츠 M 추천해줘');
+  assert.ok(rows.some(r=>r.product.variantId==='330289195'));
+  const before=f.searches[0].conditions;
+  const reply=await f.send(correction);
+  assert.equal(f.searches.length,2,correction);
+  assert.ok(reply.querySelector('[data-stylist-discovery]'),correction);
+  assert.deepEqual(f.searches.at(-1).conditions,{...before,color,size,sleeve},correction);
+  assert.deepEqual(rows.map(r=>r.product.variantId),variant?[variant]:[],correction);
+  await f.send('다른 거');
+  assert.deepEqual(f.searches.at(-1).conditions,{...before,color,size,sleeve},correction);
+  assert.equal(rows.length,0);assert.equal(f.requests.length,0);
+ }
+});
+
+test('compound corrections require a known garment and preserve advice and ambiguity boundaries',async()=>{
+ const fresh=setup();
+ const initial=await fresh.send('파랑 XL로 바꿔줘');
+ assert.match(initial.textContent,/찾는 옷의 종류나 용도/);
+ assert.equal(fresh.searches.length,0);
+ const f=setup();await f.send('검정 반팔 티셔츠 M 추천해줘');
+ for(const message of ['파랑이나 베이지','검정 말고 파랑이나 베이지 XL로','blue or beige XL','검정 말고 베이지 또는 파랑 XL로']){
+  const reply=await f.send(message);
+  assert.match(reply.textContent,/바꿀 색상을 하나만/);
+  assert.equal(f.searches.length,1,message);
+ }
+ const advice=await f.send('파랑 XL는 어떻게 세탁해요?');
+ assert.match(advice.textContent,/관리 라벨/);
+ assert.equal(f.searches.length,1);
+ await f.send('다른 거');
+ assert.deepEqual(f.searches.at(-1).conditions,f.searches[0].conditions);
+});
