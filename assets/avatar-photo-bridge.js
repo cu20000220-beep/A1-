@@ -69,7 +69,13 @@
  const combined = document.createElement('button'); combined.id='ai-analyze-fit'; combined.className='dark-button';
  combined.type='button'; combined.disabled=analyze.disabled; combined.setAttribute('aria-describedby',copy.id);
  I.setText(combined,'분석하고 맞춤 모델·옷 추천 보기');
- combined.addEventListener('click',()=>{consent.checked=true; analyze.form.requestSubmit(analyze);});
+ combined.addEventListener('click',()=>{
+  const form = analyze.form;
+  if (combined.disabled || analyze.disabled || !form) return;
+  consent.checked = true;
+  if (typeof form.requestSubmit === 'function') form.requestSubmit(analyze);
+  else analyze.click(); // Older Safari: keep native validation and the existing submit event.
+ });
  label.append(consent, copy); analyze.before(label,combined);
  button.setAttribute('aria-describedby',copy.id);
  const status = document.createElement('p'); status.id = 'avatar-bridge-status'; status.setAttribute('role', 'status'); button.after(status);
