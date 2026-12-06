@@ -599,3 +599,49 @@ test('a timed out segmentation graph does not launch another model alongside sti
   assert.equal(closed, 1);
   assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });
+
+// Execute the installed combined handler; simulate the native submit button
+// and record the consent state at submit. No device or Pose claim.
+test('combined photo analysis submits once with consent, even without requestSubmit', async () => {
+  const bridge = fs.readFileSync(require.resolve('../assets/avatar-photo-bridge.js'), 'utf8');
+  const end = bridge.indexOf(' label.append(consent, copy);');
+  const start = bridge.indexOf(" combined.addEventListener('click'");
+  assert.ok(start >= 0 && end > start);
+  for (const browserHasRequestSubmit of [true, false]) {
+    const f = fixture();
+    const consent = { checked: false };
+    const query = f.document.querySelector;
+    f.document.querySelector = selector => selector === '#avatar-reference-consent' ? consent : query(selector);
+    const analyze = f.get('ai-analyze');
+    analyze.disabled = true; // The initial HTML submit button is disabled.
+    const form = f.get('ai-form');
+    const calls = [];
+    const submit = method => {
+      calls.push([method, consent.checked]);
+      f.submissions.push(form.emit('submit'));
+    };
+    form.requestSubmit = undefined; // Keep JPEG preparation explicit below.
+    analyze.form = form;
+    analyze.click = () => submit('click');
+    const combined = f.document.createElement('button');
+    combined.id = 'ai-analyze-fit';
+    vm.runInNewContext(bridge.slice(start, end), { analyze, consent, combined });
+    // No prepared image: no change to consent and no submit.
+    await combined.emit('click');
+    assert.deepEqual(calls, []);
+    assert.equal(consent.checked, false);
+    await f.choose(jpg);
+    if (browserHasRequestSubmit) form.requestSubmit = submitter => {
+      assert.equal(submitter, analyze);
+      submit('requestSubmit');
+    };
+    assert.equal(analyze.disabled, false);
+    analyze.click();
+    await Promise.all(f.submissions.splice(0));
+    assert.deepEqual(calls.splice(0), [['click', false]], 'ordinary analysis does not opt in');
+    await combined.emit('click');
+    await Promise.all(f.submissions.splice(0));
+    assert.deepEqual(calls, [[browserHasRequestSubmit ? 'requestSubmit' : 'click', true]]);
+    assert.match(f.get('ai-status').textContent, /WebGL/, 'the existing form handler ran');
+  }
+});
