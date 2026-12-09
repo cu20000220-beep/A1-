@@ -74,3 +74,11 @@ test('supported blue preserves the requested garment type and never substitutes 
  const medium=tees.products.find(product=>product.id==='wikimedia-93069306-217722762');
  assert.equal(medium.offerSize,'Medium');assert.equal(medium.price,26);assert.equal(new URL(medium.productUrl).searchParams.get('variant'),'217722762');
 });
+
+test('typed and control unisex stay distinct from all in global observations',()=>{
+ const ids=filters=>G.browse(snapshot,{country:'ALL',...filters},{now}).products.map(p=>p.variantId);
+ assert.deepEqual(ids({query:'공용 검정 반팔 티셔츠 XL'}),['330289201']);
+ assert.deepEqual(ids({query:'검정 반팔 티셔츠 XL',gender:'unisex'}),['330289201']);
+ assert.equal(G.browse(snapshot,{gender:'unisex'},{now}).status,'query-required');
+ assert.throws(()=>G.browse(snapshot,{query:'여성 검정 반팔 티셔츠',gender:'unisex'},{now}),/conflicting_filters/);
+});

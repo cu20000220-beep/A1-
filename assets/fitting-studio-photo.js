@@ -244,9 +244,9 @@
       reveal(document.querySelector(target === 'analysis' ? '#ai-studio' : '#lab-local-photo-fitting'));
       const handoff = productHandoff();
       if (handoff) {
-        history.replaceState(null, '', location.pathname + location.search);
         const catalog = window.A1CatalogFitting;
-        await (handoff.observed ? catalog.openObserved(handoff.id, handoff.key) : catalog.open(handoff.id, handoff.key));
+        await catalog.resumeHandoff();
+        if (token !== revision) return false;
         if (!catalog.current()) reveal(document.querySelector('#catalog-fitting-status'));
       }
       return true;

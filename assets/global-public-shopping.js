@@ -24,7 +24,7 @@
   if(out.minPrice!==null&&out.maxPrice!==null&&out.minPrice>out.maxPrice)throw TypeError('invalid_filters');
   const parsed=Q.parse(out.query||'의류');
   for(const key of ['category','gender','style']){
-   const requested=key==='gender'&&out.gender==='unisex'?'all':out[key];
+   const requested=out[key];
    if(requested!=='all'&&parsed[key]!=='all'&&parsed[key]!==requested)throw TypeError('conflicting_filters');
    if(requested!=='all')parsed[key]=requested;
   }
@@ -34,7 +34,7 @@
   if(parsed.budget!==null&&(out.currency!=='KRW'||out.maxPrice!==null&&out.maxPrice!==parsed.budget))throw TypeError('conflicting_filters');
   if(parsed.budget!==null&&out.minPrice!==null&&out.minPrice>parsed.budget)throw TypeError('conflicting_filters');
   if(parsed.budget!==null)out.maxPrice=parsed.budget;
-  return {values:out,conditions:parsed,requested:Boolean(out.brand||parsed.size||parsed.category!=='all'||parsed.type!=='clothing'||parsed.color!=='any'||parsed.purpose!=='any'||parsed.style!=='all'||parsed.season!=='any'||parsed.sleeve!=='any'||parsed.gender!=='all')};
+  return {values:out,conditions:parsed,requested:Boolean(out.brand||parsed.size||parsed.category!=='all'||parsed.type!=='clothing'||parsed.color!=='any'||parsed.purpose!=='any'||parsed.style!=='all'||parsed.season!=='any'||parsed.sleeve!=='any'||!['all','unisex'].includes(parsed.gender))};
  }
  function retailers(core,value={},language='ko'){
   const {values:f,conditions}=filters(value);
@@ -62,7 +62,6 @@
   const result=D.search(snapshot,{...conditions,currency:'KRW',budget:null},{now});
   const rows=result.candidates.map(row=>row.product).filter(product=>{
    if(f.country!=='ALL'&&sourceCountry(product)!==f.country)return false;
-   if(f.gender==='unisex'&&product.gender!=='unisex')return false;
    if(f.brand&&!fold(product.brand).includes(fold(f.brand)))return false;
    const amount=D.priceAmount(product);
    if(amount!==null&&product.currency===f.currency&&(f.minPrice!==null&&amount<f.minPrice||f.maxPrice!==null&&amount>f.maxPrice))return false;

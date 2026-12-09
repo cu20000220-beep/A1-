@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.resolve(__dirname,'../assets/preview-experience.js'),'utf8');
 function load(host,withQuery=false){
- const window={},listeners=[];
+ const window={addEventListener(){}},listeners=[];
  const context={window,location:{hostname:host},URL,URLSearchParams,console,
   document:{addEventListener:(...a)=>listeners.push(a)},
   fetch(){throw new Error('No network');},localStorage:new Proxy({},{get(){throw new Error('No storage');}})};
@@ -57,4 +57,78 @@ test('local consultation uses ratios only with explicit consent and never invent
  assert.throws(()=>api.consult({...base,consents:{analysis:true}}));
  assert.throws(()=>api.consult({...base,message:'data:image/png;base64,SECRET'}));
  for(const intent of ['style','compare','discount']){const r=api.consult({...base,intent});assert.equal(r.mode,'DEMO');assert.equal(r.products.length,0);assert.equal(r.discounts.length,0);assert.equal(r.comparison,null);assert.equal(r.usage,null);}
+});
+
+const transferPrefix='a1:preview-analysis:', origin='https://test.a1fashion.pages.dev', nonce='a'.repeat(32);
+const record=(createdAt,options={})=>JSON.stringify({origin,createdAt,expiresAt:createdAt+60000,metrics:{shoulderHipRatio:1.37,legTorsoRatio:1.42},...options});
+function transferPage({store=new Map(),now=120000,hash='',host='test.a1fashion.pages.dev'}={}){
+ const pageEvents={},docEvents={},replacements=[];
+ const fields={
+  '#stylist-form':{elements:{shoulderHipRatio:{value:''},legTorsoRatio:{value:''}}},
+  '#stylist-analysis-consent':{checked:true},'.stylist-analysis':{open:false},'#stylist-analysis-imported':{hidden:true},
+  '#stylist-status':{textContent:''}
+ };
+ const window={addEventListener:(name,fn)=>{pageEvents[name]=fn;},A1I18n:{register(){},t:x=>x,setText(el,text){el.textContent=text;}}};
+ const document={
+  visibilityState:'hidden',
+  addEventListener:(name,fn)=>{docEvents[name]=fn;},
+  querySelector:selector=>fields[selector]
+ };
+ const context=vm.createContext({window,document,location:{hostname:host,hash,origin,pathname:'/stylist.html',search:'?v=1'},
+  history:{replaceState(_state,_title,url){replacements.push(url);}},
+  sessionStorage:{get length(){return store.size;},key:i=>[...store.keys()][i]??null,getItem:key=>store.get(key)??null,removeItem:key=>store.delete(key)},
+  Date:class extends Date{static now(){return now;}},URL,URLSearchParams,console,
+  fetch(){throw new Error('No network');}});
+ vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../assets/local-fashion-core.js'),'utf8'),context);
+ vm.runInContext(source,context);
+ return {api:window.A1Preview,fields,replacements,setNow:value=>{now=value;},pageEvents,docEvents,document};
+}
+
+test('ordinary preview entry clears expired or malformed handoffs but leaves a valid token and unrelated storage',()=>{
+ const fresh=transferPrefix+nonce, expired=transferPrefix+'b'.repeat(32),wrongOrigin=transferPrefix+'c'.repeat(32);
+ const store=new Map([['unrelated:setting','untouched'],[expired,record(60000)],[fresh,record(60001)],
+  [wrongOrigin,record(60001,{origin:'https://different.a1fashion.pages.dev'})],[transferPrefix+'malformed','{']]);
+ const page=transferPage({store});
+ page.api.hydrateStylist();
+ assert.deepEqual([...store.keys()],['unrelated:setting',fresh]);
+ assert.equal(page.fields['#stylist-form'].elements.shoulderHipRatio.value,'');
+ assert.deepEqual(page.replacements,[]);
+});
+
+test('back/forward restoration and visibility resume expire old preview entries without importing them',()=>{
+ const key=transferPrefix+nonce,store=new Map([[key,record(1000)],['unrelated','value']]);
+ const page=transferPage({now:60999,store});
+ assert.equal(store.has(key),true);
+ page.setNow(61000);
+ page.docEvents.visibilitychange();assert.equal(store.has(key),true,'hidden tabs are not a timer guarantee');
+ page.pageEvents.pageshow({persisted:true});assert.equal(store.has(key),false);
+ store.set(key,record(1000));
+ page.document.visibilityState='visible';page.docEvents.visibilitychange();
+ assert.deepEqual([...store.keys()],['unrelated']);
+ assert.equal(page.fields['#stylist-form'].elements.legTorsoRatio.value,'');
+});
+
+test('preview accepts a fresh matching handoff once, unchecks consent, and never imports an expired token',()=>{
+ const key=transferPrefix+nonce,hash='#preview-analysis='+nonce;
+ for(const [now,expected] of [[60999,true],[61000,false]]){
+  const store=new Map([[key,record(1000)],['unrelated','value']]);
+  const page=transferPage({now,store,hash});
+  assert.equal(store.has(key),expected);
+  page.api.hydrateStylist();
+  assert.deepEqual([...store.keys()],['unrelated']);
+  assert.deepEqual(page.replacements,['/stylist.html?v=1']);
+  assert.equal(page.fields['#stylist-form'].elements.shoulderHipRatio.value,expected?'1.37':'');
+  assert.equal(page.fields['#stylist-analysis-imported'].hidden,!expected);
+  if(expected)assert.equal(page.fields['#stylist-analysis-consent'].checked,false);
+  const next=transferPage({now,store,hash});
+  next.api.hydrateStylist();
+  assert.equal(next.fields['#stylist-form'].elements.shoulderHipRatio.value,'');
+ }
+});
+
+test('production does not touch preview transfer storage',()=>{
+ const key=transferPrefix+nonce,store=new Map([[key,record(1000)]]);
+ const page=transferPage({store,host:'a1fashion.pages.dev'});
+ assert.equal(page.api,undefined);assert.equal(store.has(key),true);
+ assert.deepEqual(Object.keys(page.pageEvents),[]);
 });

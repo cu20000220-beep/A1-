@@ -24,7 +24,7 @@ function setup({view=true,results=null,handoff=false}={}){
   const mount=(id,tag='div',parent=document)=>{const el=new Element(tag);el.id=id;parent.append(el);return el;};
   const form=mount('stylist-form','form');form.elements={};
   const values={gender:'all',style:'all',category:'all',budget:'',currency:'KRW',destination:'KR',intent:'style',shoulderHipRatio:'',legTorsoRatio:''};
-  for(const [key,value]of Object.entries(values)){const el=new Element('input');el.name=key;el.value=value;form.elements[key]=el;form.append(el);}
+  for(const [key,value]of Object.entries(values)){const el=new Element('input');el.name=key;el.value=el.defaultValue=value;form.elements[key]=el;form.append(el);}
   for(const id of ['stylist-message','stylist-external-consent','stylist-analysis-consent','stylist-send','stylist-analysis-imported','stylist-status'])mount(id,id==='stylist-message'?'textarea':'input',form);
   const panel=mount('analysis-controls','details',form);panel.open=false;
   document.querySelector('#stylist-analysis-consent').closest=selector=>selector==='details'?panel:null;
@@ -54,7 +54,7 @@ function setup({view=true,results=null,handoff=false}={}){
         if(disposed||token!==revision)return false;
         productUrls=urls;state='ready';options.onSettled?.(view.summary());return true;
       },()=>{if(disposed||token!==revision)return false;state='error';options.onSettled?.(view.summary());return false;});
-    },summary(){return {state,productUrls};},dispose(){disposed=true;revision++;state='cleared';productUrls=[];}};
+    },summary(){return {state,productUrls,explanations:productUrls.map((url,i)=>({name:'Fixture '+i,reasons:['사이즈 표기 일치: XL'],expiresAt:null}))};},dispose(){disposed=true;revision++;state='cleared';productUrls=[];}};
     views.push(view);return view;
   }};}
 
@@ -362,4 +362,112 @@ test('verified 29CM beige short sleeves retain M after a color change without in
  }
  assert.equal(catalog.products.find(row=>row.id==='29cm-3239399').stock,'unknown');
  assert.equal(f.requests.length,0);
+});
+
+test('explicit unisex keeps only supported options through typed and dropdown flows',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ const opts={results:conditions=>D.search(snapshot,conditions).candidates.map(x=>x.product.productUrl)};
+ const black='variant=330289201', blue='variant=217722766';
+ for(const source of ['ko','en','control']){
+  const f=setup(opts);
+  if(source==='control')await f.change('gender','unisex');
+  await f.send(source==='control'?'유니섹스':source==='en'?'unisex':'공용');
+  assert.equal(f.searches.length,0);
+  const answer=await f.send(source==='control'?'검정 반팔 티셔츠 XL':source==='en'?'unisex black short-sleeve T-shirt XL':'공용 검정 반팔 티셔츠 XL');
+  assert.equal(f.searches.at(-1).conditions.gender,'unisex');
+  assert.match(answer.textContent,/유니섹스/);
+  assert.equal(f.views.at(-1).summary().productUrls.length,1);
+  assert.ok(f.views.at(-1).summary().productUrls[0].endsWith(black));
+  await f.send('그럼 파랑으로');
+  const {gender,color,sleeve,size}=f.searches.at(-1).conditions;
+  assert.deepEqual({gender,color,sleeve,size},{gender:'unisex',color:'blue',sleeve:'short',size:'XL'});
+  assert.equal(f.views.at(-1).summary().productUrls.length,1);
+  assert.ok(f.views.at(-1).summary().productUrls[0].endsWith(blue));
+  await f.send('다른 거');
+  assert.equal(f.searches.at(-1).conditions.gender,'unisex');
+ }
+ const f=setup(opts);
+ await f.send('유니섹스 네이비 가디건');
+ assert.equal(f.views.at(-1).summary().productUrls.length,0);
+ await f.send('전체 컬렉션');
+ assert.equal(f.searches.at(-1).conditions.gender,'all');
+ assert.match(f.views.at(-1).summary().productUrls[0],/4145774$/);
+});
+
+test('explanation reads the last settled results without a search or reset of fresh and seen matches',async()=>{
+ const D=require('../assets/product-discovery.js'), snapshot=JSON.parse(read('observed-products.json'));
+ const f=setup({results:(conditions,flags)=>D.search(snapshot,conditions).candidates.map(x=>x.product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url))});
+ assert.match((await f.send('왜?')).textContent,/최근 검색에서 설명할 일치 상품이 없습니다/);
+ assert.equal(f.searches.length,0);
+ await f.send('검정 반팔 티셔츠 XL');
+ const seen=f.views.at(-1).summary().productUrls;
+ assert.ok(seen.some(url=>url.endsWith('variant=330289201')));
+ for(const text of ['왜 추천했어요?','추천 이유 알려줘','why this?']){
+  assert.match((await f.send(text)).textContent,/Fixture 0.*사이즈 표기 일치: XL.*실제 착용감.*확인하지 못했습니다/);
+  assert.equal(f.searches.length,1);
+  assert.deepEqual(f.views.at(-1).summary().productUrls,seen);
+ }
+ await f.send('다른 거');
+ assert.deepEqual(new Set(f.searches.at(-1).flags.excludeProductUrls),new Set(seen));
+ assert.match((await f.send('왜?')).textContent,/설명할 일치 상품이 없습니다/);
+ await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+ assert.match((await f.send('why this?')).textContent,/설명할 일치 상품이 없습니다/);
+ assert.equal(f.searches.length,2);
+ assert.equal(f.requests.length,0);
+});
+
+test('why during a pending new search cannot describe older cards',async()=>{
+ let release;
+ const wait=new Promise(resolve=>{release=resolve;});
+ const f=setup({results:conditions=>conditions.color==='blue'?wait:['https://example.invalid/old']});
+ await f.send('검정 반팔 티셔츠 XL');
+ await f.send('파랑 반팔 티셔츠 XL');
+ const loading=await f.send('왜?');
+ assert.match(loading.textContent,/아직 불러오는 중/);
+ assert.doesNotMatch(loading.textContent,/Fixture/);
+ assert.equal(f.searches.length,2);
+ release([]);await Promise.resolve();await Promise.resolve();
+ assert.match((await f.send('왜?')).textContent,/설명할 일치 상품이 없습니다/);
+});
+
+test('typed reset discards the garment, edits and pagination, not analysis consent',async()=>{
+ for(const command of ['조건 초기화','처음부터 다시','start over','reset filters']){
+  const f=setup({results:()=>['https://example.invalid/black-xl']});
+  const consent=f.document.querySelector('#stylist-analysis-consent');
+  consent.checked=true;await consent.dispatchEvent({type:'change'});
+  f.form.elements.shoulderHipRatio.value='1.37';f.form.elements.legTorsoRatio.value='1.42';
+  await f.change('budget','50000');await f.change('category','tops');
+  await f.send('검정 반팔 티셔츠 XL');await f.send('왜?');
+  assert.match((await f.send(command)).textContent,/추천 조건을 초기화했습니다/);
+  assert.equal(f.form.elements.budget.value,'');assert.equal(f.form.elements.category.value,'all');
+  assert.equal(consent.checked,true);assert.equal(f.form.elements.shoulderHipRatio.value,'1.37');
+  assert.equal(f.form.elements.legTorsoRatio.value,'1.42');assert.equal(f.form.elements.shoulderHipRatio.disabled,false);
+  assert.equal(f.views[0].target.isConnected,false);assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
+  assert.equal(f.chat.querySelector('[data-stylist-conditions]'),null);
+  assert.match((await f.send('왜?')).textContent,/설명할 일치 상품이 없습니다/);
+  assert.match((await f.send('다른 거')).textContent,/찾는 옷의 종류나 용도/);
+  assert.match((await f.send('베이지로')).textContent,/찾는 옷의 종류나 용도/);
+  assert.equal(f.searches.length,1);
+  await f.send('흰 셔츠');
+  const {size,budget,sleeve,color}=f.searches.at(-1).conditions;
+  assert.deepEqual({size,budget,sleeve,color},{size:'',budget:null,sleeve:'any',color:'white'});
+  assert.equal(f.searches.at(-1).flags.excludeProductUrls.length,0);
+  await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+  assert.equal(consent.checked,false);assert.equal(f.form.elements.shoulderHipRatio.value,'');
+ }
+});
+
+test('reset invalidates pending result and language switch cannot restore old conditions',async()=>{
+ let release;
+ const f=setup({results:()=>new Promise(resolve=>{release=resolve;})});
+ await f.send('검정 반팔 티셔츠 XL');
+ await f.send('조건 초기화');
+ f.window.A1I18n.language='en';
+ await f.document.dispatchEvent({type:'a1:language-changed'});
+ release(['https://example.invalid/late']);
+ await Promise.resolve();await Promise.resolve();
+ assert.equal(f.chat.querySelector('[data-stylist-discovery]'),null);
+ assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
+ await f.send('show more');
+ assert.equal(f.searches.length,1);
 });

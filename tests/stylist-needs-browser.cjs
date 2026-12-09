@@ -5,10 +5,11 @@ const {compileCatalog}=require('../scripts/lib/product-catalog.cjs');
 const {catalogPublicHeaders}=require('../scripts/lib/catalog-public-headers.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://stylist-needs.a1fashion.pages.dev',out='/workspace/work/stylist-needs';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.json':'application/json'};
-function fixture(now=Date.now()){
+function fixture(now=Date.now(),collections=false){
  const approval={id:'STYLIST-LOCAL-ONLY',seller:'Synthetic stylist test seller',domains:['retailer.example'],imageDomains:['images.retailer.example'],rightsConfirmed:true,displayApproved:true,storageApproved:true,storageEvidenceRef:'LOCAL TEST ONLY — NOT REAL SELLER PERMISSION',validUntil:new Date(now+3600000).toISOString(),evidenceRef:'LOCAL TEST ONLY — NOT REAL SELLER PERMISSION',sourceUrl:'https://retailer.example/catalog.csv',retentionHours:1};
  const base={approvalId:approval.id,brand:'Synthetic stylist brand',category:'bottoms',type:'trousers',color:'black',styles:['minimal'],occasions:['work'],gender:'men',price:150000,currency:'KRW',sizes:['M'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'M',waist:80,inseam:76}]},imageUrl:'https://images.retailer.example/stylist-test.jpg',retailer:approval.seller,sourceUrl:approval.sourceUrl,permissionChecked:true,lastChecked:new Date(now-1000).toISOString(),stock:'unknown',fit:'relaxed',designTagsComplete:true};
  const variants=[['TROUSERS',{}],['WHITE',{color:'white',price:30000}],['TOP',{category:'tops',type:'shirt',price:50000,stock:'out_of_stock'}],['SIZE-L',{sizes:['L'],sizeChart:{unit:'cm',kind:'garment',rows:[{size:'L',waist:84}]}}]];
+ if(collections)variants.push(['UNISEX',{gender:'unisex'}],['WOMEN',{gender:'women'}]);
  return compileCatalog({version:1,products:variants.map(([id,values])=>({...base,id:'SYNTHETIC-NEEDS-'+id,name:'Synthetic stylist garment '+id,purchaseUrl:'https://retailer.example/items/'+id,...values}))},{version:1,sources:[approval]},{now,inspect:true}).snapshot;
 }
 async function routeContext(context,snapshot,requests){
@@ -32,8 +33,70 @@ async function assertNoPrivateRequests(page,requests){
  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage)),[]);assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['a1-fashion:language']);
 }
 (async()=>{
- fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ if(!process.env.A1_UNISEX_ONLY)fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
+  const verifyCollection=async(snapshot,approved)=>{
+   const ctx=await browser.newContext({locale:'ko-KR',viewport:{width:390,height:844}}),observations=[];
+   await routeContext(ctx,snapshot,observations);
+   try{
+    const home=await ctx.newPage();await home.goto(origin+'/#shopping-search',{waitUntil:'networkidle'});
+    assert.equal(await home.locator('[data-discovery-id],[data-catalog-id]').count(),0);
+    const homeQuery=async text=>{
+     await home.locator('#shopping-query').fill(text);
+     await home.locator('#shopping-search-form button[type="submit"]').click();
+    };
+    await homeQuery('');assert.equal(await home.locator('[data-discovery-id],[data-catalog-id]').count(),0);
+    await homeQuery('유니섹스');assert.equal(await home.locator('[data-discovery-id],[data-catalog-id]').count(),0);
+    await homeQuery(approved?'공용 검정 바지':'공용 검정 반팔 티셔츠 XL');
+    if(approved){
+     await home.locator('[data-catalog-id="SYNTHETIC-NEEDS-UNISEX"]').waitFor();
+     assert.equal(await home.locator('#shopping-products [data-catalog-id]').count(),1);
+    }else{
+     await home.locator('#shopping-discovery [data-discovery-buy]').waitFor();
+     assert.deepEqual(await home.locator('#shopping-discovery [data-discovery-buy]').evaluateAll(a=>a.map(x=>new URL(x.href).searchParams.get('variant'))),['330289201']);
+    }
+    assert.equal(new URL(home.url()).origin,origin);await home.close();
+    const page=await ctx.newPage();
+    for(const via of ['typed','dropdown']){
+     await page.goto(origin+'/stylist.html',{waitUntil:'networkidle'});
+     assert.equal(await page.locator('[data-discovery-id],[data-approved-recommendation]').count(),0);
+     if(via==='dropdown'){await page.locator('details:has([name=gender]) > summary').click();await page.locator('[name=gender]').selectOption('unisex');assert.equal(await page.locator('[data-discovery-id],[data-approved-recommendation]').count(),0);}
+     const only=await send(page,'유니섹스');
+     assert.equal(await only.locator('[data-discovery-id],[data-approved-recommendation]').count(),0);
+     const term=approved?'검정 바지 20만원 이하':'검정 반팔 티셔츠 XL';
+     let answer=await send(page,(via==='typed'?'공용 ':'')+term);
+     assert.match(await answer.locator('[data-stylist-conditions]').innerText(),/유니섹스/);
+     if(approved){
+      await answer.locator('[data-approved-recommendation="SYNTHETIC-NEEDS-UNISEX"]').waitFor();
+      assert.equal(await answer.locator('[data-approved-recommendation]').count(),1);
+     }else{
+      const exact=async(variant)=>{
+       await answer.locator('[data-discovery-buy]').waitFor();
+       assert.deepEqual(await answer.locator('[data-discovery-buy]').evaluateAll(a=>a.map(x=>new URL(x.href).searchParams.get('variant'))),[variant]);
+      };
+      await exact('330289201');answer=await send(page,'그럼 파랑으로');await exact('217722766');
+      assert.match(await answer.locator('[data-stylist-conditions]').innerText(),/유니섹스.*파랑.*반팔[\s\S]*XL/);
+      answer=await send(page,'다른 거');await answer.getByText(/아직 보지 않은 상품이 없습니다|조건에 맞는 상품이 없습니다/).first().waitFor();assert.equal(await answer.locator('[data-discovery-buy]').count(),0);
+     }
+     assert.equal(new URL(page.url()).origin,origin);
+    }
+    if(!approved){
+     await page.goto(origin+'/stylist.html',{waitUntil:'networkidle'});
+     let answer=await send(page,'유니섹스 네이비 가디건');
+     await answer.getByText(/조건에 맞는 상품이 없습니다/).first().waitFor();
+     assert.equal(await answer.locator('[data-discovery-buy]').count(),0);
+     answer=await send(page,'전체 컬렉션');
+     await answer.locator('[data-discovery-buy]').first().waitFor();
+     assert.ok((await answer.locator('[data-discovery-buy]').first().getAttribute('href')).endsWith('/4145774'));
+    }
+    await page.evaluate(()=>A1I18n.setLanguage('ko'));
+    await assertNoPrivateRequests(page,observations);
+   }finally{await ctx.close();}
+  };
+  await verifyCollection({version:1,generatedAt:null,products:[]},false);
+  await verifyCollection(fixture(Date.now(),true),true);
+  console.log('Explicit unisex filters on home and both stylist paths with observed and approved catalogs.');
+  if(process.env.A1_UNISEX_ONLY)return;
   for(const [language,width]of [['ko',820],['en',390]]){
    const context=await browser.newContext({viewport:{width,height:1180},locale:language==='ko'?'ko-KR':'en-US'}),requests=[],errors=[];await routeContext(context,fixture(),requests);
    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/stylist.html',{waitUntil:'networkidle'});await page.evaluate(lang=>A1I18n.setLanguage(lang),language);

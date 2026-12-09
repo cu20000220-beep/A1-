@@ -6,7 +6,7 @@
  const C=window.A1ProductCatalog,I=window.A1I18n;
  if(!experience||!C||!I||window.A1CatalogFitting)return;
  document.removeEventListener('a1:public-local-ready',initialize);document.removeEventListener('a1:public-beta-ready',initialize);
- let selected=null,selectedOutfit=null,selectedObservation=null,selectedImages=null,revision=0,controller,timer;
+ let selected=null,selectedOutfit=null,selectedObservation=null,selectedImages=null,revision=0,controller,timer,pendingHandoff=null;
  I.register({
   '선택한 상품으로 사진 미리보기':'Preview this product on my photo',
   '선택한 상품의 이미지 미리보기 이용 권한이 확인되지 않았습니다.':'Image-preview permission for this product has not been verified.',
@@ -15,6 +15,8 @@
   '상품 또는 이미지의 확인 기간이 만료되었습니다.':'The product or image verification has expired.',
   '이 상품을 스튜디오에서 열기':'Open this product in the studio',
   '선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.':'The selected product could not be prepared. Select it again.',
+  '선택한 상품을 아직 불러오지 못했습니다. 이 화면에서 같은 상품을 다시 불러올 수 있습니다.':'The selected product could not be loaded yet. Retry the same product on this page.',
+  '같은 상품 다시 불러오기':'Retry the same product',
   '판매처에서 이 상품 구매하기':'Buy this product at the seller',
   '상품 이미지 이용 권한 확인 · 사진 사용 동의는 별도입니다.':'Product-image permission reviewed · using your photo requires separate consent.',
   '코디 피팅에는 승인된 상의, 하의와 선택한 아우터 한 벌씩을 사용할 수 있습니다.':'Outfit fitting supports one approved top, one approved bottom and an optional outer layer.'
@@ -49,10 +51,12 @@
   return selectedOutfit?.every(product=>product.expiresAt>now)?selectedOutfit:null;
  }
  async function publicJson(path,active){
-  const response=await fetch(path,{credentials:'omit',cache:'no-store',redirect:'error',signal:active.signal});
-  if(!response.ok||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('catalog');
-  const url=new URL(response.url||path,location.origin);if(url.origin!==location.origin||url.pathname!==path||url.search)throw Error('catalog');
-  const text=await response.text();if(text.length>1000000)throw Error('catalog');return JSON.parse(text);
+  try{
+   const response=await fetch(path,{credentials:'omit',cache:'no-store',redirect:'error',signal:active.signal});
+   if(!response.ok||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('catalog');
+   const url=new URL(response.url||path,location.origin);if(url.origin!==location.origin||url.pathname!==path||url.search)throw Error('catalog');
+   const text=await response.text();if(text.length>1000000)throw Error('catalog');return JSON.parse(text);
+  }catch{throw Error('catalog_unavailable');}
  }
  function checkExpiry(){
   if(!selected&&!selectedOutfit)return;
@@ -61,7 +65,7 @@
   if(remaining>0){timer=setTimeout(checkExpiry,Math.min(2147483647,remaining));return;}
   clear();failure(Error('expired'));
  }
- async function showProduct(product,id,token,kind='approved',outfit=null){
+ async function showProduct(product,id,token,kind='approved',outfit=null,handoff=null){
   if(token!==revision)return;
   // The public item ID and a digest of its public variant/image fields survive navigation.
   if(window.A1StudioPhotoFitting){
@@ -89,6 +93,7 @@
   if(outfit?outfit.some(item=>item.expiresAt<=now):product.expiresAt<=now)throw Error('expired');
   if(outfit)selectedOutfit=Object.freeze(outfit.map(item=>Object.freeze({...item})));
   else selected=Object.freeze({...product});
+  if(handoff&&handoff===pendingHandoff)forgetHandoff();
   checkExpiry();
   if(token!==revision)return;
   document.dispatchEvent(new CustomEvent('a1:catalog-fitting-selected',{detail:outfit?{ids:outfit.map(item=>item.id)}:{id}}));
@@ -103,36 +108,84 @@
    if(token===revision){studioLink.href='fitting-studio.html'+fragment;studioLink.hidden=false;}
   }
  }
- function clear(){revision++;controller?.abort();clearTimeout(timer);selected=selectedOutfit=null;selectedObservation=selectedImages=null;const link=document.querySelector('#catalog-fitting-studio-link');if(link){link.hidden=true;link.removeAttribute('href');}const notice=document.querySelector('#catalog-fitting-status');if(notice)I.setText(notice,'');document.dispatchEvent(new CustomEvent('a1:catalog-fitting-clear'));}
- function failure(error){status(reasons[error.message]||'선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.');}
- async function open(id,expected){
+ function readHandoff(){
+  const hash=location.hash,fragment=new URLSearchParams(hash.slice(1));
+  const observed=fragment.get('fit-observed-product'),id=observed||fragment.get('fit-product');
+  return /^[A-Za-z0-9_.:-]{1,160}$/.test(id||'')?{id,observed:Boolean(observed),key:fragment.get('fit-key')??undefined,hash}:null;
+ }
+ function forgetHandoff({strip=true}={}){
+  const handoff=pendingHandoff||readHandoff();
+  if(strip&&handoff&&location.hash===handoff.hash)history.replaceState(null,'',location.pathname+location.search);
+  pendingHandoff=null;
+  const button=document.querySelector('#catalog-fitting-retry');if(button)button.hidden=true;
+ }
+ function resetSelection(){revision++;controller?.abort();clearTimeout(timer);selected=selectedOutfit=null;selectedObservation=selectedImages=null;const link=document.querySelector('#catalog-fitting-studio-link');if(link){link.hidden=true;link.removeAttribute('href');}const notice=document.querySelector('#catalog-fitting-status');if(notice)I.setText(notice,'');document.dispatchEvent(new CustomEvent('a1:catalog-fitting-clear'));}
+ function clear(){
+  if(readHandoff())history.replaceState(null,'',location.pathname+location.search);
+  forgetHandoff({strip:false});resetSelection();
+ }
+ function beginSelection(handoff){
+  if(!handoff||handoff!==pendingHandoff)clear();
+  else{const button=document.querySelector('#catalog-fitting-retry');if(button)button.hidden=true;resetSelection();}
+ }
+ function requestHandoff(handoff){
+  if(pendingHandoff!==handoff||handoff.attempt)return handoff.attempt;
+  const load=handoff.observed?openObserved:open;
+  handoff.attempt=load(handoff.id,handoff.key,handoff).finally(()=>{handoff.attempt=null;});
+  return handoff.attempt;
+ }
+ function resumeHandoff(){
+  const handoff=readHandoff();
+  if(!handoff)return;
+  if(pendingHandoff?.hash===handoff.hash)return pendingHandoff.attempt;
+  pendingHandoff=handoff;
+  return requestHandoff(handoff);
+ }
+ function failure(error,handoff){
+  if(handoff&&handoff===pendingHandoff){
+   if(error.message==='catalog_unavailable'){
+    const notice=status('선택한 상품을 아직 불러오지 못했습니다. 이 화면에서 같은 상품을 다시 불러올 수 있습니다.');
+    let button=document.querySelector('#catalog-fitting-retry');
+    if(!button){
+     button=document.createElement('button');button.id='catalog-fitting-retry';button.type='button';
+     button.className='text-button';
+     button.addEventListener('click',()=>{if(pendingHandoff)requestHandoff(pendingHandoff);});
+     notice.after(button);
+    }
+    I.setText(button,'같은 상품 다시 불러오기');button.hidden=false;return;
+   }
+   forgetHandoff();
+  }
+  status(reasons[error.message]||'선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.');
+ }
+ async function open(id,expected,handoff){
   if(typeof id!=='string'||! /^[A-Za-z0-9_.:-]{1,160}$/.test(id))return;
-  clear();const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
+  beginSelection(handoff);const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
    const snapshot=await publicJson('/assets/approved-products.json',active),listing=C.validateSnapshot(snapshot).find(p=>p.id===id);
    if(!listing)throw Error('missing');
    const product=C.fittingProduct(snapshot,id);if(!product)throw Error('rights');
-   await requireListing(product,expected);if(token!==revision||active.signal.aborted)return;
-   await showProduct(product,id,token);
-  }catch(error){if(token===revision)failure(error);}
+   await requireListing(product,expected);if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
+   await showProduct(product,id,token,'approved',null,handoff);
+  }catch(error){if(token===revision)failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }
- async function openObserved(id,expected){
+ async function openObserved(id,expected,handoff){
   if(typeof id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(id))return;
-  clear();const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
+  beginSelection(handoff);const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
    const D=window.A1ProductDiscovery,P=window.A1ProductImages;
    if(!D||!P)throw Error('catalog');
    const [observations,images]=await Promise.all([publicJson('/assets/observed-products.json',active),publicJson('/assets/product-images.json',active)]);
-   if(token!==revision||active.signal.aborted)return;
+   if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
    const observation=D.validateSnapshot(observations).find(row=>row.id===id);
    if(!observation)throw Error('missing');
    try{P.validateManifest(images,observations);}catch(error){if(error.message==='product_image_authorization_expired')throw Error('expired');throw error;}
    const product=P.fittingProduct(images,observations,id);if(!product)throw Error('rights');
-   await requireListing(product,expected);if(token!==revision||active.signal.aborted)return;
+   await requireListing(product,expected);if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
    selectedObservation=observations;selectedImages=images;
-   await showProduct(product,id,token,'observed');
-  }catch(error){if(token===revision)failure(error);}
+   await showProduct(product,id,token,'observed',null,handoff);
+  }catch(error){if(token===revision)failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }
  async function openOutfit(ids,expected){
@@ -159,10 +212,12 @@
  // A file replacement fires the existing analysis-clear event before its new
  // analysis. Keep only the public item selection; all fitting pixels are erased.
  document.addEventListener('a1:analysis-cleared',event=>{if(event.detail?.reason!=='photo-replacement')clear();});
- window.addEventListener('pagehide',clear);
- window.A1CatalogFitting=Object.freeze({open,openObserved,openOutfit,current,currentOutfit,clear,sameListing});
- const fragment=new URLSearchParams(location.hash.slice(1)),id=fragment.get('fit-product'),observedId=fragment.get('fit-observed-product'),key=fragment.get('fit-key')??undefined;
- if((id||observedId)&&!window.A1StudioPhotoFitting){history.replaceState(null,'',location.pathname+location.search);const resume=()=>observedId?openObserved(observedId,key):open(id,key);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',resume,{once:true});else resume();}
+ window.addEventListener('pagehide',()=>{forgetHandoff({strip:false});resetSelection();});
+ window.A1CatalogFitting=Object.freeze({open,openObserved,openOutfit,current,currentOutfit,clear,sameListing,resumeHandoff});
+ if(readHandoff()&&!window.A1StudioPhotoFitting){
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',resumeHandoff,{once:true});
+  else resumeHandoff();
+ }
  }
  if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',initialize,{once:true});
  document.addEventListener('a1:public-local-ready',initialize);document.addEventListener('a1:public-beta-ready',initialize);initialize();

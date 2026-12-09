@@ -24,7 +24,7 @@
   // concatenated into search terms. Only real control edits replace a prior turn.
   const previewControlEdits = new Set();
   const seenProductUrls = new Set();
-  let previewNeeds = null, latestDiscovery = null;
+  let previewNeeds = null, latestDiscovery = null, explanationTurn = [];
   let generation = 0, busy = false, configuration = { mode: 'DEMO', liveEnabled: false }, accessUntil = 0, expiryTimer;
   const node = (tag, text, className) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element; };
   const finitePrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -53,11 +53,17 @@
     const copy = node('p'); tx(copy, '상황·스타일·예산을 알려주세요. 요청 전에는 상품을 표시하지 않으며, 조건에 맞는 자료가 없으면 먼저 알려드립니다.');
     block.append(title, copy); chat.replaceChildren(block);
   }
-  function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
-    for(const view of discoveryViews)view.dispose();discoveryViews.clear();
-    publicDiscoveryPending.clear(); latestDiscovery=null;
-    previewAnswer = null; previewNeeds = null; previewControlEdits.clear(); seenProductUrls.clear();clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
+  function clearDiscovery(){
     generation++;
+    for(const view of discoveryViews){view.dispose();view.target.remove();}
+    discoveryViews.clear();publicDiscoveryPending.clear();latestDiscovery=null;
+    for(const prior of explanationTurn)prior.remove();
+    explanationTurn=[];
+    previewAnswer=null;previewNeeds=null;previewControlEdits.clear();seenProductUrls.clear();
+    clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
+  }
+  function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
+    clearDiscovery();
     clearTimeout(expiryTimer); expiryTimer = undefined; accessUntil = 0;
     for (const controller of pending) controller.abort();
     pending.clear(); conversations.length = 0; setBusy(false);
@@ -106,7 +112,7 @@
     const conditions={...(request.previewPreviousNeeds||Query.parse('의류'))};
     const initial=!request.previewPreviousNeeds;
     for(const key of ['gender','style','category','currency','budget'])if(initial||changed.has(key)){
-      const value=prefs[key];if(value!==undefined)conditions[key]=key==='gender'&&value==='unisex'?'all':value;
+      const value=prefs[key];if(value!==undefined)conditions[key]=value;
     }
     if(changed.has('category')&&conditions.type!=='clothing'&&Query.parse(Query.term(conditions,'ko')).category!==conditions.category)conditions.type='clothing';
     // A currency edit uses the amount shown alongside it; no exchange rate is
@@ -131,7 +137,7 @@
   }
   function meaningfulConditions(conditions) {
     if(window.A1ProductDiscoveryView?.hasRequestedConditions)return window.A1ProductDiscoveryView.hasRequestedConditions(conditions);
-    return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['sleeve','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty)||Boolean(conditions.size);
+    return [['type','clothing'],['category','all'],['color','any'],['fit','any'],['purpose','any'],['style','all'],['season','any'],['sleeve','any'],['gender','all']].some(([key,empty])=>conditions[key]&&conditions[key]!==empty&&!(key==='gender'&&conditions[key]==='unisex'))||Boolean(conditions.size);
   }
   function wantsProducts(request,conditions) {
     const text=request.message;
@@ -140,7 +146,7 @@
     // recommendation/search verb still permits a constrained garment request.
     const advice=/세탁|관리법|관리\s*방법|무슨\s*뜻|차이|설명|어떻게|어때요|어울|뭐(?:예요|야)|\b(?:wash|care|explain|meaning|difference|how)\b|\bwhat\s+(?:is|are)\b/i.test(text);
     if(advice&&!action)return false;
-    const refinement=request.previewPreviousNeeds&&/좀\s*더|조금\s*더|그\s*조건|같은\s*조건|\b(?:more|those conditions|same conditions|instead)\b/i.test(text);
+    const refinement=request.previewPreviousNeeds&&/좀\s*더|조금\s*더|그\s*조건|같은\s*조건|전체\s*(?:컬렉션|성별)|\b(?:more|those conditions|same conditions|instead|all genders|all collections)\b/i.test(text);
     const typed=Query.parse(text);
     return meaningfulConditions(conditions)&&(action||refinement||typed.type!=='clothing'||typed.sleeve!=='any'||['compare','discount'].includes(request.intent));
   }
@@ -325,7 +331,12 @@
     '선택한 상품으로 사진 미리보기':'Preview this product on my photo',
     '다른 상품 보기':'See other products',
     '이전 상품을 아직 불러오는 중입니다. 잠시 뒤 다시 요청해 주세요.':'Your previous results are still loading. Try again in a moment.',
-    '상품 자료를 연결하는 중입니다.':'Connecting to product data.'
+    '상품 자료를 연결하는 중입니다.':'Connecting to product data.',
+    '방금 추천한 이유':'Why these products were shown',
+    '추천 조건을 초기화했습니다. 원하는 옷의 종류나 용도를 새로 알려주세요.':'Recommendation filters reset. Tell me a new clothing type or occasion.',
+    '최근 검색에서 설명할 일치 상품이 없습니다. 원하는 옷을 먼저 찾아보세요.':'There are no matching products to explain from the latest search. Search for an item first.',
+    '판매처 표기로 확인한 조건만 설명합니다. 실제 착용감이나 내 몸에 맞는지는 확인하지 못했습니다.':'These reasons reflect seller-listed information. Actual comfort and how the garment fits you are not confirmed.',
+    '추천 조건과 일치하는 세부 표기는 확인하지 못했습니다.':'No specific seller-listed details were confirmed for the requested conditions.'
   });
   function rerenderPreviewAnswer(){
     if(!local||!previewAnswer)return;const {request,question}=previewAnswer;
@@ -479,11 +490,56 @@
     queuePublicDiscovery(bubble,result,request);
     bubble.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   }
+  // An explanation is a read of the latest connected, settled cards. It
+  // never calls the matcher, adds cards, mutates filters or resets pagination.
+  function explainVisible(message,followUp){
+    const record=latestDiscovery, view=record?.view;
+    const summary=record?.generation===generation&&view?.target?.isConnected?view.summary():null;
+    for(const prior of explanationTurn)prior.remove();
+    $('#stylist-welcome')?.remove();
+    const question=node('article',undefined,'stylist-message is-user');question.dataset.i18nIgnore='';
+    question.append(node('h3',t('나의 질문')),node('p',message));
+    const bubble=node('article',undefined,'stylist-message');bubble.dataset.i18nIgnore='';bubble.dataset.stylistExplanation='';
+    bubble.append(node('h3',t('방금 추천한 이유')));
+    const rows=summary?.state==='ready'?(summary.explanations||[]).filter(row=>!row.expiresAt||row.expiresAt>Date.now()):[];
+    if(rows.length){
+      const list=node('ul');
+      for(const row of rows){
+        const item=node('li');item.append(node('strong',row.name),node('p',row.reasons.length?row.reasons.join(' · '):t('추천 조건과 일치하는 세부 표기는 확인하지 못했습니다.')));list.append(item);
+      }
+      bubble.append(list,node('p',t('판매처 표기로 확인한 조건만 설명합니다. 실제 착용감이나 내 몸에 맞는지는 확인하지 못했습니다.'),'stylist-source'));
+    }else bubble.append(node('p',t((summary?.state==='loading'||record&&!view)?'이전 상품을 아직 불러오는 중입니다. 잠시 뒤 다시 요청해 주세요.':'최근 검색에서 설명할 일치 상품이 없습니다. 원하는 옷을 먼저 찾아보세요.')));
+    explanationTurn=[question,bubble];chat.append(question,bubble);
+    if(followUp===undefined)$('#stylist-message').value='';
+    status('무료 스타일 안내를 준비했습니다. 실제 GPT를 호출하지 않았습니다.');
+    bubble.scrollIntoView({block:'nearest'});
+  }
+  function resetRecommendations(message){
+    clearDiscovery();
+    // Keep the earlier conversation text and independent body consent, but
+    // remove controls that could act on a recommendation from before reset.
+    for(const child of chat.children)for(const selector of ['[data-stylist-conditions]','[data-stylist-more]','[data-stylist-catalog-pending]','[data-stylist-body-suggestions]'])child.querySelector(selector)?.remove();
+    for(const name of ['gender','style','category','currency','destination','budget']){
+      const field=form.elements[name],options=Array.from(field.options||[]);
+      field.value=options.length?(options.find(option=>option.defaultSelected)||options[0]).value:field.defaultValue;
+    }
+    conversations.length=0;setBusy(false);
+    $('#stylist-welcome')?.remove();
+    const question=node('article',undefined,'stylist-message is-user');question.dataset.i18nIgnore='';
+    question.append(node('h3',t('나의 질문')),node('p',message));chat.append(question);
+    const reply='추천 조건을 초기화했습니다. 원하는 옷의 종류나 용도를 새로 알려주세요.';
+    renderAnswer({reply:t(reply)},'style',{});
+    $('#stylist-message').value='';status(reply);
+  }
   form.addEventListener('submit',event=>{event.preventDefault();return submitMessage();});
   async function submitMessage(followUp) {
+    const message = followUp ?? $('#stylist-message').value.trim();
+    const localIntent=local&&window.A1ShoppingConversation?.requestIntent(message);
+    if(localIntent==='reset'){resetRecommendations(message);return;}
     if(busy)return;
-    const message = followUp ?? $('#stylist-message').value.trim(); if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
-    const isMore=local&&window.A1ShoppingConversation?.requestIntent(message)==='more';
+    if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
+    if(localIntent==='explain'){explainVisible(message,followUp);return;}
+    const isMore=localIntent==='more';
     const token = generation, externalAI = false, analysis = $('#stylist-analysis-consent').checked;
     const values = Object.fromEntries(new FormData(form));
     const preferences = Object.fromEntries(['gender','style','category','currency','destination'].map(name=>[name,values[name]])); preferences.budget=values.budget===''?null:Number(values.budget);

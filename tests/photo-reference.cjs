@@ -301,13 +301,13 @@ test('cancelled queued initialization is skipped after an earlier loader failure
   await flush();
   await flush();
   assert.deepEqual(initialized, [1]);
-  assert.deepEqual(closed, [1, 2]);
+  assert.deepEqual(closed, [1]); // Queued cancellation never allocated a second Pose.
   assert.equal(f.get('ai-output').attributes['aria-busy'], 'false');
   assert.equal(f.timers.size, 0);
   assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
 });
 
-test('garment pose uses the same initialization gate and continues after a prior failure', async () => {
+test('optional garment pose skips a busy body graph and can estimate on a later request', async () => {
   let failBody;
   const initialized = [], sent = [];
   let created = 0;
@@ -329,7 +329,10 @@ test('garment pose uses the same initialization gate and continues after a prior
   assert.deepEqual(initialized, [1], 'body and optional garment estimators share the vendor loader');
   failBody(Error('Fixture download failed'));
   await body;
-  assert.equal(await garment, null, 'a synthetic empty result does not fabricate landmarks');
+  assert.equal(await garment, null, 'the overlapping optional estimator falls back');
+  assert.deepEqual(initialized, [1]);
+  await flush();
+  assert.equal(await f.window.A1GarmentPose.estimate({ width: 320, height: 480 }), null);
   assert.deepEqual(initialized, [1, 2]);
   assert.deepEqual(sent, [2]);
   assert.equal(f.timers.size, 0);
@@ -598,4 +601,234 @@ test('a timed out segmentation graph does not launch another model alongside sti
   finish(); await flush();
   assert.equal(closed, 1);
   assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+});
+
+async function until(test) {
+  for (let i = 0; i < 12 && !test(); i++) await flush();
+  assert.ok(test(), 'expected asynchronous step to start');
+}
+
+for (const interruption of ['cancel','deadline','replace']) {
+  test(`body retry waits for both old send and close after ${interruption}, without optional overlap`, async () => {
+    const events = [];
+    let ids = 0, finishSend, finishClose;
+    const f = fixture({ webgl: true, Pose: class {
+      constructor() { this.id = ++ids; events.push('new ' + this.id); }
+      setOptions() {}
+      onResults(cb) { this.cb = cb; }
+      async initialize() { events.push('init ' + this.id); }
+      async reset() {}
+      send() {
+        events.push('send ' + this.id);
+        if (this.id === 1) return new Promise(resolve => { finishSend = () => { this.cb({poseLandmarks:uprightLandmarks()}); resolve(); }; });
+        this.cb({poseLandmarks:uprightLandmarks()});
+        return Promise.resolve();
+      }
+      close() {
+        events.push('close ' + this.id);
+        if (this.id === 1) return new Promise(resolve => { finishClose = resolve; });
+        return Promise.resolve();
+      }
+    }});
+    f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+    await f.choose(jpg);
+    const old = f.get('ai-form').emit('submit');
+    await until(() => finishSend);
+    if (interruption === 'cancel') await f.get('ai-analysis-cancel').emit('click');
+    if (interruption === 'deadline') [...f.timers.values()].find(timer => timer.delay === 45000).callback();
+    if (interruption === 'replace') await f.choose({...jpg,name:'replacement.jpg'});
+    await old;
+    assert.equal(f.get('ai-analyze').disabled, false);
+    const estimate = () => f.window.A1GarmentPose.estimate({width:320,height:480});
+    assert.equal(await estimate(), null);
+    const retry = f.get('ai-form').emit('submit');
+    await until(() => [...f.timers.values()].some(timer => timer.delay === 12000));
+    assert.deepEqual(events, ['new 1','init 1','send 1']);
+    finishSend();
+    await until(() => finishClose);
+    assert.equal(await estimate(), null);
+    assert.equal(ids, 1, 'close must finish, not just begin, before admission');
+    assert.equal(f.events.filter(e => e.type === 'a1:analysis-ready').length, 0);
+    finishClose();
+    await retry;
+    await flush();
+    assert.deepEqual(events, ['new 1','init 1','send 1','close 1','new 2','init 2','send 2','close 2']);
+    assert.equal(f.events.filter(e => e.type === 'a1:analysis-ready').length, 1);
+    assert.equal(f.timers.size, 0);
+  });
+}
+
+test('optional native cleanup cannot be interrupted; a bounded body wait restores manual recovery', async () => {
+  let ids=0, finishSend, finishClose;
+  const f=fixture({webgl:true,Pose:class {
+    constructor(){ ids++; }
+    setOptions() {} onResults() {} async initialize() {}
+    send(){ return new Promise(resolve=>{ finishSend=resolve; }); }
+    close(){ return new Promise(resolve=>{ finishClose=resolve; }); }
+  }});
+  const controller=new AbortController();
+  const optional=f.window.A1GarmentPose.estimate({width:320,height:480},{signal:controller.signal});
+  await until(()=>finishSend);
+  controller.abort();await assert.rejects(optional,{name:'AbortError'});
+  await f.choose(jpg);
+  const retry=f.get('ai-form').emit('submit');
+  await until(()=>[...f.timers.values()].some(timer=>timer.delay===12000));
+  [...f.timers.values()].find(timer=>timer.delay===12000).callback();
+  await retry;
+  assert.equal(ids,1);
+  assert.equal(f.get('ai-analyze').disabled,false);
+  assert.match(f.get('ai-status').textContent,/아직 정리되지 않았습니다/);
+  assert.equal(f.get('ai-photo-reference').open,true);
+  finishSend();await until(()=>finishClose);
+  assert.equal(await f.window.A1GarmentPose.estimate({width:320,height:480}),null);
+  await f.get('ai-clear').emit('click');
+  finishClose();await flush();
+  assert.equal(f.get('ai-result').hidden,true);
+  assert.equal(f.timers.size,0);
+});
+
+test('close failure keeps further native work disabled until reload', async()=>{
+  let count=0;
+  const f=fixture({webgl:true,Pose:class{
+    constructor(){count++}
+    setOptions(){} onResults(){} async initialize(){throw Error('mock initialization failure')}
+    close(){throw Error('mock teardown failure')}
+  }});
+  await f.choose(jpg);await f.get('ai-form').emit('submit');await flush();
+  await f.get('ai-form').emit('submit');await flush();
+  assert.equal(count,1);
+  assert.match(f.get('ai-status').textContent,/새로고침하거나 수동 2D/);
+  assert.equal(f.get('ai-analyze').disabled,false);
+});
+
+// Execute the installed combined handler; simulate the native submit button
+// and record the consent state at submit. No device or Pose claim.
+test('combined photo analysis submits once with consent, even without requestSubmit', async () => {
+  const bridge = fs.readFileSync(require.resolve('../assets/avatar-photo-bridge.js'), 'utf8');
+  const end = bridge.indexOf(' label.append(consent, copy);');
+  const start = bridge.indexOf(" combined.addEventListener('click'");
+  assert.ok(start >= 0 && end > start);
+  for (const browserHasRequestSubmit of [true, false]) {
+    const f = fixture();
+    const consent = { checked: false };
+    const query = f.document.querySelector;
+    f.document.querySelector = selector => selector === '#avatar-reference-consent' ? consent : query(selector);
+    const analyze = f.get('ai-analyze');
+    analyze.disabled = true; // The initial HTML submit button is disabled.
+    const form = f.get('ai-form');
+    const calls = [];
+    const submit = method => {
+      calls.push([method, consent.checked]);
+      f.submissions.push(form.emit('submit'));
+    };
+    form.requestSubmit = undefined; // Keep JPEG preparation explicit below.
+    analyze.form = form;
+    analyze.click = () => submit('click');
+    const combined = f.document.createElement('button');
+    combined.id = 'ai-analyze-fit';
+    vm.runInNewContext(bridge.slice(start, end), { analyze, consent, combined });
+    // No prepared image: no change to consent and no submit.
+    await combined.emit('click');
+    assert.deepEqual(calls, []);
+    assert.equal(consent.checked, false);
+    await f.choose(jpg);
+    if (browserHasRequestSubmit) form.requestSubmit = submitter => {
+      assert.equal(submitter, analyze);
+      submit('requestSubmit');
+    };
+    assert.equal(analyze.disabled, false);
+    analyze.click();
+    await Promise.all(f.submissions.splice(0));
+    assert.deepEqual(calls.splice(0), [['click', false]], 'ordinary analysis does not opt in');
+    await combined.emit('click');
+    await Promise.all(f.submissions.splice(0));
+    assert.deepEqual(calls, [[browserHasRequestSubmit ? 'requestSubmit' : 'click', true]]);
+    assert.match(f.get('ai-status').textContent, /WebGL/, 'the existing form handler ran');
+  }
+});
+
+test('the manual crop is allocated only on demand and erased when it is closed', async () => {
+  const f = fixture();
+  await f.choose(jpg);
+  const panel = f.get('ai-photo-reference'), crop = f.get('ai-reference-canvas');
+  assert.equal(crop.width * crop.height, 1);
+  assert.equal(crop.draws.length, 0);
+  panel.open = true;
+  await panel.emit('toggle');
+  assert.ok(crop.width > 1);
+  assert.equal(crop.draws.length, 1);
+  f.get('ai-reference-face-confirm').checked = true;
+  panel.open = false;
+  await panel.emit('toggle');
+  assert.equal(crop.width * crop.height, 1);
+  assert.equal(f.get('ai-reference-face-confirm').checked, false);
+  assert.equal(f.get('ai-reference-apply').disabled, true);
+  await f.get('ai-form').emit('submit');
+  assert.equal(panel.open, true, 'WebGL failure still opens the manual photo path');
+  assert.ok(crop.width > 1);
+  assert.equal(f.get('ai-metrics').children.length, 0);
+});
+
+test('a share provider generic MIME can use the local decoder for a recognized raster extension only', async () => {
+  const f = fixture();
+  await f.choose({ ...jpg, name: 'ALBUM.JPG', type: 'application/octet-stream' });
+  assert.match(f.get('ai-file-info').textContent, /ALBUM.JPG/);
+  assert.equal(f.get('ai-analyze').disabled, false);
+  f.settings.decode = 'error';
+  await f.choose({ ...jpg, name: 'unknown.jpg', type: 'application/octet-stream' });
+  assert.match(f.get('ai-status').textContent, /JPG·PNG/);
+  assert.equal(f.get('ai-analyze').disabled, true);
+  await f.choose({ ...jpg, name: 'not-photo.zip', type: 'application/octet-stream' });
+  assert.match(f.get('ai-status').textContent, /사진 파일을 선택/);
+  assert.equal(f.urls.size, 0);
+});
+
+test('legacy combined submit after photo replacement waits for the old runtime; only the replacement publishes', async () => {
+  const bridge = fs.readFileSync(require.resolve('../assets/avatar-photo-bridge.js'), 'utf8');
+  const start = bridge.indexOf(" combined.addEventListener('click'");
+  const end = bridge.indexOf(' label.append(consent, copy);');
+  assert.ok(start >= 0 && end > start);
+  let created = 0, finishOldSend, finishOldClose;
+  const f = fixture({webgl:true,Pose:class{
+    constructor(){ this.id=++created; }
+    setOptions() {} onResults(cb){this.cb=cb;} async initialize() {} async reset() {}
+    send(){
+      const deliver=()=>this.cb({poseLandmarks:uprightLandmarks()});
+      if(this.id===1) return new Promise(resolve=>{finishOldSend=()=>{deliver();resolve();};});
+      deliver(); return Promise.resolve();
+    }
+    close(){return this.id===1?new Promise(resolve=>{finishOldClose=resolve;}):Promise.resolve();}
+  }});
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  const analyze=f.get('ai-analyze'), form=f.get('ai-form'), combined=f.document.createElement('button');
+  const consent={checked:false};
+  let dispatchCount=0;
+  form.requestSubmit=undefined;
+  analyze.form=form;
+  analyze.click=()=>{dispatchCount++;f.submissions.push(form.emit('submit'));};
+  vm.runInNewContext(bridge.slice(start,end),{analyze,consent,combined});
+  await f.choose(jpg);
+  analyze.click();
+  await until(()=>finishOldSend);
+  assert.equal(consent.checked,false);
+  await f.choose({...jpg,name:'new.jpg'});
+  await f.submissions.shift();
+  await combined.emit('click');
+  await until(()=>[...f.timers.values()].some(timer=>timer.delay===12000));
+  assert.equal(consent.checked,true);
+  assert.equal(dispatchCount,2);
+  const analysis=()=>f.events.filter(e=>e.type==='a1:analysis-ready');
+  assert.equal(created,1);
+  finishOldSend();await until(()=>finishOldClose);
+  assert.equal(created,1);
+  assert.equal(analysis().length,0);
+  finishOldClose();
+  await f.submissions.shift();
+  assert.equal(created,2);
+  assert.equal(analysis().length,1);
+  assert.equal(f.get('ai-result').dataset.photoMode,'ai');
+  await f.get('ai-clear').emit('click');
+  assert.equal(f.get('ai-result').hidden,true);
+  assert.equal(f.urls.size,0);
+  assert.equal(f.timers.size,0);
 });
