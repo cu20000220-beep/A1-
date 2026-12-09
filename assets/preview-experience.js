@@ -30,8 +30,31 @@
     document.addEventListener('a1:analysis-cleared',clear);window.addEventListener('pagehide',clear);
     document.addEventListener('a1:language-changed',()=>{if(shown)render();});
   }
-  const prefix='a1:preview-analysis:';
-  function purgeTransfers() { try{for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key.startsWith(prefix))sessionStorage.removeItem(key);}}catch{/* No storage fallback to network. */} }
+  const prefix='a1:preview-analysis:', transferLifetime=60000, validNonce=/^[a-f0-9]{32}$/;
+  function readTransfer(raw,now) {
+    try{
+      const value=JSON.parse(raw);
+      if(!value||Object.keys(value).sort().join(',')!=='createdAt,expiresAt,metrics,origin'||value.origin!==location.origin
+        ||!Number.isSafeInteger(value.createdAt)||!Number.isSafeInteger(value.expiresAt)||value.createdAt>now
+        ||value.expiresAt!==value.createdAt+transferLifetime||value.expiresAt<=now||!validMetrics(value.metrics))return null;
+      return value;
+    }catch{return null;}
+  }
+  function purgeTransfers(expiredOnly=false) {
+    try{
+      const now=Date.now();
+      for(let i=sessionStorage.length-1;i>=0;i--){
+        const key=sessionStorage.key(i);
+        if(!key?.startsWith(prefix))continue;
+        if(!expiredOnly||!validNonce.test(key.slice(prefix.length))||!readTransfer(sessionStorage.getItem(key),now))sessionStorage.removeItem(key);
+      }
+    }catch{/* No storage fallback to network. */}
+  }
+  // The departing page's timer may be suspended. Sweep on entry and when
+  // restoring a tab without consuming a fresh token before the stylist opens.
+  purgeTransfers(true);
+  window.addEventListener('pageshow',e=>{if(e.persisted)purgeTransfers(true);});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')purgeTransfers(true);});
   function mountBridge() {
     const button=document.querySelector('#stylist-analysis-open');if(!button)return;
     const label=node('label');label.className='preview-transfer-consent';const consent=node('input');consent.type='checkbox';consent.id='preview-transfer-consent';const caption=node('span');tx(caption,'transfer');label.append(consent,caption);button.before(label);tx(button,'open');
@@ -45,8 +68,8 @@
       if(!validMetrics(metrics)){tx(status,'consentNeeded');return;}
       try{
         purgeTransfers();const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
-        const now=Date.now();sessionStorage.setItem(prefix+nonce,JSON.stringify({origin:location.origin,createdAt:now,expiresAt:now+60000,metrics:{...metrics}}));
-        setTimeout(()=>{try{sessionStorage.removeItem(prefix+nonce);}catch{}},60000);
+        const now=Date.now();sessionStorage.setItem(prefix+nonce,JSON.stringify({origin:location.origin,createdAt:now,expiresAt:now+transferLifetime,metrics:{...metrics}}));
+        setTimeout(()=>{try{sessionStorage.removeItem(prefix+nonce);}catch{}},transferLifetime);
         url.hash='preview-analysis='+nonce;navigating=true;location.assign(url.href);
       }catch{navigating=false;purgeTransfers();tx(status,'storageError');}
     });
@@ -59,12 +82,11 @@
     const nonce=new URLSearchParams(location.hash.slice(1)).get('preview-analysis');
     if(!nonce)return;
     history.replaceState(null,'',location.pathname+location.search);
+    if(!validNonce.test(nonce))return;
     try{
       const raw=sessionStorage.getItem(prefix+nonce);sessionStorage.removeItem(prefix+nonce);purgeTransfers();
-      if(!/^[a-f0-9]{32}$/.test(nonce))return;
-      const value=JSON.parse(raw),now=Date.now();
-      if(!value||Object.keys(value).sort().join(',')!=='createdAt,expiresAt,metrics,origin'||value.origin!==location.origin
-        ||!Number.isSafeInteger(value.createdAt)||!Number.isSafeInteger(value.expiresAt)||value.createdAt>now||value.expiresAt!==value.createdAt+60000||value.expiresAt<=now||!validMetrics(value.metrics))throw new Error();
+      const value=readTransfer(raw,Date.now());
+      if(!value)throw new Error();
       const form=document.querySelector('#stylist-form');for(const key of ['shoulderHipRatio','legTorsoRatio']){form.elements[key].step='any';form.elements[key].value=String(value.metrics[key]);}
       document.querySelector('#stylist-analysis-consent').checked=false;document.querySelector('.stylist-analysis').open=true;
       const note=document.querySelector('#stylist-analysis-imported');note.hidden=false;tx(note,'imported');

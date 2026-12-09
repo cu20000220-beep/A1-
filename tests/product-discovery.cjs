@@ -177,3 +177,17 @@ test('type, free-text name, and ambiguous sleeve labels do not establish sleeve 
   assert.equal(result.excluded[0].reason,'sleeve_unconfirmed');
  }
 });
+
+test('explicit unisex excludes unlike and unconfirmed observations, other collection behavior is unchanged',()=>{
+ const rows=['men','women','unisex','unknown'].map((gender,i)=>{
+  const url='https://www.musinsa.com/products/'+(7000+i);
+  return row({gender,id:'COLLECTION-'+gender,productUrl:url,sourceUrl:url});
+ });
+ const ids=query=>D.search(snapshot(rows),query,{now}).candidates.map(r=>r.product.gender).sort();
+ assert.deepEqual(ids('공용 검정 슬랙스'),['unisex']);
+ assert.deepEqual(ids('unisex black slacks'),['unisex']);
+ assert.deepEqual(ids('여성 검정 슬랙스'),['unisex','unknown','women']);
+ assert.deepEqual(ids('검정 슬랙스'),['men','unisex','unknown','women']);
+ assert.equal(Q.describe(Q.parse('공용 검정 슬랙스'),'en').collection,'Unisex');
+ assert.match(Q.term(Q.parse('공용 검정 슬랙스'),'ko'),/^유니섹스/);
+});

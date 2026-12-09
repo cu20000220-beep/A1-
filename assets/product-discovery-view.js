@@ -163,6 +163,24 @@
  const warningLabels={color_unconfirmed:'색상 미확인',collection_unconfirmed:'컬렉션 미확인',fit_unconfirmed:'핏 정보 미확인',size_unconfirmed:'사이즈 미확인',style_unconfirmed:'스타일 세부 정보 미확인',occasion_unconfirmed:'용도 정보 미확인',observation_stale:'확인 후 24시간 경과 · 판매처 재확인 필요'};
  const visibleWarnings=new Set(['color_unconfirmed','collection_unconfirmed','fit_unconfirmed','size_unconfirmed']);
  const fitLabels={semiwide:'세미와이드',oversized:'오버사이즈',relaxed:'여유핏',wide:'와이드핏',straight:'일자 실루엣',slim:'슬림핏',regular:'레귤러핏'};
+ // Only reasons based on logged conditions or seller evidence. Advice and
+ // profile numbers are deliberately not copied into a later chat answer.
+ function explanation(row,conditions){
+  const mapped={color_match:'color_matches',listed_size_match:'size_matches',fit_match:'fit_matches',
+   collection_match:'collection_matches',occasion_match:'purpose_label_matches',style_match:'style_label_matches'};
+  const allowed=new Set(['type_matches','category_matches','color_matches','size_matches','sleeve_matches','fit_matches','collection_matches','purpose_label_matches','style_label_matches']);
+  const list=new Set((row.reasons||[]).map(code=>mapped[code]||code).filter(code=>allowed.has(code)));
+  const out=[];
+  const labels=window.A1ShoppingQuery?.describe(conditions,I.language);
+  for(const code of list){
+   const value={color_matches:labels?.color,sleeve_matches:labels?.sleeve,size_matches:conditions.size,fit_matches:labels?.fit,collection_matches:labels?.collection}[code];
+   out.push(value?I.t(reasonLabels[code])+': '+value:I.t(reasonLabels[code]));
+  }
+  // Do not imply that every matching card satisfies the size when its
+  // seller omitted it; the observed matcher can show such candidates.
+  if(conditions.size&&!list.has('size_matches'))out.push(I.t(warningLabels.size_unconfirmed));
+  return Object.freeze({name:row.product.name,reasons:Object.freeze(out),expiresAt:row.product.expiresAt||null});
+ }
  function summarize(row){
   const {name,retailerName,currency,fit,material,checkedAt}=row.product;
   return Object.freeze({name,retailerName,price:D.priceAmount(row.product),currency,fit:fitLabels[fit],material,checkedAt,proportionReasons:row.proportionReasons||[]});
@@ -297,7 +315,8 @@
   if(!conditions||typeof conditions!=='object'||Array.isArray(conditions))return false;
   const defaults={type:'clothing',category:'all',color:'any',fit:'any',purpose:'any',season:'any',sleeve:'any',style:'all',gender:'all',occasion:'all'};
   // Size and budget refine clothing requests without identifying what to show.
-  return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value);
+  // A unisex label alone is not enough to list every unisex garment.
+  return Object.entries(defaults).some(([key,value])=>typeof conditions[key]==='string'&&conditions[key].trim()!==''&&conditions[key]!==value&&!(key==='gender'&&conditions[key]==='unisex'));
  }
  function create(target,{showImages=true,requireProportionEvidence=false,includeApproved=false,compareObserved=false,cardOnly=false,pageSize=Infinity,onSettled=null}={}){
   if(!target||target.dataset.discoveryView)return null;
@@ -721,7 +740,8 @@
     reported=Object.freeze({
      state:'ready',count:ranked.length,unconfirmed:budgetUnconfirmed.length,
      productUrls:Object.freeze([...ranked,...budgetUnconfirmed].map(row=>row.product.productUrl)),
-     products:Object.freeze(ranked.slice(0,3).map(summarize))
+     products:Object.freeze(ranked.slice(0,3).map(summarize)),
+     ...(cardOnly?{explanations:Object.freeze(ranked.slice(0,2).map(row=>explanation(row,last)))}:{})
     });
     target.dataset.state='ready';target.dataset.count=String(candidates.length);target.dataset.snapshotCount=String(result.snapshotCount);
     const partial=observed.status==='rejected'||registered.status==='rejected';
@@ -748,7 +768,7 @@
     if(showImages&&(candidates.length||budgetUnconfirmed.length))decorateImages(data,token,refresh,!approved.length);
     notifySettled();
     return true;
-   }catch{if(disposed||token!==revision)return false;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,cardOnly?'상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=cardOnly;notifySettled();return false;}
+   }catch{if(disposed||token!==revision)return false;reported=null;target.dataset.state='error';officialGroup.replaceChildren();unknown.replaceChildren();I.setText(status,cardOnly?'상품 정보를 불러오지 못했습니다. 다시 시도해 주세요.':'상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.');retry.hidden=false;fallback.hidden=cardOnly;notifySettled();return false;}
   }
   function clear(){selected.clear();comparisonCards.clear();comparison.replaceChildren();comparison.hidden=true;revision++;last=lastProfile=reported=null;lastPreferences={};lastExcluded=[];lastIncludeOutfit=false;target.hidden=true;target.dataset.state='cleared';delete target.dataset.count;delete target.dataset.snapshotCount;guide.replaceChildren();guide.hidden=true;outfitGroup.replaceChildren();outfitGroup.hidden=true;approvedGroup.replaceChildren();approvedGroup.hidden=true;officialGroup.replaceChildren();officialGroup.hidden=true;unknown.replaceChildren();unknown.hidden=true;clearFeedback();delete target.dataset.imageState;delete target.dataset.imageCount;retry.hidden=true;resetFallback();}
   function dispose(){clear();disposed=true;document.removeEventListener('a1:language-changed',language);window.removeEventListener('pagehide',clear);}
