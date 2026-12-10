@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -558,6 +559,7 @@ async function verify(browser, width, height, lang, fixture) {
 
     await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
     await page.locator('#ai-analyze').click();
+    await confirmAnalysisCrop(page);
     await page.waitForFunction(() => !document.querySelector('#ai-result').hidden);
     if (realPose) assert.ok(requests.some(value => /pose_solution_packed_assets\.data$|pose_landmark_lite\.tflite$/.test(value)));
     assert.equal(await page.locator('#shopping-analysis-consent').isChecked(), false);

@@ -57,17 +57,33 @@ test('only recent, explicit stock evidence confirms current product availability
  assert.equal(D.currentlyAvailable(undefined,{now}),false);
 });
 
-test('product recommendation preserves fit ranking and exact URL without requiring inventory',()=>{
+test('recent sellout excludes the exact option; unknown and earlier stock records keep their URLs',()=>{
  const stocks=['unknown','out_of_stock','in_stock',undefined];
  const rows=stocks.map((stock,i)=>{
   const productUrl=`https://www.musinsa.com/products/${100+i}`;
-  return row({id:`PRIVATE-STOCK-${i}`,productUrl,sourceUrl:productUrl,stock});
+  return row({id:`PRIVATE-STOCK-${i}`,productUrl,sourceUrl:productUrl,stock,...(i===2?{checkedAt:now-86400000}:{})});
  });
  const result=D.search(snapshot(rows),'남성 검정 와이드 슬랙스',{now});
- assert.deepEqual(result.candidates.map(candidate=>candidate.product.productUrl),rows.map(product=>product.productUrl));
- assert.deepEqual(result.candidates.map(candidate=>candidate.product.stock),['unknown','out_of_stock','in_stock','unknown']);
- assert.ok(result.candidates.every(candidate=>candidate.warnings.every(code=>!code.includes('stock'))));
- assert.deepEqual(result.excluded,[]);
+ assert.deepEqual(result.candidates.map(candidate=>candidate.product.productUrl),[rows[0],rows[3],rows[2]].map(product=>product.productUrl));
+ assert.deepEqual(result.candidates.map(candidate=>candidate.availability),['unknown','unknown','stale']);
+ assert.equal(result.excluded.length,1);
+ assert.equal(result.excluded[0].product.productUrl,rows[1].productUrl);
+ assert.equal(result.excluded[0].reason,'out_of_stock');
+});
+
+test('a previous price cannot confirm or reject a budget, and its exact purchase URL is retained',()=>{
+ for(const price of [40000,75000]){
+  const product=row({price,checkedAt:now-86400000,stock:'out_of_stock'});
+  const result=D.search(snapshot([product]),'남성 검정 슬랙스 5만원 이하',{now});
+  assert.equal(result.candidates.length,0);
+  assert.equal(result.excluded.length,0);
+  const [previous]=result.budgetUnconfirmed;
+  assert.equal(previous.product.productUrl,product.productUrl);
+  assert.equal(previous.product.price,price);
+  assert.ok(previous.warnings.includes('budget_price_stale'));
+  assert.ok(!previous.reasons.includes('observed_price_within_budget'));
+  assert.equal(previous.availability,'stale');
+ }
 });
 
 test('known category, collection, color and fit mismatches are not silently relaxed',()=>{
@@ -148,4 +164,46 @@ test('reviewed 29CM shirt measurements stay tied to their exact retailer items w
   assert.equal(match.product.imageUrl,null);
   assert.equal(match.canFit,false);
  }
+});
+
+test('real catalog cannot recommend or fit a short sleeve for a long sleeve request',()=>{
+ const catalog=require('../assets/observed-products.json'),opts={now:catalog.observedAt+1000};
+ const search=message=>D.search(catalog,message,opts);
+ for(const message of ['검정 긴팔 티셔츠 XL','검정 긴소매 티셔츠 XL','black long-sleeve T-shirt XL']){
+  const result=search(message);
+  assert.equal(result.candidates.length,0,message);assert.equal(result.budgetUnconfirmed.length,0,message);
+  assert.ok(result.excluded.some(({product,reason})=>product.id.startsWith('wikimedia-144573623-')&&reason==='sleeve_mismatch'));
+ }
+ for(const message of ['검정 반팔 티셔츠 XL','black short-sleeve T-shirt XL']){
+  const {candidates}=search(message);assert.equal(candidates.length,3);
+  const {product,reasons}=candidates.find(({product})=>product.variantId==='330289201');
+  assert.equal(new URL(product.productUrl).searchParams.get('variant'),'330289201');
+  assert.ok(reasons.includes('sleeve_matches'));
+ }
+ assert.deepEqual(search('흰 긴팔 셔츠').candidates.map(({product})=>product.id),['29cm-3423465']);
+ assert.equal(search('흰 반팔 셔츠').candidates.length,0);
+ assert.equal(search('흰 셔츠').candidates.length,3);
+});
+
+test('type, free-text name, and ambiguous sleeve labels do not establish sleeve length',()=>{
+ const base={type:'tshirt',category:'tops',name:'Long-sleeve T-shirt title not reviewed as sleeve evidence'};
+ for(const observedFeatures of [[],['긴팔과 반팔'],['반팔','긴소매']]){
+  const result=D.search(snapshot([row({...base,observedFeatures})]),'black long-sleeve T-shirt',{now});
+  assert.equal(result.candidates.length,0);
+  assert.equal(result.excluded[0].reason,'sleeve_unconfirmed');
+ }
+});
+
+test('explicit unisex excludes unlike and unconfirmed observations, other collection behavior is unchanged',()=>{
+ const rows=['men','women','unisex','unknown'].map((gender,i)=>{
+  const url='https://www.musinsa.com/products/'+(7000+i);
+  return row({gender,id:'COLLECTION-'+gender,productUrl:url,sourceUrl:url});
+ });
+ const ids=query=>D.search(snapshot(rows),query,{now}).candidates.map(r=>r.product.gender).sort();
+ assert.deepEqual(ids('공용 검정 슬랙스'),['unisex']);
+ assert.deepEqual(ids('unisex black slacks'),['unisex']);
+ assert.deepEqual(ids('여성 검정 슬랙스'),['unisex','unknown','women']);
+ assert.deepEqual(ids('검정 슬랙스'),['men','unisex','unknown','women']);
+ assert.equal(Q.describe(Q.parse('공용 검정 슬랙스'),'en').collection,'Unisex');
+ assert.match(Q.term(Q.parse('공용 검정 슬랙스'),'ko'),/^유니섹스/);
 });

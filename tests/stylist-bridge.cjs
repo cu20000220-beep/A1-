@@ -23,7 +23,7 @@ async function ready(page, ratios = { shoulderHipRatio: 1.12, legTorsoRatio: 1.5
 
 (async () => {
   const requests = [], errors = []; let actualStylist = false;
-  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.json': 'application/json' };
   const server = createServer(async (incoming, outgoing) => {
     try {
       const url = new URL(incoming.url, `http://${incoming.headers.host}`);
@@ -123,19 +123,32 @@ async function ready(page, ratios = { shoulderHipRatio: 1.12, legTorsoRatio: 1.5
     // Confirm that the production child UI consumes the same broker contract
     // while leaving both independent sharing choices unchecked.
     actualStylist = true;
-    await ready(page);
+    await ready(page, { shoulderHipRatio: 1.78, legTorsoRatio: 1.41 });
     const [consultation] = await Promise.all([context.waitForEvent('page'), page.locator('#stylist-analysis-open').click()]);
     consultation.on('pageerror', error => errors.push(error.message));
     await consultation.waitForLoadState();
-    await consultation.waitForFunction(() => document.querySelector('[name=shoulderHipRatio]').value === '1.12');
-    assert.equal(await consultation.locator('[name=legTorsoRatio]').inputValue(), '1.55');
+    await consultation.waitForFunction(() => document.querySelector('[name=shoulderHipRatio]').value === '1.78');
+    assert.equal(await consultation.locator('[name=legTorsoRatio]').inputValue(), '1.41');
+    assert.equal(await consultation.locator('.stylist-analysis').getAttribute('open'), '');
     assert.equal(await consultation.locator('#stylist-analysis-consent').isChecked(), false);
     assert.equal(await consultation.locator('#stylist-external-consent').isChecked(), false);
     assert.equal(await consultation.locator('[name=shoulderHipRatio]').isDisabled(), true);
     assert.equal(new URL(consultation.url()).hash, '', 'The one-use nonce is removed after capture');
+    const findShirts = async () => {
+      await consultation.locator('#stylist-message').fill('흰 셔츠 추천해줘');
+      await consultation.locator('#stylist-send').click();
+      const result = consultation.locator('[data-stylist-discovery]').last();
+      const first = result.locator('a[href^="https://www.29cm.co.kr/products/"]').first();
+      await first.waitFor({ state: 'visible' });
+      return first.getAttribute('href');
+    };
+    assert.match(await findShirts(), /3487996$/);
+    await consultation.locator('#stylist-analysis-consent').check();
+    assert.match(await findShirts(), /4358576$/);
     await page.evaluate(() => document.dispatchEvent(new Event('a1:analysis-cleared')));
     await consultation.waitForFunction(() => document.querySelector('[name=shoulderHipRatio]').value === '');
     assert.equal(await consultation.locator('[name=legTorsoRatio]').inputValue(), '');
+    assert.equal(await consultation.locator('[data-stylist-discovery]').count(), 0);
     assert.equal(await consultation.locator('#stylist-analysis-consent').isChecked(), false);
     assert.deepEqual(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })), before);
     assert.deepEqual(errors, []);

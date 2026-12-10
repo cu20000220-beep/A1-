@@ -231,7 +231,7 @@ function drawBody(shape,view,before=null){
  return canvas;
 }
 
-export function mountEstimatedAvatar(target,I){
+export function mountEstimatedAvatar(target,I,{onWaistChange=()=>{}}={}){
  const strings={
   '추정 체형 아바타 · 2D':'Estimated body avatar · 2D',
   '정면 사진의 관절 위치와 확인 가능한 옷 윤곽에서 추정합니다. 피부 경계나 실측을 알 수 없으며 체형 스캔 결과가 아닙니다.':'Uses front-photo joint positions and visible clothing outlines where available. This is a body-shape estimate, not a scan or measurement of the body under clothing.',
@@ -254,6 +254,7 @@ export function mountEstimatedAvatar(target,I){
   '측면 사진을 확인하는 중입니다.':'Checking the side photo.',
   '측면 사진 지우기':'Remove side photo',
   '키와 부위별 치수 보정':'Height and regional corrections',
+  '직접 입력한 정면 허리 너비는 MODEL A/B 2D 피팅 인물에도 제한된 범위로 반영됩니다. 허리둘레나 실제 의류 핏은 계산하지 않으며, 다른 부위 보정은 추정 아바타에만 적용됩니다.':'Entered front waist width also adjusts the MODEL A/B 2D fitting character within a limited range. It does not calculate waist circumference or actual garment fit. Other regional corrections apply only to the estimated avatar.',
   '키를 입력하면 알고 있는 부위의 가로 너비와 길이를 cm로 직접 입력할 수 있습니다.':'Enter height to use any known straight widths or lengths in cm.',
   '키 (cm)':'Height (cm)',
   '치수 적용':'Apply corrections',
@@ -309,7 +310,9 @@ export function mountEstimatedAvatar(target,I){
  const reset=text('button','치수 지우기');reset.type='button';
  const status=text('p');status.id='avatar-correction-status';status.setAttribute('role','status');
  correctionDetails.append(text('summary','키와 부위별 치수 보정'),
-  text('p','키를 입력하면 알고 있는 부위의 가로 너비와 길이를 cm로 직접 입력할 수 있습니다.'),fieldset,apply,reset,status);
+  text('p','키를 입력하면 알고 있는 부위의 가로 너비와 길이를 cm로 직접 입력할 수 있습니다.'),
+  text('p','직접 입력한 정면 허리 너비는 MODEL A/B 2D 피팅 인물에도 제한된 범위로 반영됩니다. 허리둘레나 실제 의류 핏은 계산하지 않으며, 다른 부위 보정은 추정 아바타에만 적용됩니다.'),
+  fieldset,apply,reset,status);
  const evidence=text('details'),facts=text('dl');
  evidence.append(text('summary','적용한 관찰·치수·추정 기준'),
   text('p','비율(%)은 사진에서 환산한 키 대비 값입니다. 키를 입력해도 사진의 추정값이 실측값으로 바뀌지는 않습니다.'),facts);
@@ -415,14 +418,18 @@ export function mountEstimatedAvatar(target,I){
   for(const [key,value] of Object.entries(next)){
    if(!finite(value/nextHeight,regions[key][3],regions[key][4])){invalid(controls.get(key));return;}
   }
-  height=nextHeight;corrections=next;I.setText(status,'');draw();
+  height=nextHeight;corrections=next;I.setText(status,'');draw();onWaistChange();
  });
  reset.addEventListener('click',()=>{
   for(const input of controls.values()){input.value='';input.removeAttribute('aria-invalid');}
-  height=null;corrections={};compare.checked=false;I.setText(status,'');draw();
+  height=null;corrections={};compare.checked=false;I.setText(status,'');draw();onWaistChange();
  });
  document.addEventListener('a1:language-changed',draw);
  return Object.freeze({
+  frontWaistRatio(){
+   const ratio=corrections.waist/height;
+   return front&&finite(ratio,regions.waist[3],regions.waist[4])?ratio:null;
+  },
   show(source,widths){
    if(!source||!Number.isFinite(source.width)||!Number.isFinite(source.height)||source.width<=1||source.height<=1||source.dataset?.referenceMode!=='ai'){clear();return;}
    const incomingPoints=Array.isArray(source.fittingLandmarks)?source.fittingLandmarks:null;

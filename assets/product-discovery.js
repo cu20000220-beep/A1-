@@ -44,12 +44,19 @@
  const fleeceLabels=['플리스','기모','플리스 안감','기모 안감','fleece','fleece lined','brushed lining'];
  const cardiganFeatures=['카디건','가디건','여성 카디건','여성 가디건','남성 카디건','남성 가디건','cardigan'];
  const shortSleeveFeatures=['반소매','반팔','짧은 소매','short sleeve','short sleeves'];
+ const longSleeveFeatures=['긴소매','긴팔','long sleeve','long sleeves'];
  const fiberLabel=/^(면|코튼|폴리에스터|나일론|울|양모|린넨|리넨|레이온|스판덱스|cotton|polyester|nylon|wool|linen|rayon|spandex|elastane)\s*(\d{1,3}(?:\.\d{1,2})?)\s*%$/i;
  const measures=['chest','waist','hips','inseam','shoulders','length'];
  const fail=code=>{throw TypeError(code);};
  const record=(value,fields)=>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!fields.includes(key)))fail('discovery_fields_invalid');};
  const text=(value,max)=>{if(typeof value!=='string'||!value.trim()||value.length>max||/[\u0000-\u001f<>]/u.test(value))fail('discovery_text_invalid');return value.trim().normalize('NFC');};
  const time=(value,now)=>{if(!Number.isSafeInteger(value)||value<=0||value>now)fail('discovery_time_invalid');return value;};
+ const recentObservation=(product,now)=>Number.isSafeInteger(now)&&Number.isSafeInteger(product?.checkedAt)
+  &&product.checkedAt>0&&product.checkedAt<=now&&now-product.checkedAt<24*3600000;
+ function stockEvidence(product,{now=Date.now()}={}){
+  if(product?.stock!=='in_stock'&&product?.stock!=='out_of_stock')return 'unknown';
+  return recentObservation(product,now)?product.stock:'stale';
+ }
  const knownChoice=value=>value!==null&&value!=='any';
  const foldLabel=value=>value.normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/g,' ');
  function material(value,features){
@@ -69,9 +76,11 @@
   const present=Q.SEASONS.filter(season=>allSeasonLabels.some(label=>labels.has(label))||explicitSeasons[season].some(label=>labels.has(label)));
   return present.length?Object.freeze(present):null;
  }
- function sizeChart(value,sizes){
+ function sizeChart(value,sizes,wikimedia){
   if(value==null)return null;
-  record(value,['unit','kind','rows']);
+  record(value,['unit','kind','rows','reference']);
+  const reference=value.reference;
+  if(reference!==undefined&&(!wikimedia||reference!=='anvil-980-2019'||value.kind!=='garment'))fail('discovery_size_chart_invalid');
   if(value.unit!=='cm'||!['garment','body','unknown'].includes(value.kind)||!Array.isArray(value.rows)||value.rows.length>30||value.kind==='unknown'&&value.rows.length)fail('discovery_size_chart_invalid');
   const used=new Set();
   const rows=value.rows.map(row=>{
@@ -80,10 +89,11 @@
    if(!sizes.includes(size)||used.has(size))fail('discovery_size_chart_invalid');
    used.add(size);
    const dimensions=Object.entries(row).filter(([name])=>name!=='size');
+   if(reference&&dimensions.some(([name])=>name!=='length'))fail('discovery_size_chart_invalid');
    if(!dimensions.length||dimensions.some(([,n])=>!Number.isFinite(n)||n<=0||n>300))fail('discovery_size_chart_invalid');
    return Object.freeze({size,...Object.fromEntries(dimensions)});
   });
-  return rows.length?Object.freeze({unit:'cm',kind:value.kind,rows:Object.freeze(rows)}):null;
+  return rows.length?Object.freeze({unit:'cm',kind:value.kind,...(reference?{reference}:{}),rows:Object.freeze(rows)}):null;
  }
  const groovendPilot=Object.freeze({url:'https://groovend.com/product/%EC%89%90%EB%A5%B4%ED%8C%8C-%ED%95%98%EC%9D%B4%EB%84%A5-%EC%A7%91%EC%97%85-%EC%9E%90%EC%BC%93/456/?item_code=P00000RO000F',id:'groovend-456-P00000RO000F',variantId:'P00000RO000F',color:'black',offerSize:'Free(95~105)'});
  // Only options observed in the official product JSON are permitted. A
@@ -97,11 +107,16 @@
   id:'wikimedia-144573623-'+variantId,variantId,color:'black',offerSize,
   familyId:'wikimedia-144573623',offerColor:'Black'
  }));
- const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,Object.freeze({
-  url:'https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762',
-  id:'wikimedia-93069306-217722762',variantId:'217722762',color:'blue',offerSize:'Medium',
+ const wikimediaRoyalVariants=[
+  ['217722762','Medium'],['217722760','Small'],['217722764','Large'],
+  ['217722766','X-Large'],['217722768','2X-Large'],['17772041733','3X-Large'],
+  ['40323512303702','4X-Large']
+ ].map(([variantId,offerSize])=>Object.freeze({
+  url:'https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant='+variantId,
+  id:'wikimedia-93069306-'+variantId,variantId,color:'blue',offerSize,
   familyId:'wikimedia-93069306',offerColor:'Royal blue'
- })]);
+ }));
+ const wikimediaVariants=Object.freeze([...wikimediaBlackVariants,...wikimediaRoyalVariants]);
  const wikimediaPilot=wikimediaVariants[0];
  const wikimediaVariant=url=>wikimediaVariants.find(variant=>variant.url===url)||null;
  const familyKey=product=>wikimediaVariant(product.productUrl)?.familyId||product.productUrl;
@@ -143,7 +158,7 @@
    if(!Array.isArray(value.sizes)||value.sizes.length>30||!Array.isArray(value.observedFeatures)||value.observedFeatures.length>30)fail('discovery_list_invalid');
    const checkedAt=time(value.checkedAt,now);if(checkedAt>observedAt)fail('discovery_time_invalid');
    const sizes=Object.freeze([...new Set(value.sizes.map(v=>text(v,30)))]),observedFeatures=Object.freeze([...new Set(value.observedFeatures.map(v=>text(v,100)))]);
-   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,stock,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes)};
+   const product={...value,name:text(value.name,160),brand:text(value.brand,80),retailerName:text(value.retailerName,100),priceNote:text(value.priceNote,500),sourceNote:text(value.sourceNote,800),sizes,observedFeatures,checkedAt,stock,material:material(value.material,observedFeatures),seasons:seasons(value.seasons,observedFeatures),sizeChart:sizeChart(value.sizeChart,sizes,wikimedia)};
    ids.add(product.id);urls.add(product.productUrl);return Object.freeze(product);
   }));
  }
@@ -153,11 +168,11 @@
  };
  function conditions(value){
   if(typeof value==='string')value=Q.parse(value);
-  record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size']);
-  const out={type:value.type??'clothing',category:value.category??'all',color:value.color??'any',gender:value.gender??'all',fit:value.fit??'any',budget:value.budget??null,currency:value.currency??'KRW',style:value.style??'all',purpose:value.purpose??'any',season:value.season??'any',occasion:value.occasion??'all',size:value.size??''};
-  if(!types.includes(out.type)||!['all',...categories].includes(out.category)||!colors.includes(out.color)||!['all','men','women'].includes(out.gender)||!fits.includes(out.fit)
+  record(value,['type','category','color','gender','fit','budget','currency','style','purpose','season','occasion','size','sleeve']);
+  const out={type:value.type??'clothing',category:value.category??'all',color:value.color??'any',gender:value.gender??'all',fit:value.fit??'any',budget:value.budget??null,currency:value.currency??'KRW',style:value.style??'all',purpose:value.purpose??'any',season:value.season??'any',occasion:value.occasion??'all',size:value.size??'',sleeve:value.sleeve??'any'};
+  if(!types.includes(out.type)||!['all',...categories].includes(out.category)||!colors.includes(out.color)||!['all','men','women','unisex'].includes(out.gender)||!fits.includes(out.fit)
    ||!['KRW','USD'].includes(out.currency)||out.budget!==null&&(!Number.isFinite(out.budget)||out.currency==='KRW'&&!Number.isSafeInteger(out.budget)||out.budget<0||out.budget>1e9)||!['all','minimal','casual','classic','streetwear'].includes(out.style)
-   ||!['any','work','event','sport','daily'].includes(out.purpose)||!['any',...Q.SEASONS].includes(out.season)||!['all','work','event','casual'].includes(out.occasion)||typeof out.size!=='string'||out.size.length>30)fail('discovery_conditions_invalid');
+   ||!['any','work','event','sport','daily'].includes(out.purpose)||!['any','short','long'].includes(out.sleeve)||!['any',...Q.SEASONS].includes(out.season)||!['all','work','event','casual'].includes(out.occasion)||typeof out.size!=='string'||out.size.length>30)fail('discovery_conditions_invalid');
   out.size=out.size.trim();
   return out;
  }
@@ -166,6 +181,14 @@
    ||type==='trousers'&&product.category==='bottoms'
    ||type==='knit'&&product.type==='cardigan'
    ||type==='cardigan'&&product.type==='knit'&&cardiganLabel.test(product.name);
+ }
+ // Match reviewed seller labels, not an assumption based on the garment type.
+ function observedSleeve(product){
+  if(!['tops','outerwear','dresses'].includes(product.category))return null;
+  const labels=new Set(product.observedFeatures.map(foldLabel));
+  const short=shortSleeveFeatures.some(value=>labels.has(value));
+  const long=longSleeveFeatures.some(value=>labels.has(value));
+  return short===long?null:short?'short':'long';
  }
  function purposeMatch(product,purpose,observedText){
   if(purpose==='any')return 0;
@@ -206,14 +229,19 @@
    const observedText=[product.name,...product.observedFeatures].join(' · ');
    const suitability=purposeMatch(product,purpose,observedText);
    const seasonEvidence=seasonMatch(product,p.season);
-   const stale=now-product.checkedAt>24*3600000;
-   const comparablePrice=product.currency===p.currency&&product.price!==null?priceAmount(product):null;
+   const sleeve=observedSleeve(product);
+   const stale=!recentObservation(product,now);
+   const availability=stockEvidence(product,{now});
+   const sameCurrency=product.currency===p.currency;
+   const comparablePrice=!stale&&sameCurrency&&product.price!==null?priceAmount(product):null;
    if(p.category!=='all'&&product.category!==p.category)reason='category_mismatch';
    else if(!typeMatches(product,p.type))reason='type_mismatch';
+   else if(p.sleeve!=='any'&&p.sleeve!==sleeve)reason=sleeve?'sleeve_mismatch':'sleeve_unconfirmed';
    else if(p.color!=='any'&&knownChoice(product.color)&&product.color!==p.color)reason='color_mismatch';
-   else if(p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
+   else if(p.gender==='unisex'?product.gender!=='unisex':p.gender!=='all'&&!['unisex','unknown',p.gender].includes(product.gender))reason='collection_mismatch';
    else if(p.fit!=='any'&&knownChoice(product.fit)&&product.fit!==p.fit)reason='fit_mismatch';
    else if(p.size&&product.sizes.length&&!product.sizes.some(s=>(normalizeSize?.(s)??s.toLowerCase())===(normalizeSize?.(p.size)??p.size.toLowerCase())))reason='size_mismatch';
+   else if(availability==='out_of_stock')reason='out_of_stock';
    else if(p.budget!==null&&comparablePrice!==null&&comparablePrice>p.budget)reason='over_observed_budget';
    else if(suitability<0)reason='purpose_not_supported';
    else if(p.season!=='any'&&!seasonEvidence)reason=product.seasons?'season_mismatch':'season_unconfirmed';
@@ -222,6 +250,7 @@
    let confirmed=0;
    if(p.type!=='clothing')reasons.push('type_matches');
    else if(p.category!=='all')reasons.push('category_matches');
+   if(p.sleeve!=='any'){reasons.push('sleeve_matches');confirmed++;}
    for(const [requested,known,match,unconfirmed] of [
     [p.color!=='any',knownChoice(product.color),'color_matches','color_unconfirmed'],
     [p.gender!=='all',product.gender!=='unknown','collection_matches','collection_unconfirmed'],
@@ -241,13 +270,13 @@
     warnings.push('occasion_unconfirmed');
    }
    if(product.price===null)warnings.push('price_unconfirmed');else{warnings.push('price_not_live');if(p.budget!==null&&comparablePrice!==null)reasons.push('observed_price_within_budget');}
-   if(p.budget!==null&&product.price!==null&&comparablePrice===null)warnings.push('budget_currency_unconfirmed');
+   if(p.budget!==null&&product.price!==null&&comparablePrice===null)warnings.push(sameCurrency?'budget_price_stale':'budget_currency_unconfirmed');
    if(stale)warnings.push('observation_stale');
    if(seasonEvidence)reasons.push(seasonEvidence.basis==='source-label'?'season_label_matches':'season_feature_hint');
    const matches=proportions?.evidence(product,profile)||[];
    const assessment=wardrobe?.assess(product,{conditions:p,preferences,profile,proportionReasons:matches,reasons,seasonEvidence});
    if(assessment?.excluded){excluded.push(Object.freeze({product,reason:assessment.excluded}));continue;}
-   const row=Object.freeze({product,reasons:Object.freeze(reasons),warnings:Object.freeze(warnings),canFit:false,
+   const row=Object.freeze({product,availability,reasons:Object.freeze(reasons),warnings:Object.freeze(warnings),canFit:false,
     ...(assessment?{suitability:assessment}:{}),
     ...(matches.length?{proportionReasons:Object.freeze(matches)}:{}),...(seasonEvidence?{seasonEvidence}:{})});
    const proportionCount=proportions?.weight(matches,{ignoreFit:p.fit!=='any'})||0;
@@ -257,12 +286,16 @@
   }
   // Sizes of one reviewed garment are options, not separate recommendations.
   // Filter sizes first so a requested XL keeps its own exact purchase URL.
-  const distinct=rows=>{
+  const distinct=(rows,preferPhotoOption=false)=>{
    const seen=new Set();
-   return rows.filter(row=>{const key=familyKey(row.product);if(seen.has(key))return false;seen.add(key);return true;});
+   // A size-neutral Royal recommendation should still open the established
+   // Medium demo. Never substitute it for a requested size or a filtered row.
+   const medium=preferPhotoOption&&!p.size?rows.find(row=>row.product.variantId==='217722762'):null;
+   return rows.filter(row=>{const key=familyKey(row.product);if(seen.has(key))return false;seen.add(key);return true;})
+    .map(row=>medium&&familyKey(row.product)===familyKey(medium.product)?medium:row);
   };
-  const selected=distinct(candidates.sort(rank).map(item=>item.row));
-  const unconfirmed=distinct(budgetUnconfirmed.sort(rank).map(item=>item.row));
+  const selected=distinct(candidates.sort(rank).map(item=>item.row),true);
+  const unconfirmed=distinct(budgetUnconfirmed.sort(rank).map(item=>item.row),true);
   const present=new Set([...selected,...unconfirmed].map(row=>familyKey(row.product)));
   // When the requested option exists but exceeds the budget, report that
   // option's real constraint instead of a sibling's size mismatch.
@@ -271,8 +304,7 @@
   return Object.freeze({candidates:Object.freeze(selected),budgetUnconfirmed:Object.freeze(unconfirmed),excluded:Object.freeze(rejected),snapshotCount:new Set(products.map(familyKey)).size});
  }
  function currentlyAvailable(product,{now=Date.now()}={}){
-  return Number.isSafeInteger(now)&&product?.stock==='in_stock'&&Number.isSafeInteger(product.checkedAt)
-   &&product.checkedAt>0&&product.checkedAt<=now&&now-product.checkedAt<24*3600000;
+  return stockEvidence(product,{now})==='in_stock';
  }
  return Object.freeze({wikimediaPilot,wikimediaVariants,wikimediaVariant,priceAmount,validateSnapshot,search,safeProductUrl,currentlyAvailable});
 });

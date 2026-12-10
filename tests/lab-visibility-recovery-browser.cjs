@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -18,7 +19,7 @@ try{for(const [width,height] of [[820,1180]])for(const lang of ['ko','en']){
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.Pose=class{setOptions(){}onResults(fn){this.result=fn;}async initialize(){}async reset(){}async close(){}async send(){const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:.99}));for(const[i,[x,y]]of Object.entries({11:[.3,.2],12:[.7,.2],23:[.36,.45],24:[.64,.45],25:[.36,.65],26:[.64,.65],27:[.36,.9],28:[.64,.9]}))points[i]={x,y,visibility:.99};this.result({poseLandmarks:points});}};});
  await page.goto(origin+'/#ai-studio',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),lang);
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  await page.locator('#lab-open-recommend').click();await page.waitForSelector('#lab-root:not([hidden])');
  await page.locator('#lab-preferences [name=currency]').selectOption('USD');await page.locator('#lab-fixtures').tap();assert.equal(await page.locator('.lab-card').count(),0);
  assert.match(await page.locator('#lab-products').innerText(),/KRW/);assert.equal(await page.locator('#lab-show-all').isVisible(),true);

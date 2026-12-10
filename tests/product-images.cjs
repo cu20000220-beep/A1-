@@ -280,7 +280,7 @@ test('public photograph options retain byte identity, per-option expiry and exac
   assert.equal(M.fittingProduct(altered,facts,xl.id,{now}),null);
  }
  assert.equal(D.safeProductUrl(xl.productUrl+'&email=private@example.test'),false);
- assert.equal(D.safeProductUrl(blue.productUrl.replace('217722762','217722760')),false,'unreviewed blue options do not inherit a registry entry');
+ assert.equal(D.safeProductUrl(blue.productUrl.replace('217722762','217722761')),false,'unreviewed blue options do not inherit a registry entry');
  const expired=structuredClone(manifest);
  expired.products.find(row=>row.id===xl.id).productValidUntil=now+1;
  assert.equal(M.fittingProduct(expired,facts,xl.id,{now:now+1}),null);
@@ -321,4 +321,64 @@ test('photo credits name the selected size and historical photograph without a h
   assert.ok(!text.includes('Black/Small'));
   assert.equal(parts.find(value=>value?.textContent==='CC BY-SA 3.0').href,product.credit.licenseUrl);
  }
+});
+
+test('six new royal size options stay one family and do not inherit the Medium image',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const blue=facts.products.filter(row=>row.id.startsWith('wikimedia-93069306-'));
+ assert.equal(blue.length,7);
+ const base={type:'tshirt',color:'blue',currency:'USD'};
+ const neutral=D.search(facts,base,{now});
+ assert.equal(neutral.candidates.length,1);
+ for(const [size,id] of [['S','217722760'],['L','217722764'],['XL','217722766'],
+   ['2XL','217722768'],['3XL','17772041733'],['4XL','40323512303702']]){
+  const results=D.search(facts,{...base,size},{now});
+  assert.equal(results.candidates.length,1,size);
+  const product=results.candidates[0].product;
+  assert.equal(product.variantId,id);
+  assert.equal(new URL(product.productUrl).searchParams.get('variant'),id);
+  assert.equal(M.fittingProduct(manifest,facts,product.id,{now}),null);
+ }
+ const medium=D.search(facts,{...base,size:'M'},{now}).candidates[0].product;
+ assert.equal(medium.variantId,'217722762');
+ assert.ok(M.fittingProduct(manifest,facts,medium.id,{now}));
+ assert.equal(D.search(facts,{...base,color:'navy',size:'XL'},{now}).candidates.length,0);
+});
+
+test('seller garment length is tied to the exact Globe option without changing fitting authorization',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const products=D.validateSnapshot(facts,{now});
+ const sizes=new Map([['Small',70],['Medium',73],['Large',75],['X-Large',77],
+  ['2X-Large',81],['3X-Large',84]]);
+ for(const scheme of ['wikimedia-144573623-','wikimedia-93069306-']){
+  const group=products.filter(p=>p.id.startsWith(scheme));
+  assert.equal(group.length,7);
+  for(const p of group){
+   const length=sizes.get(p.offerSize);
+   if(length)assert.deepEqual(p.sizeChart,{unit:'cm',kind:'garment',reference:'anvil-980-2019',rows:[{size:p.offerSize,length}]});
+   else assert.equal(p.sizeChart,null,'there is no 4XL row in the linked sizing guide');
+  }
+ }
+ for(const id of ['wikimedia-144573623-330289201','wikimedia-93069306-217722762']){
+  const entry=M.fittingProduct(manifest,facts,id,{now});assert.ok(entry);
+  assert.match(entry.productUrl,new RegExp(id.match(/(\d+)$/)[1]+'$'));
+ }
+});
+
+test('reviewed automatic outline is limited to the original black image bytes and exact option',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ const black=manifest.products.filter(p=>p.id.startsWith('wikimedia-144573623-'));
+ assert.equal(black.length,7);
+ for(const {id} of black){
+  const entry=M.fittingProduct(manifest,facts,id,{now});
+  assert.equal(M.hasReviewedOutline(entry),true);
+  assert.equal(M.requiresManualOutline(entry),false);
+  assert.equal(M.hasReviewedOutline({...entry,sha256:'0'.repeat(64)}),false);
+  assert.equal(M.hasReviewedOutline({...entry,id:'other-variant'}),false);
+ }
+ const royal=M.fittingProduct(manifest,facts,'wikimedia-93069306-217722762',{now});
+ assert.equal(M.hasReviewedOutline(royal),false);
+ assert.equal(M.requiresManualOutline(royal),true);
+ assert.equal(M.requiresManualOutline({...royal,imageKind:'isolated-garment'}),false);
+ assert.equal(M.fittingProduct(manifest,facts,'wikimedia-93069306-217722766',{now}),null);
 });

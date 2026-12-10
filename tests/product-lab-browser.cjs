@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -19,7 +20,7 @@ try{for(const width of [390,820])for(const lang of ['ko','en']){
  await page.goto(origin+'/product-lab',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),lang);
  assert.equal(await page.locator('#lab-root').isVisible(),true);assert.equal(await page.locator('.lab-card').count(),0);
  await page.locator('#lab-fixtures').click();assert.equal(await page.locator('.lab-card').count(),3);await page.locator('[data-lab-select=LAB-A]').click();await page.locator('#lab-fit').click();assert.equal(await page.locator('#lab-fit-canvas').isVisible(),false);
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  assert.equal(await page.locator('#lab-body-consent').isChecked(),false);assert.equal(await page.locator('#lab-body-consent').isEnabled(),true);
  await page.locator('#lab-preferences [name=style]').selectOption('classic');await page.locator('#lab-preferences [name=color]').selectOption('navy');await page.locator('#lab-preferences [name=size]').fill('M');await page.locator('#lab-preferences [name=occasion]').selectOption('work');await page.locator('[name=avoid][value=logos]').check();await page.locator('#lab-body-consent').check();
  await page.locator('#lab-fixtures').click();assert.equal(await page.locator('.lab-card').count(),2);assert.equal(await page.locator('.lab-card').first().getAttribute('data-lab-product'),'LAB-A');

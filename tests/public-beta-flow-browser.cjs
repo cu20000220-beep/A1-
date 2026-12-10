@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // PRIVATE release-preparation transport tests. Every browser request is routed
 // locally, including the exact Production hostname. This never contacts Pages,
 // a retailer, a CDN, a provider, an auth service or a database. Garment rasters
@@ -190,7 +191,7 @@ async function ready(page,{free=true}={}){
  else{assert.equal(await page.evaluate(()=>typeof A1PublicBeta),'undefined');assert.equal(await page.evaluate(()=>__betaReady),0);}
 }
 async function search(page){await page.locator('#shopping-query').fill(query);await page.locator('#shopping-search-form button').click();await page.waitForFunction(()=>document.querySelector('#shopping-discovery')?.dataset.state==='ready');assert.equal(await page.locator('#shopping-discovery [data-discovery-id]').count(),2);}
-async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(dist,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
+async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(dist,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
 function card(page){return page.locator('#shopping-discovery [data-discovery-id="'+id+'"]');}
 async function finishOutline(page){
  const preview=page.locator('#lab-garment-photo-preview'),bounds=await preview.boundingBox();
@@ -252,6 +253,7 @@ async function startEmbeddedPhoto(trial,{throughNavigation=false,open3D=true}={}
  assert.ok(!trial.calls.some(call=>new URL(call.url).pathname.endsWith('.glb')),'no model download before the visitor starts fitting');
  await photo.locator('#ai-photo').setInputFiles(path.join(dist,'assets/photos/man.jpg'));
  await photo.locator('#ai-analyze-fit').click();
+  await confirmAnalysisCrop(page);
  await studio.locator('#avatar-recommendation-results[data-state="ready"]').waitFor();
  assert.ok(!trial.calls.some(call=>new URL(call.url).pathname.endsWith('.glb')),'recommendations are ready before choosing the optional 3D renderer');
  assert.equal(await analysisConsent.isChecked(),true);

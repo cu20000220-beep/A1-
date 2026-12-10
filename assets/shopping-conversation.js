@@ -22,7 +22,9 @@
   const styleQuestion = /어울|어떻게|어떤가요|괜찮(?:아|을)|뭐(?:예요|야)|무슨\s*뜻|차이|(?:색|핏|스타일|옷).*좋을까|\bhow (?:do|should|can|to)\b|\b(?:does|would|will).*(?:suit|match|work with)\b|\bwhat (?:colou?r|style|fit).*(?:suit|match|wear)\b|\bwhat (?:is|are)\b|\bdifference\b/i;
   const unsupportedColor = /빨간|빨강|분홍|핑크|초록|녹색|노랑|보라|주황|갈색|파랑|하늘색|\b(?:red|pink|green|yellow|purple|orange|brown|blue)\b/i;
   const substitutions = [
+    ['gender', /^(?:전체\s*(?:컬렉션|성별)|all\s+(?:genders|collections))[.!?\s]*$/i],
     ['color', /^(?:색(?:상|깔)?(?:은|는)?\s*(?:상관없(?:어|어요)?|아무거나)|any color|no color preference)[.!?\s]*$/i],
+    ['sleeve', /^(?:(?:소매(?:\s*길이)?)(?:는|가)?\s*(?:상관없(?:어|어요)?|아무거나)|any sleeves|no sleeve preference)[.!?\s]*$/i],
     ['fit', /^(?:핏(?:은)?\s*(?:상관없(?:어|어요)?|아무거나)|any fit|no fit preference)[.!?\s]*$/i],
     ['season', /^(?:계절(?:은)?\s*(?:상관없(?:어|어요)?|아무거나)|any season|no season preference)[.!?\s]*$/i],
     ['budget', /^(?:예산(?:은)?\s*(?:상관없(?:어|어요)?|제한\s*없(?:어|어요)?)|any budget|no budget limit)[.!?\s]*$/i]
@@ -53,7 +55,7 @@
     try {
       parsed = parseClothing(text);
     } catch (error) {
-      if (!['unsupported_exclusion', 'unsupported_season'].includes(error.message) || replace.length !== 2 || !replace.every(Boolean)) throw error;
+      if (!['unsupported_exclusion', 'unsupported_season', 'unsupported_sleeve'].includes(error.message) || replace.length !== 2 || !replace.every(Boolean)) throw error;
     }
     if (reset.test(text)) return { ...defaults, size: '' };
     const next = { ...defaults, ...previous };
@@ -69,11 +71,11 @@
     }
     if (unsupportedColor.test(request) && parsed.color === 'any') throw new TypeError('unsupported_color');
     const changed = Object.keys(defaults).filter(key => parsed[key] !== defaults[key]);
-    if (/공용|유니섹스|\bunisex\b/i.test(request) && !changed.includes('gender')) changed.push('gender');
     if (!changed.length && !recommendation.test(text) && !explanation.test(text) && !comparison.test(text)) throw new TypeError('unknown_clothing_request');
     for (const key of changed) next[key] = parsed[key];
     if (changed.includes('budget') && next.currency !== 'KRW') throw new TypeError('budget_currency');
     if (changed.includes('category') && !changed.includes('type')) next.type = 'clothing';
+    if (changed.includes('category') && ['bottoms','accessories'].includes(next.category) && !changed.includes('sleeve')) next.sleeve = 'any';
     return next;
   }
 
@@ -135,6 +137,7 @@
       '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.': 'Enter one upper budget, such as “50,000원 이하.”',
       '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.': 'Select KRW to apply a budget in Korean won.',
       '찾는 계절을 한 가지 말해 주세요.': 'Choose one season for your search.',
+       '긴팔 또는 반팔 중 하나를 골라 주세요.': 'Choose either long or short sleeves.',
       '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.': 'Available color filters are black, navy, blue, white, beige, and gray. Choose one of these colors.',
       '원하는 조건을 직접 알려 주세요. 예를 들어 “검정 말고 네이비”는 네이비로 바꿉니다.': 'State the desired option directly. For example, “navy instead of black” changes the color to navy.'
     };
@@ -254,6 +257,7 @@
           unsupported_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           invalid_budget: '예산은 “5만원 이하”처럼 상한 금액 하나로 입력해 주세요.',
           budget_currency: '원화 예산을 적용하려면 통화를 KRW로 선택해 주세요.',
+           unsupported_sleeve: '긴팔 또는 반팔 중 하나를 골라 주세요.',
           unsupported_season: '찾는 계절을 한 가지 말해 주세요.',
           unsupported_color: '현재 색상 조건은 검정, 네이비, 파랑, 흰색, 베이지, 회색을 지원합니다. 이 중 하나를 골라 주세요.',
           unsupported_type: '요청한 품목은 현재 검색에서 구분할 수 없습니다. 다른 품목으로 바꾸어 추천하지 않았습니다.',

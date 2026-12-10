@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // SYNTHETIC AUTHORIZED TEST DATA ONLY. Never written to the public catalog.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {compileCatalog}=require('../scripts/lib/product-catalog.cjs');
@@ -35,7 +36,7 @@ async function routeContext(context,snapshot,requests){await context.route('**/*
   await page.locator('[data-catalog-compare="SYNTHETIC-A"]').click();await page.locator('[data-catalog-compare="SYNTHETIC-B"]').click();assert.equal(await page.locator('#shopping-comparison tr').count(),3);
   assert.match(await page.locator('#shopping-comparison').innerText(),/(?:^|\D)2(?:\.0)?\s*cm/);assert.match(await page.locator('#shopping-products').innerText(),lang==='ko'?/보장|실측|사이즈표/:/guarantee|measurements|size chart/i);
   await page.locator('#shopping-style-button').click();assert.match(await page.locator('#shopping-style-advice').innerText(),lang==='ko'?/규칙 기반/:/rule-based/);assert.ok(await page.locator('#shopping-style-advice [data-catalog-advice]').count()>=1,'rule advice must reference registered matching products');
-  const beforePhoto=await page.locator('#shopping-products').innerText();await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);assert.equal(await page.locator('#shopping-analysis-consent').isChecked(),false);
+  const beforePhoto=await page.locator('#shopping-products').innerText();await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);assert.equal(await page.locator('#shopping-analysis-consent').isChecked(),false);
   await page.locator('#shopping-analysis-consent').check();await page.locator('#shopping-style-button').click();assert.notEqual(await page.locator('#shopping-products').innerText(),beforePhoto,'consented body-reference ranking/reasons must change');
   assert.ok(requests.every(r=>!r.url.includes('shoulderHipRatio')&&!r.url.includes('legTorsoRatio')&&!r.url.includes('78')));
   await page.locator('#shopping-products').screenshot({path:path.join(out,`authorized-synthetic-${lang}-${width}.png`),style:'header{visibility:hidden!important}'});

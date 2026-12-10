@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -16,7 +17,7 @@ try{for(const [width,height]of [[820,1180],[1180,820],[390,844]])for(const lang 
  await page.goto(origin+'/#ai-studio',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),lang);
  // Incomplete photo has an actual default/manual path, without any photo use.
  await page.locator('#avatar-open-default').click();await page.waitForSelector('#avatar-root:not([hidden])');assert.match(await page.locator('#avatar-reference').innerText(),lang==='ko'?/미적용/:/No photo reference/);const base=await page.locator('#avatar-after').evaluate(c=>c.toDataURL());
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  assert.equal(await page.locator('#avatar-root').isVisible(),false);await page.locator('#lab-open-avatar').click();assert.equal(await page.locator('#avatar-root').isVisible(),false);assert.equal(requests.filter(p=>p==='/avatar-lab').length,1);
  await page.locator('#avatar-reference-consent').check();await page.locator('#lab-open-avatar').click();await page.waitForSelector('#avatar-root:not([hidden])');
  const wide=await page.locator('#avatar-after').evaluate(c=>c.toDataURL());assert.notEqual(wide,base);assert.equal(await page.locator('[name=shoulders]').inputValue(),'42');assert.equal(await page.locator('[name=inseam]').inputValue(),'78');
@@ -29,7 +30,7 @@ try{for(const [width,height]of [[820,1180],[1180,820],[390,844]])for(const lang 
  await page.locator('#avatar-compare-photo').uncheck();assert.equal(await page.locator('#avatar-photo-canvas').evaluate(c=>c.width*c.height),1);await page.locator('.avatar-views').screenshot({path:path.join(out,`clothed-${lang}-${width}.png`)});
  // Revocation clears derived body/manual input and comparison pixels.
  await page.locator('#avatar-reference-consent').uncheck();assert.equal(await page.locator('#avatar-root').isVisible(),false);assert.equal(await page.locator('[name=waist]').inputValue(),'76');assert.equal(await page.locator('#avatar-reference-values').innerText(),'');
- await page.evaluate(()=>window.fixtureShape='narrow');await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);assert.equal(await page.locator('#avatar-reference-consent').isChecked(),false);
+ await page.evaluate(()=>window.fixtureShape='narrow');await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);assert.equal(await page.locator('#avatar-reference-consent').isChecked(),false);
  await page.locator('#avatar-reference-consent').check();await page.locator('#lab-open-avatar').click();await page.waitForSelector('#avatar-root:not([hidden])');const narrow=await page.locator('#avatar-after').evaluate(c=>c.toDataURL());assert.notEqual(narrow,wide);await page.locator('.avatar-views').screenshot({path:path.join(out,`narrow-${lang}-${width}.png`)});
  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage)),[]);assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['a1-fashion:language']);assert.equal(page.url(),origin+'/#ai-studio');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#avatar-delete-all').click();assert.equal(await page.locator('#ai-result').isVisible(),false);assert.equal(await page.locator('#ai-canvas').evaluate(c=>c.width*c.height),1);assert.equal(await page.locator('#avatar-root').isVisible(),false);assert.equal(await page.locator('#avatar-photo-canvas').evaluate(c=>c.width*c.height),1);assert.equal(await page.locator('#avatar-reference-consent').isChecked(),false);

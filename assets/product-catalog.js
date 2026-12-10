@@ -86,13 +86,14 @@
  }
  function search(snapshot,conditions,{now=Date.now(),size='',query='',bodyConsent=false,metrics,profile,destination,preferences}={}){
   const products=validateSnapshot(snapshot,now),fold=s=>typeof s==='string'?s.normalize('NFC').trim().toLowerCase():'';
-  const {fit='any',season='any'}=conditions||{};
+  const {fit='any',season='any',sleeve='any'}=conditions||{};
   if(!conditions||typeof size!=='string'||size.length>30||!['all',...categories].includes(conditions.category)||!['any',...Object.keys(colorMap)].includes(conditions.color)
-   ||!['any',...fits].includes(fit)||!['any',...seasons].includes(season)||destination!==undefined&&(typeof destination!=='string'||! /^[A-Z]{2}$/.test(destination)))throw TypeError('conditions_invalid');
+   ||!['any',...fits].includes(fit)||!['any',...seasons].includes(season)||!['any','short','long'].includes(sleeve)||destination!==undefined&&(typeof destination!=='string'||! /^[A-Z]{2}$/.test(destination)))throw TypeError('conditions_invalid');
   const brands=[...new Set(products.map(p=>fold(p.brand)))].filter(brand=>brand.length>1&&fold(query).includes(brand));
   const broad=conditions.type==='clothing'&&conditions.category==='all'&&conditions.color==='any'&&conditions.gender==='all'&&conditions.style==='all'&&conditions.occasion==='all'&&conditions.budget===null&&fit==='any'&&season==='any';
   const textFilter=fold(query)&&broad&&!/^(의류|옷|clothing|clothes)$/i.test(query.trim());
-  const candidates=products.filter(p=>
+  // The approved feed does not yet carry reviewed sleeve-length evidence.
+  const candidates=products.filter(p=>sleeve==='any'&&
    (conditions.category==='all'||p.category===conditions.category)&&matchesGarment(p,conditions.type)
    &&(conditions.color==='any'||colorMap[conditions.color].includes(fold(p.color)))
    &&(fit==='any'||p.fit===fit)&&(season==='any'||p.seasons?.includes(season))&&(!destination||p.shippingCountries?.includes(destination))

@@ -305,3 +305,15 @@ test('credential-bearing URL path segments are excluded from public source and i
   const fittingImageUrl='https://images.example.test/'+segment+'/SYNTHETIC_TEST_VALUE/item.png';assert.throws(()=>approved([{...product,fittingImageUrl}],{fittingUseApproved:true}),/unapproved_url/);assert.equal(BrowserCatalog.safeUrl(fittingImageUrl),false);
  }
 });
+
+test('explicit unisex also filters approved catalog matches and unknown-price comparisons',()=>{
+ const rows=['men','women','unisex'].flatMap(gender=>[false,true].map(unknown=>{
+  const id=gender+(unknown?'-unconfirmed':'-priced');
+  return {...product,id,gender,price:unknown?null:30000,purchaseUrl:'https://seller.example.test/items/'+id};
+ }));
+ const snapshot=compile(approved(rows,storage));
+ const conditions={category:'all',type:'clothing',color:'any',gender:'unisex',style:'all',occasion:'all',budget:50000,currency:'KRW'};
+ const result=BrowserCatalog.search(snapshot,conditions,{now});
+ assert.deepEqual(result.matches.map(row=>row.product.id),['unisex-priced']);
+ assert.deepEqual(result.priceUnconfirmed.map(row=>row.id),['unisex-unconfirmed']);
+});

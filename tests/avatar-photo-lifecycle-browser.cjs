@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -15,7 +16,7 @@ try{for(const [width,height]of [[820,1180]])for(const lang of ['delete','revoke'
  await context.route('**/*',async route=>{const r=route.request(),u=new URL(r.url());assert.equal(u.origin,origin);assert.equal(r.method(),'GET');for(const [key,value]of u.searchParams){assert.equal(key,'v');assert.match(value,/^[a-z0-9-]+$/);}assert.ok(!u.pathname.startsWith('/api/'));requests.push(u.pathname);if(u.pathname==='/avatar-lab'){signal();await gate;}if(await pagesRedirect(route,u))return;const file=path.resolve(root,pagesPath(u));assert.ok(file.startsWith(root+'/'));await route.fulfill({body:fs.readFileSync(file),contentType:mime[path.extname(file)]||'application/octet-stream'});});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{window.fixtureShape='wide';window.Pose=class{setOptions(){}onResults(fn){this.result=fn;}async initialize(){}async reset(){}async close(){}async send(){const p=Array.from({length:33},()=>({x:.5,y:.5,visibility:.99})),wide=window.fixtureShape==='wide';for(const[i,[x,y]]of Object.entries(wide?{11:[.25,.2],12:[.75,.2],23:[.38,.5],24:[.62,.5],25:[.38,.7],26:[.62,.7],27:[.38,.9],28:[.62,.9]}:{11:[.35,.2],12:[.65,.2],23:[.32,.42],24:[.68,.42],25:[.32,.68],26:[.68,.68],27:[.32,.95],28:[.68,.95]}))p[i]={x,y,visibility:.99};this.result({poseLandmarks:p});}};});
  await page.goto(origin+'/#ai-studio',{waitUntil:'networkidle'});
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  await page.locator('#avatar-reference-consent').check();await page.locator('#lab-open-avatar').click();await started;
  if(lang==='delete')await page.locator('#ai-clear').click();else {await page.locator('#avatar-reference-consent').uncheck();if(lang==='reconsent'){await page.locator('#avatar-reference-consent').check();await page.locator('#lab-open-avatar').click();}}
  const response=page.waitForResponse('**/avatar-lab');release();await response;await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));

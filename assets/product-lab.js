@@ -382,6 +382,7 @@ function initializeProductLab(){
  const photoReadyText='의류 사진을 준비했습니다. 내 사진 사용에 별도로 동의한 뒤 겹쳐보기를 누르세요.';
  const portraitReadyText='이 상품을 가상 인물에 겹쳐 보려면 사용 동의를 선택하세요.';
  const portraitPendingText='사진 없이 사용할 2D 가상 인물을 준비하고 있습니다.';
+ const portraitRefreshText='선택한 가상 인물을 다시 준비하고 있습니다. 새 인물이 표시된 뒤 피팅을 실행하세요.';
  I.register({
   '의류를 입혀 볼 대상':'Fitting target',
   '내 분석 사진':'My analysis photo',
@@ -398,6 +399,7 @@ function initializeProductLab(){
   [portraitResultText]:'MODEL A/B character · original garment 2D preview',
   [portraitReadyText]:'Consent to place this product on the studio character.',
   [portraitPendingText]:'Preparing a 2D studio character for fitting without a photo.',
+  [portraitRefreshText]:'Refreshing the selected studio character. Run fitting after the new character appears.',
   '맞춤 가상 인물을 다시 준비하거나 내 분석 사진을 선택하세요.':'Prepare the personalized studio character again or select your analysis photo.',
   '옷의 가장자리를 따라 점을 찍고 의류 영역 적용을 누르세요. 얼굴·손·배경은 영역에서 제외하세요. 키보드는 방향키로 이동하고 Enter로 점을 찍습니다.':'Mark the garment outline, then apply the selection. Leave out faces, hands and background. Use arrow keys to move and Enter to add a point with the keyboard.',
   '의류 영역 적용':'Apply garment selection',
@@ -438,11 +440,7 @@ function initializeProductLab(){
   [288,248],[274,362],[242,359],[200,345],[196,363],[164,366],[118,377],[111,307],[96,215],[84,163],[80,158],
   [71,173],[64,180],[56,182],[42,170],[5,121],[52,85],[97,37],[141,15],[160,22],[195,24],[217,19]
  ];
- const reviewedFlatLay=product=>{
-  const variant=window.A1ProductDiscovery?.wikimediaVariant(product?.productUrl);
-  return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
-   product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
- };
+ const reviewedFlatLay=product=>window.A1ProductImages?.hasReviewedOutline?.(product)===true;
  let cursor={x:.5,y:.5};
  function paintGarmentPreview(canvas){
   const scale=Math.min(1,360/Math.max(canvas.width,canvas.height));
@@ -583,9 +581,11 @@ function initializeProductLab(){
  }
  function syncFitTarget(){
   const outfitReady=Boolean(localOutfit&&localOutfit.layers.length===localOutfit.items.length&&isCurrentOutfit(localOutfit));
-  const portraitAvailable=Boolean((outfitReady||localGarment&&localCatalogProduct&&isCurrentCatalogProduct(localCatalogProduct))&&studioPortrait());
-  const portraitOnly=portraitAvailable&&!hasAnalyzedPhoto();
-  fitTargetLabel.hidden=!portraitAvailable;
+  const garmentReady=Boolean(outfitReady||localGarment&&localCatalogProduct&&isCurrentCatalogProduct(localCatalogProduct));
+  const portraitAvailable=garmentReady&&Boolean(studioPortrait());
+  const keepPending=garmentReady&&fitTarget.value!=='photo'&&window.A1StudioPortrait?.fittingTargetPending?.();
+  const portraitOnly=(portraitAvailable||keepPending)&&!hasAnalyzedPhoto();
+  fitTargetLabel.hidden=!portraitAvailable&&!keepPending;
   for(const option of fitTarget.options)option.disabled=portraitOnly&&option.value!=='portrait-headless';
   if(portraitOnly)fitTarget.value='portrait-headless';
   if(fitTargetLabel.hidden)fitTarget.value='photo';
@@ -593,11 +593,12 @@ function initializeProductLab(){
   renderFitTargetCopy();
  }
  function fittingReadyCopy(){
-  if(fitTarget.value!=='photo')return portraitReadyText;
+  if(fitTarget.value!=='photo')return studioPortrait()?portraitReadyText:portraitRefreshText;
   return hasAnalyzedPhoto()?photoReadyText:portraitPendingText;
  }
  function resetFitTarget(){
   discardPoseFit();eraseLocalResult();photoConsent.checked=false;before.checked=false;
+  if(fitTarget.value!=='photo'&&!studioPortrait()){photoFitButton.disabled=true;localMessage(portraitRefreshText);return;}
   if(localOutfit){
    photoFitButton.disabled=localOutfit.layers.length!==localOutfit.items.length;
    if(!photoFitButton.disabled)localMessage(fittingReadyCopy());

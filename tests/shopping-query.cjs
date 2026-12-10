@@ -37,7 +37,7 @@ test('fit intent adds bounded fit words to Korean retailer searches without leak
 test('domestic search interprets purpose and T-shirts without passing unsupported enums into existing recommendations',()=>{
  const p=Q.parse('여성 네이비 슬림 원피스 하객용 3만5천원 이하');assert.equal(p.budget,35000);assert.equal(p.purpose,'event');assert.equal(p.occasion,'event');assert.equal(Q.describe(p).purpose,'하객용');
  const sport=Q.parse('운동용 흰 오버핏 티셔츠 30,000원 이하');assert.equal(sport.type,'tshirt');assert.equal(sport.color,'white');assert.equal(sport.fit,'oversized');assert.equal(sport.purpose,'sport');assert.equal(sport.occasion,'all');assert.match(Q.term(sport),/티셔츠 운동용/);
- const daily=Q.parse('공용 회색 루즈핏 니트 일상용');assert.equal(daily.gender,'all');assert.equal(daily.occasion,'casual');assert.equal(Q.describe(daily,'en').fit,'relaxed');
+ const daily=Q.parse('공용 회색 루즈핏 니트 일상용');assert.equal(daily.gender,'unisex');assert.equal(daily.occasion,'casual');assert.equal(Q.describe(daily,'en').fit,'relaxed');
  for(const patch of [{fit:'SECRET 170cm'},{purpose:'https://evil.test'},{type:'photo'}])assert.throws(()=>Q.term({...p,...patch}));
 });
 test('KRW upper bounds preserve strict less-than, decimals and thousands and reject misleading lower/range/negative budgets',()=>{
@@ -140,8 +140,9 @@ test('the bounded guards preserve supported real clothing requests', () => {
  ]) {
   const conditions = Q.parse(message), results = D.search(snapshot, conditions, {now});
   assert.equal(conditions.type, type); assert.equal(conditions.color, color);
-  assert.ok(results.candidates.length > 0, message);
-  for (const {product} of results.candidates) assert.equal(product.color, color);
+  const matches = [...results.candidates, ...results.budgetUnconfirmed];
+  assert.ok(matches.length > 0, message);
+  for (const {product} of matches) assert.equal(product.color, color);
  }
 });
 
@@ -257,4 +258,31 @@ test('explicit brown requests never become generic or another color in search or
  }
  assert.equal(Q.parse('Brownfield jacket').color,'any');
  assert.equal(Q.parse('검정 재킷').color,'black');
+});
+
+test('explicit sleeve intent is canonical and is not confused with shorts',()=>{
+ for(const input of ['검정 반팔 티셔츠 XL','black short-sleeve T-shirt XL','black short‑sleeved T-shirt XL']){
+  const p=Q.parse(input);
+  assert.equal(p.sleeve,'short');assert.equal(p.type,'tshirt');assert.equal(p.size,'XL');
+  assert.equal(Q.term(p,'ko'),'검정 반팔 티셔츠');
+  assert.equal(Q.term(p,'en'),'black short-sleeve T-shirt');
+ }
+ for(const input of ['검정 긴팔 티셔츠 XL','검정 긴소매 티셔츠 XL','black long-sleeve T-shirt XL']){
+  assert.equal(Q.parse(input).sleeve,'long');
+ }
+ for(const input of ['black shorts','검정 반바지','black short-sleeve T-shirt and shorts'])assert.throws(()=>Q.parse(input),/unsupported_type/);
+ assert.throws(()=>Q.parse('긴팔 또는 반팔 티셔츠'),/unsupported_sleeve/);
+ assert.equal(Q.parse('검정 티셔츠 XL').sleeve,'any');
+});
+
+test('home conversation changes only sleeves and “other products” inherits them',()=>{
+ const conversation=require('../assets/shopping-conversation.js');
+ const initial=conversation.refine('검정 반팔 티셔츠 XL');
+ const long={...initial,sleeve:'long'};
+ assert.deepEqual(conversation.refine('긴팔 티셔츠로',initial),long);
+ assert.deepEqual(conversation.refine('긴팔로',initial),long);
+ assert.deepEqual(conversation.refine('반팔 말고 긴팔',initial),long);
+ assert.deepEqual(conversation.moreConditions('다른 거',long),long);
+ assert.throws(()=>conversation.moreConditions('다른 검정 긴팔 티셔츠 XL',initial),/different_conditions/);
+ assert.deepEqual(conversation.refine('소매 길이는 상관없어요',long),{...long,sleeve:'any'});
 });
