@@ -69,12 +69,12 @@
       "width": 402,
       "height": 388,
       "imageKind": "unverified",
-      "checkedAt": 1796295783378,
-      "productCheckedAt": 1796295521386,
+      "checkedAt": 1796874448000,
+      "productCheckedAt": 1796873730000,
       "productValidUntil": 1798887521386,
       "publicLicense": {
         "basis": "cc-by-sa-3.0",
-        "matchedAt": 1796295783378
+        "matchedAt": 1796874448000
       }
     },
     {
@@ -151,6 +151,25 @@
       "publicLicense": {
         "basis": "cc-by-sa-3.0",
         "matchedAt": 1796295826000
+      }
+    },
+    {
+      "id": "wikimedia-93069306-217722766",
+      "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
+      "sourceImageUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/GlobeTeeRoyal.jpg",
+      "imageUrl": "/assets/catalog-images/wikimedia-93069306-217722766.jpg",
+      "delivery": "local-copy",
+      "sha256": "95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7",
+      "bytes": 40359,
+      "width": 366,
+      "height": 402,
+      "imageKind": "unverified",
+      "checkedAt": 1796874448000,
+      "productCheckedAt": 1796873730000,
+      "productValidUntil": 1798887468000,
+      "publicLicense": {
+        "basis": "cc-by-sa-3.0",
+        "matchedAt": 1796874448000
       }
     }
   ]

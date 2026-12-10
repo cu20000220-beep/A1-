@@ -57,6 +57,30 @@ test('only recent, explicit stock evidence confirms current product availability
  assert.equal(D.currentlyAvailable(undefined,{now}),false);
 });
 
+test('reviewed beige M keeps its option, base price and size chart without inheriting sold-out S or photo rights',()=>{
+ const facts=require('../assets/observed-products.json'),images=require('../assets/product-images.json');
+ const M=require('../assets/product-images.js'),now=facts.observedAt;
+ const product=D.validateSnapshot(facts,{now}).find(row=>row.id==='29cm-3239399');
+ assert.deepEqual(product.sizes,['M']);
+ assert.equal(product.price,46800);
+ assert.equal(product.currency,'KRW');
+ assert.equal(product.stock,'in_stock');
+ assert.match(product.sourceNote,/33442088.*품절.*33442089.*판매 가능/);
+ assert.match(product.sourceNote,/M을 직접 선택/);
+ assert.equal(product.productUrl,'https://www.29cm.co.kr/products/3239399');
+ assert.deepEqual(product.sizeChart,{unit:'cm',kind:'garment',rows:[{size:'M',shoulders:43.5,length:61.5}]});
+ const conditions={type:'tshirt',color:'beige',sleeve:'short',size:'M',currency:'KRW',budget:46800};
+ const matching=D.search(facts,conditions,{now});
+ assert.deepEqual(matching.candidates.map(row=>row.product.id),[product.id]);
+ for(const size of ['S','XL'])assert.equal(D.search(facts,{...conditions,size},{now}).candidates.length,0,size);
+ const couponBudget=D.search(facts,{...conditions,budget:39780},{now});
+ assert.equal(couponBudget.candidates.length,0,'a conditional coupon price is not the default base price');
+ assert.ok(couponBudget.excluded.some(row=>row.product.id===product.id&&row.reason==='over_observed_budget'));
+ assert.equal(M.displayProduct(images,facts,product.id,{now}),null);
+ assert.equal(M.fittingProduct(images,facts,product.id,{now}),null);
+ assert.equal(M.fittingProduct(images,facts,'wikimedia-461161968-1321432896',{now}),null);
+});
+
 test('recent sellout excludes the exact option; unknown and earlier stock records keep their URLs',()=>{
  const stocks=['unknown','out_of_stock','in_stock',undefined];
  const rows=stocks.map((stock,i)=>{

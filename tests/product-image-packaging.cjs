@@ -18,7 +18,7 @@ test('public packaging includes only verified local product copies and fails clo
  const factsPath=path.join(root,'assets/observed-products.json'),clockPath=path.join(root,'packaging-test-clock.cjs');
  const manifest=structuredClone(require('./fixtures/legacy-product-images.json'));
  fs.writeFileSync(manifestPath,JSON.stringify(manifest));
- const facts=require('./helpers/observations-at.cjs')(JSON.parse(fs.readFileSync(factsPath)),manifest.authorization.validUntil-1);
+ const facts=structuredClone(require('./fixtures/legacy-product-observations.json'));
  fs.writeFileSync(factsPath,JSON.stringify(facts));
  const activeAt=Math.max(facts.observedAt,manifest.authorization.recordedAt,...manifest.products.map(image=>image.checkedAt));
  assert.ok(activeAt<manifest.authorization.validUntil,'the fixture has a historical authorized build instant');

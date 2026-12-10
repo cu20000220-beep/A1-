@@ -135,7 +135,7 @@ test('an image-free search cannot restore its translated warning after a current
   assert.equal(h.target.dataset.imageCount, '1');
   assert.equal(h.feedback.image.textContent, '');
   assert.ok(h.target.querySelector('[data-discovery-fit-state="available"]'));
-  assert.equal(h.target.querySelector('.product-discovery-photo').src, '/assets/catalog-images/wikimedia-144573623-330289193.jpg');
+  assert.equal(h.target.querySelector('.product-discovery-photo').src, '/assets/catalog-images/wikimedia-144573623-330289201.jpg');
   I.setLanguage('en'); await h.settle(); I.refresh();
   assert.equal(h.target.dataset.imageCount, '1');
   assert.equal(h.feedback.image.textContent, '');
@@ -214,7 +214,8 @@ test('cards distinguish reviewed black outline, manual blue outline, and no fitt
   for (const [query, id, state, copy] of [
     ['파랑 티셔츠 M', 'wikimedia-93069306-217722762', 'manual-outline', /옷의 가장자리를 직접/],
     ['검정 티셔츠 XL', 'wikimedia-144573623-330289201', 'available', /상품 원본으로 2D 피팅/],
-    ['파랑 티셔츠 XL', 'wikimedia-93069306-217722766', 'rights-unconfirmed', /이용 권한을 확인하지 못했습니다/]
+    ['파랑 티셔츠 XL', 'wikimedia-93069306-217722766', 'manual-outline', /옷의 가장자리를 직접/],
+    ['파랑 티셔츠 L', 'wikimedia-93069306-217722764', 'rights-unconfirmed', /이용 권한을 확인하지 못했습니다/]
   ]) {
     assert.equal(await h.view.search(h.query(query), {requested: true}), true);
     await h.settle();
