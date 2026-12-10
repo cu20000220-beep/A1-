@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Real deployed bytes, headers and MediaPipe inference. Only public repository
 // photograph fixtures are used; never operational member photos or records.
 const {chromium,request}=require('playwright');
@@ -58,6 +59,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
   await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
   await page.locator('#avatar-reference-consent').check();
   await page.locator('#ai-analyze').click();
+  await confirmAnalysisCrop(page, { timeout: 180000 });
   await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden||document.querySelector('#ai-status').classList.contains('is-error'),null,{timeout:180000});
   report.analysisSucceeded=await page.locator('#ai-result').isVisible();
   report.analysisStatus=await page.locator('#ai-status').innerText();assert.equal(report.analysisSucceeded,true,report.analysisStatus);

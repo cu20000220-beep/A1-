@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Integration evidence: inference is deterministic/mocked here, while the GLB,
 // WebGL pixels, raster fitting, consent, cancellation and storage are real.
 // Native iPad Safari and actual MediaPipe inference need separate evidence.
@@ -111,6 +112,7 @@ async function analyze(page, { personalize = false } = {}) {
     await page.waitForFunction(() => !document.querySelector('#ai-analyze').disabled);
     await page.locator(personalize ? '#ai-analyze-fit' : '#ai-analyze').click();
   }
+  await confirmAnalysisCrop(page);
   await page.waitForFunction(previous => __flowAnalyses === previous + 1 && !document.querySelector('#ai-result').hidden, completed);
   assert.equal(await page.locator('#ai-preview-canvas').evaluate(c => c.width * c.height), 1, 'full-photo preview is erased at analysis success');
   assert.equal(await page.locator('#ai-clean-canvas').evaluate(c => c.hidden && c.width > 100 && c.height > 100), true);

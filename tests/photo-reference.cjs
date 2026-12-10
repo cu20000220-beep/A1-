@@ -83,6 +83,8 @@ function fixture({ webgl = false, Pose, fetchPhoto } = {}) {
   const get = id => nodes.get('#' + id);
   const choose = file => { get('ai-photo').files = [file]; return get('ai-photo').emit('change'); };
   const confirm = async (crop = '30') => {
+    get('ai-photo-reference').open = true;
+    await get('ai-photo-reference').emit('toggle');
     get('ai-reference-crop').value = crop; await get('ai-reference-crop').emit('input');
     get('ai-reference-face-confirm').checked = true; await get('ai-reference-face-confirm').emit('change');
     await get('ai-reference-apply').emit('click');
@@ -500,6 +502,7 @@ test('a settled segmentation error retries once with joints only, never claiming
   await f.get('ai-form').emit('submit');
   await flush();
   assert.deepEqual(calls, [['start',true],['close',true],['start',false],['close',false]]);
+  await f.confirm('0');
   assert.equal(f.get('ai-result').dataset.photoMode, 'ai');
   assert.match(f.get('ai-notes').textContent, /옷 윤곽은 적용하지 않았습니다/);
   assert.equal(f.window.A1PhotoProportions.silhouette(), null);
@@ -571,6 +574,7 @@ test('valid landmarks without a usable mask succeed with an explicit outline lim
   await f.choose(jpg);
   await f.get('ai-form').emit('submit');
   assert.deepEqual(modes, [true]);
+  await f.confirm('0');
   assert.equal(f.get('ai-result').hidden, false);
   assert.match(f.get('ai-notes').textContent, /옷 윤곽은 적용하지 않았습니다/);
   assert.equal(f.window.A1PhotoProportions.silhouette(), null);
@@ -653,6 +657,7 @@ for (const interruption of ['cancel','deadline','replace']) {
     await retry;
     await flush();
     assert.deepEqual(events, ['new 1','init 1','send 1','close 1','new 2','init 2','send 2','close 2']);
+    await f.confirm('0');
     assert.equal(f.events.filter(e => e.type === 'a1:analysis-ready').length, 1);
     assert.equal(f.timers.size, 0);
   });
@@ -825,10 +830,79 @@ test('legacy combined submit after photo replacement waits for the old runtime; 
   finishOldClose();
   await f.submissions.shift();
   assert.equal(created,2);
+  await f.confirm('0');
   assert.equal(analysis().length,1);
   assert.equal(f.get('ai-result').dataset.photoMode,'ai');
   await f.get('ai-clear').emit('click');
   assert.equal(f.get('ai-result').hidden,true);
   assert.equal(f.urls.size,0);
   assert.equal(f.timers.size,0);
+});
+
+
+test('AI review withholds ratios and the fitting canvas, then rebases landmarks to the explicitly confirmed extra crop', async () => {
+  const points = uprightLandmarks();
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions() {} onResults(callback) { this.callback = callback; }
+    async initialize() {} async reset() {} async close() {}
+    async send() { this.callback({ poseLandmarks: points }); }
+  } });
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+
+  const panel = f.get('ai-photo-reference'), apply = f.get('ai-reference-apply');
+  assert.equal(panel.dataset.mode, 'ai-review');
+  assert.equal(panel.open, true);
+  assert.equal(apply.disabled, true);
+  assert.equal(f.get('ai-result').hidden, true);
+  assert.equal(f.get('ai-clean-canvas'), undefined);
+  assert.equal(f.get('ai-preview-canvas').width, 1);
+  assert.equal(f.window.A1PhotoProportions.proportions(), null);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  await apply.emit('click');
+  assert.equal(f.get('ai-result').hidden, true);
+
+  const checkbox = f.get('ai-reference-face-confirm');
+  checkbox.checked = true;
+  await checkbox.emit('change');
+  f.get('ai-reference-crop').value = '13';
+  await f.get('ai-reference-crop').emit('input');
+  assert.equal(checkbox.checked, false);
+  assert.equal(apply.disabled, true);
+
+  const shoulderCrop = Math.floor(Math.min(points[11].y, points[12].y) * 1274);
+  const extraCrop = Math.floor((1274 - shoulderCrop) * .13);
+  await f.confirm('13');
+  const clean = f.get('ai-clean-canvas');
+  assert.equal(clean.height, 1274 - shoulderCrop - extraCrop);
+  assert.equal(clean.fittingLandmarks[0], null); // The cropped-away shoulder is unavailable.
+  assert.equal(clean.fittingLandmarks[2].y, points[23].y * 1274 - shoulderCrop - extraCrop);
+  assert.equal(f.get('ai-reference-canvas').width, 1);
+  assert.equal(f.get('ai-result').dataset.photoMode, 'ai');
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 1);
+  await f.get('ai-clear').emit('click');
+  assert.equal(clean.width * clean.height, 1);
+  assert.equal(clean.fittingLandmarks, undefined);
+  assert.equal(f.window.A1PhotoProportions.proportions(), null);
+});
+
+test('replacing the photo invalidates unconfirmed AI review before downstream use', async () => {
+  const f = fixture({ webgl: true, Pose: class {
+    setOptions() {} onResults(callback) { this.callback = callback; }
+    async initialize() {} async reset() {} async close() {}
+    async send() { this.callback({ poseLandmarks: uprightLandmarks() }); }
+  } });
+  f.window.A1BodyAnalysis.analyzePose = require('../assets/body-analysis.js').analyzePose;
+  await f.choose(jpg);
+  await f.get('ai-form').emit('submit');
+  assert.equal(f.get('ai-photo-reference').dataset.mode, 'ai-review');
+  f.get('ai-reference-face-confirm').checked = true;
+  await f.choose({ ...jpg, name: 'new.jpg' });
+  await f.get('ai-reference-apply').emit('click');
+  assert.equal(f.get('ai-photo-reference').dataset.mode, 'manual');
+  assert.equal(f.get('ai-reference-face-confirm').checked, false);
+  assert.equal(f.get('ai-reference-canvas').width, 1);
+  assert.equal(f.events.filter(event => event.type === 'a1:analysis-ready').length, 0);
+  assert.equal(f.get('ai-analyze').disabled, false);
 });
