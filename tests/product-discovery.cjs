@@ -57,17 +57,33 @@ test('only recent, explicit stock evidence confirms current product availability
  assert.equal(D.currentlyAvailable(undefined,{now}),false);
 });
 
-test('product recommendation preserves fit ranking and exact URL without requiring inventory',()=>{
+test('recent sellout excludes the exact option; unknown and earlier stock records keep their URLs',()=>{
  const stocks=['unknown','out_of_stock','in_stock',undefined];
  const rows=stocks.map((stock,i)=>{
   const productUrl=`https://www.musinsa.com/products/${100+i}`;
-  return row({id:`PRIVATE-STOCK-${i}`,productUrl,sourceUrl:productUrl,stock});
+  return row({id:`PRIVATE-STOCK-${i}`,productUrl,sourceUrl:productUrl,stock,...(i===2?{checkedAt:now-86400000}:{})});
  });
  const result=D.search(snapshot(rows),'남성 검정 와이드 슬랙스',{now});
- assert.deepEqual(result.candidates.map(candidate=>candidate.product.productUrl),rows.map(product=>product.productUrl));
- assert.deepEqual(result.candidates.map(candidate=>candidate.product.stock),['unknown','out_of_stock','in_stock','unknown']);
- assert.ok(result.candidates.every(candidate=>candidate.warnings.every(code=>!code.includes('stock'))));
- assert.deepEqual(result.excluded,[]);
+ assert.deepEqual(result.candidates.map(candidate=>candidate.product.productUrl),[rows[0],rows[3],rows[2]].map(product=>product.productUrl));
+ assert.deepEqual(result.candidates.map(candidate=>candidate.availability),['unknown','unknown','stale']);
+ assert.equal(result.excluded.length,1);
+ assert.equal(result.excluded[0].product.productUrl,rows[1].productUrl);
+ assert.equal(result.excluded[0].reason,'out_of_stock');
+});
+
+test('a previous price cannot confirm or reject a budget, and its exact purchase URL is retained',()=>{
+ for(const price of [40000,75000]){
+  const product=row({price,checkedAt:now-86400000,stock:'out_of_stock'});
+  const result=D.search(snapshot([product]),'남성 검정 슬랙스 5만원 이하',{now});
+  assert.equal(result.candidates.length,0);
+  assert.equal(result.excluded.length,0);
+  const [previous]=result.budgetUnconfirmed;
+  assert.equal(previous.product.productUrl,product.productUrl);
+  assert.equal(previous.product.price,price);
+  assert.ok(previous.warnings.includes('budget_price_stale'));
+  assert.ok(!previous.reasons.includes('observed_price_within_budget'));
+  assert.equal(previous.availability,'stale');
+ }
 });
 
 test('known category, collection, color and fit mismatches are not silently relaxed',()=>{

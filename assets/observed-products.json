@@ -435,6 +435,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Small", "length": 70 }
         ]
@@ -475,6 +476,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Medium", "length": 73 }
         ]
@@ -515,6 +517,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Large", "length": 75 }
         ]
@@ -555,6 +558,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "X-Large", "length": 77 }
         ]
@@ -595,6 +599,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "2X-Large", "length": 81 }
         ]
@@ -635,6 +640,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "3X-Large", "length": 84 }
         ]
@@ -708,6 +714,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Medium", "length": 73 }
         ]
@@ -748,6 +755,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Small", "length": 70 }
         ]
@@ -788,6 +796,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "Large", "length": 75 }
         ]
@@ -828,6 +837,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "X-Large", "length": 77 }
         ]
@@ -868,6 +878,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "2X-Large", "length": 81 }
         ]
@@ -908,6 +919,7 @@
       "sizeChart": {
         "unit": "cm",
         "kind": "garment",
+        "reference": "anvil-980-2019",
         "rows": [
           { "size": "3X-Large", "length": 84 }
         ]

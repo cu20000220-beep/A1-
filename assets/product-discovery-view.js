@@ -58,6 +58,11 @@
   '통화가 달라 예산과 비교하지 않았습니다.':'This price uses a different currency from your budget.',
   '원본 사진 · 변형 없음':'Original photo · unmodified',
   '가격 미확인 · 예산 충족 여부 미확정':'Price unknown · budget match unconfirmed',
+  '이전 확인 가격 · 예산 충족 여부 미확정':'Previously observed price · budget match unconfirmed',
+  '확인 시점에 재고 있음 · 현재는 판매처 확인':'In stock when checked · verify current stock with the seller',
+  '이전 재고 기록 · 현재 재고 미확인':'Earlier stock record · current stock unconfirmed',
+  '재고 미확인':'Stock unconfirmed',
+  '선택 조건에 맞는 옵션이 확인 당시 품절이었습니다. 조건을 조정하거나 나중에 다시 검색해 보세요.':'The matching option was out of stock when checked. Adjust the filters or try again later.',
   '상품 정보를 불러오지 못했습니다. 다시 시도하거나 판매처 검색을 이용하세요.':'Product information could not load. Try again or use the retailer searches.',
   '상품 정보 다시 불러오기':'Reload product information',
   '추천 상품은 KRW 또는 USD를 선택하거나 판매처 검색을 이용하세요.':'Select KRW or USD for recommendations, or use retailer search.',
@@ -91,6 +96,8 @@
   '반소매':'Short sleeves','긴소매':'Long sleeves','셋인 숄더':'Set-in shoulder','드롭 숄더':'Drop shoulder',
   '카디건':'Cardigan','일자 실루엣':'Straight silhouette',
   '판매처 의류 실측표 (cm)':'Seller garment measurements (cm)',
+  'Anvil 980 (2019) 참고 치수표 (cm)':'Anvil 980 (2019) reference measurements (cm)',
+  '판매처가 연결한 참고표입니다. 현재 판매분의 치수는 판매처에서 확인하세요.':'Reference chart linked by the seller. Check current garment dimensions with the seller.',
   '판매처 신체 치수표 (cm)':'Seller body measurements (cm)',
   '판매처 의류 정보':'Seller garment details',
   '{ratio} ({basis}) · {attribute} 비교에 참고할 상품 표기 {feature}':'{ratio} ({basis}) · Listed {feature} for comparing {attribute}',
@@ -415,7 +422,9 @@
     const values=Object.entries(row).filter(([key])=>key!=='size').map(([key,value])=>I.t(names[key])+' '+value.toLocaleString(I.locale));
     measurements.append(node('li',[row.size,...values].join(' · ')));
    }
-   details.append(node('p',I.t(chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)')),measurements);
+   const label=chart.reference==='anvil-980-2019'?'Anvil 980 (2019) 참고 치수표 (cm)':chart.kind==='garment'?'판매처 의류 실측표 (cm)':chart.kind==='body'?'판매처 신체 치수표 (cm)':'판매처 실측표 (cm)';
+   details.append(node('p',I.t(label)),measurements);
+   if(chart.reference==='anvil-980-2019')details.append(node('p',I.t('판매처가 연결한 참고표입니다. 현재 판매분의 치수는 판매처에서 확인하세요.')));
   }
   function approvedLink(product,data,token,field,label,attribute){
    const url=product[field],link=node('a',I.t(label));link.href=url;link.referrerPolicy='no-referrer';
@@ -543,8 +552,10 @@
    const checked=new Date(p.checkedAt),date=node('time',I.t('페이지 확인 {date}',{date:checked.toLocaleDateString(I.locale)}));date.dateTime=checked.toISOString();
    const sizes=node('p',p.sizes.length?I.t('표시 사이즈 {sizes}',{sizes:p.sizes.join(', ')}):I.t('사이즈 정보 미확인'));sizes.className='product-discovery-sizes';
    if(!harmonized)content.append(price,sizes,date);
-   if(last.budget!=null&&(p.price===null||p.currency!==(last.currency??'KRW'))){
-    const note=node('p',I.t(p.price===null?'가격 미확인 · 예산 충족 여부 미확정':'통화가 달라 예산과 비교하지 않았습니다.'));note.dataset.discoveryBudgetUnconfirmed='';content.append(note);
+   const budgetMessage=p.price===null?'가격 미확인 · 예산 충족 여부 미확정':row.warnings.includes('budget_currency_unconfirmed')?
+    '통화가 달라 예산과 비교하지 않았습니다.':row.warnings.includes('budget_price_stale')?'이전 확인 가격 · 예산 충족 여부 미확정':null;
+   if(last.budget!=null&&budgetMessage){
+    const note=node('p',I.t(budgetMessage));note.dataset.discoveryBudgetUnconfirmed='';content.append(note);
    }
    const reasons=node('ul');reasons.className='product-discovery-reasons';reasons.setAttribute('aria-label',I.t('추천 이유'));
    for(const code of row.reasons)if(reasonLabels[code])reasons.append(node('li',I.t(reasonLabels[code])));
@@ -561,6 +572,8 @@
    if(harmonized){
     const metadata=node('div');metadata.className='product-discovery-metadata';metadata.append(price,sizes,date);content.append(metadata);
    }
+   const stockLabels={in_stock:'확인 시점에 재고 있음 · 현재는 판매처 확인',stale:'이전 재고 기록 · 현재 재고 미확인',unknown:'재고 미확인'};
+   const stockNote=node('p',I.t(stockLabels[row.availability]));stockNote.className='product-discovery-stock';stockNote.dataset.discoveryStock=row.availability;content.append(stockNote);
    const uncertainties=row.warnings.filter(code=>visibleWarnings.has(code));
    if(uncertainties.length){
     const caution=node('p',uncertainties.map(code=>I.t(warningLabels[code])).join(' · '));
@@ -732,11 +745,14 @@
     if(risks.size){I.setText(excludedStatus,'사이즈 불일치 또는 확인된 착용 조건 때문에 {count}개를 제외했습니다.',{count:risks.size});excludedStatus.hidden=false;}
     const excluded=new Set([...lastExcluded,...blockedUrls,...approvedRows.map(row=>new URL(row.product.productUrl).href)]);
     const unique=rows=>rows.filter(row=>!excluded.has(new URL(row.product.productUrl).href));
-    const observedRows=unique(result.candidates);
+    const eligible=rows=>cardOnly?unique(rows).filter(row=>!(
+     last.size&&row.warnings.includes('size_unconfirmed')||last.color&&last.color!=='any'&&row.warnings.includes('color_unconfirmed')
+    )):unique(rows);
+    const observedRows=eligible(result.candidates);
     const ranked=[...approved,...observedRows].sort(compareSuitability).slice(0,pageSize);
     const displayedApproved=ranked.filter(row=>approved.includes(row));
     const candidates=ranked.filter(row=>observedRows.includes(row));
-    const budgetUnconfirmed=unique(result.budgetUnconfirmed).slice(0,pageSize);
+    const budgetUnconfirmed=eligible(result.budgetUnconfirmed).slice(0,pageSize);
     reported=Object.freeze({
      state:'ready',count:ranked.length,unconfirmed:budgetUnconfirmed.length,
      productUrls:Object.freeze([...ranked,...budgetUnconfirmed].map(row=>row.product.productUrl)),
@@ -748,7 +764,10 @@
     fallback.hidden=cardOnly||!partial&&Boolean(approved.length);
     if(partial){I.setText(sourceStatus,'일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.');sourceStatus.hidden=false;retry.hidden=false;}
     if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');
-    else if(!ranked.length&&!budgetUnconfirmed.length)I.setText(status,cardOnly?(lastExcluded.length?'같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.'):'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
+    else if(!ranked.length&&!budgetUnconfirmed.length){
+     if(!lastExcluded.length&&result.excluded.some(row=>row.reason==='out_of_stock'))I.setText(status,'선택 조건에 맞는 옵션이 확인 당시 품절이었습니다. 조건을 조정하거나 나중에 다시 검색해 보세요.');
+     else I.setText(status,cardOnly?(lastExcluded.length?'같은 조건에서 아직 보지 않은 상품이 없습니다. 색상·핏이나 품목을 바꿔 다시 검색해 보세요.':'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.'):'현재 조건에 맞는 상품이 없습니다. 조건을 바꾸거나 판매처 검색을 이용하세요.');
+    }
     else I.setText(status,'추천 상품 {count}개',{count:ranked.length+budgetUnconfirmed.length});
     if(displayedApproved.length){
      const list=node('div');list.className='product-discovery-grid';
