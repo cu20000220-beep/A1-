@@ -79,16 +79,18 @@ function at(samples, index) {
   return mix(samples[low], samples[Math.min(low + 1, samples.length - 1)], position - low);
 }
 
-function deformation(template, profile) {
+function deformation(template, profile, frontWaistRatio) {
   const { center, faceEnd, shoulder, waist, hip, crotch, knee, ankle, wrist, figureHeight, armBand, landmarks } = template;
   const value = axis => profile[axis]?.value;
   const shoulderHip = (landmarks[0][0] - landmarks[1][0]) / (landmarks[2][0] - landmarks[3][0]);
   const breadth = value('shoulderHip') ? clamp(Math.log(value('shoulderHip') / shoulderHip), -.57, .57) : 0;
   const upperWidth = clamp(Math.exp(breadth * .54), .81, 1.22);
   const hipWidth = clamp(Math.exp(-breadth * .46), .80, 1.22);
-  const waistWidth = value('waistHip')
-    ? clamp(hipWidth * Math.pow(value('waistHip') / template.waistHip, .39), .80, 1.22)
-    : mix(upperWidth, hipWidth, .65);
+  const waistWidth = frontWaistRatio!==null
+    ? clamp(frontWaistRatio/.16, .80, 1.22)
+    : value('waistHip')
+      ? clamp(hipWidth * Math.pow(value('waistHip') / template.waistHip, .39), .80, 1.22)
+      : mix(upperWidth, hipWidth, .65);
   const desiredHip = [];
   if (value('legTorso')) desiredHip.push(shoulder + (ankle - shoulder) / (1 + value('legTorso')));
   if (value('torsoHeight')) desiredHip.push(shoulder + value('torsoHeight') * figureHeight);
@@ -168,18 +170,24 @@ function paint(context, frame, mapping, faceEnd) {
   context.putImageData(output, 0, 0);
 }
 
-export async function renderStudioModel(model, profile = {}, {signal} = {}) {
+export async function renderStudioModel(model, profile = {}, {signal, frontWaistRatio=null} = {}) {
   if (!Object.hasOwn(templates, model)) throw new TypeError('studio_model_unknown');
   const proportions = globalThis.A1ProportionProfile.validate(profile);
+  // This renderer accepts only a direct front width divided by entered height.
+  // It never interprets that value as girth, a size or a 3D body depth.
+  if(frontWaistRatio!==null&&(!Number.isFinite(frontWaistRatio)||frontWaistRatio<.08||frontWaistRatio>.34)){
+    throw new TypeError('studio_waist_ratio_invalid');
+  }
   if (signal?.aborted) throw new DOMException('Model rendering cancelled.', 'AbortError');
   const frame = await loadFrame(model);
   if (signal?.aborted) throw new DOMException('Model rendering cancelled.', 'AbortError');
-  const template = templates[model], mapping = deformation(template, proportions);
+  const template = templates[model], mapping = deformation(template, proportions, frontWaistRatio);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
   const applied = Object.keys(proportions);
+  if(frontWaistRatio!==null)applied.push('frontWaistRatio');
   if (applied.length) paint(context, frame, mapping, template.faceEnd);
   else context.putImageData(frame, 0, 0);
   // MODEL A/B's front frames do not reveal real joint depth. Keep only the

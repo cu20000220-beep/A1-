@@ -228,3 +228,34 @@ test('correction errors focus the relevant field and reset restores observations
     assert.equal(byId('avatar-compare-corrections').parentElement.hidden, true);
   } finally { view?.destroy();global.document = previousDocument; }
 });
+
+test('2D portrait receives only an applied front waist width relative to entered height', async () => {
+  const { mountEstimatedAvatar } = await avatar;
+  const previousDocument = global.document;
+  const { doc, target, byId, byText, I } = documentFixture();
+  global.document = doc;
+  let view;
+  try {
+    const source = doc.createElement('canvas');
+    source.dataset.referenceMode = 'ai';
+    source.fittingLandmarks = landmarks();
+    const applied = [];
+    view = mountEstimatedAvatar(target, I, { onWaistChange: () => applied.push(view.frontWaistRatio()) });
+    view.show(source, { waist: .21 });
+    assert.equal(view.frontWaistRatio(), null, 'observed width is not an entered correction');
+    byId('avatar-correction-height').value = '170';
+    byId('avatar-correction-waist').value = '30';
+    assert.equal(view.frontWaistRatio(), null, 'typing does not apply a correction');
+    byText('button', '치수 적용').dispatch('click');
+    assert.deepEqual(applied, [30 / 170]);
+    byText('button', '치수 지우기').dispatch('click');
+    assert.deepEqual(applied, [30 / 170, null]);
+    byId('avatar-correction-height').value = '170';
+    byId('avatar-correction-waist').value = '31';
+    byText('button', '치수 적용').dispatch('click');
+    assert.equal(view.frontWaistRatio(), 31 / 170);
+    source.fittingLandmarks = landmarks();
+    view.show(source, { waist: .22 });
+    assert.equal(view.frontWaistRatio(), null, 'replacement invalidates the prior width');
+  } finally { view?.destroy();global.document = previousDocument; }
+});

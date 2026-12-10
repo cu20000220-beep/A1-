@@ -118,7 +118,10 @@
   if(portrait.hidden){portrait.dataset.state='idle';resetPortrait();return;}
   const title=personalized?'맞춤형 실사 스타일 모델 · 2D':'기본 실사 스타일 모델 · 2D';
   I.setText(portraitTitle,title);
-  const model=portraitSelect.value,proportions=personalized?profile:{},key=JSON.stringify([model,proportions]);
+  const model=portraitSelect.value,proportions=personalized?profile:{};
+  const frontWaistRatio=consent.checked&&studioConsent?.checked&&valid(metrics)
+   ? estimatedView?.frontWaistRatio()??null : null;
+  const key=JSON.stringify([model,proportions,frontWaistRatio]);
   if(key===portraitKey)return;
   resetPortrait({signalChange:false}); portraitKey=key;
   const request=new AbortController();portraitAbort=request;
@@ -127,7 +130,7 @@
   try{
    const renderer=portraitModule??=await import('./studio-personal-model.js');
    if(request.signal.aborted)return;
-   const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal});
+   const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal,frontWaistRatio});
    if(request.signal.aborted){renderer.releaseStudioModel(rendered);return;}
    rendered.canvas.fittingLandmarks=rendered.landmarks;
    rendered.canvas.setAttribute('role','img');
@@ -180,7 +183,9 @@
    if(request!==estimatedRevision)return;
    if(!estimatedView){
     estimatedMount.replaceChildren();
-    estimatedView=module.mountEstimatedAvatar(estimatedMount,I);
+    estimatedView=module.mountEstimatedAvatar(estimatedMount,I,{
+     onWaistChange:()=>{if(!personal.hidden)void updatePortrait(studioMeasurements?.current());}
+    });
    }
    estimatedView.show(source,window.A1PhotoProportions?.silhouette?.());
   }catch{
