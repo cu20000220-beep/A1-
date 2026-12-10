@@ -145,7 +145,7 @@ test('actual elastic-waist evidence can support a manual waist reference without
   assert.ok(product.observedFeatures.includes('히든 밴딩'));
   const profile = Profile.build(neutral, { waistCircumferenceCm: 78, hipCircumferenceCm: 96 });
   const result = Discovery.search(published, '검정 와이드 슬랙스 5만원 이하', { now, profile });
-  const candidate = result.candidates.find(item => item.product.id === product.id);
+  const candidate = result.budgetUnconfirmed.find(item => item.product.id === product.id);
   assertReason(candidate, reason('waistHip', 'manual', 'waistline', 'elastic_waist'));
   assert.deepEqual(candidate.product.sizes, []);
   assert.equal(candidate.canFit, false);

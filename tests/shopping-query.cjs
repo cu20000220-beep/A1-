@@ -140,8 +140,9 @@ test('the bounded guards preserve supported real clothing requests', () => {
  ]) {
   const conditions = Q.parse(message), results = D.search(snapshot, conditions, {now});
   assert.equal(conditions.type, type); assert.equal(conditions.color, color);
-  assert.ok(results.candidates.length > 0, message);
-  for (const {product} of results.candidates) assert.equal(product.color, color);
+  const matches = [...results.candidates, ...results.budgetUnconfirmed];
+  assert.ok(matches.length > 0, message);
+  for (const {product} of matches) assert.equal(product.color, color);
  }
 });
 

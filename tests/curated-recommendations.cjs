@@ -163,10 +163,10 @@ test('reloading a dated catalog observation does not refresh the price or confir
   const dated = observations.products.find(row => row.id === 'musinsa-1168906');
   const refreshAt = Math.max(observations.observedAt, dated.checkedAt + 25 * hour);
   const input = '검정 슬랙스 5만원 이하';
-  const fresh = Discovery.search(observations, input, { now: observations.observedAt + 1000 })
+  const fresh = Discovery.search({ ...observations, observedAt: dated.checkedAt, products: [dated] }, input, { now: dated.checkedAt + 1000 })
     .candidates.find(row => row.product.id === dated.id);
   const reloaded = Discovery.search({ ...observations, observedAt: refreshAt }, input, { now: refreshAt })
-    .candidates.find(row => row.product.id === dated.id);
+    .budgetUnconfirmed.find(row => row.product.id === dated.id);
 
   assert.equal(fresh.product.checkedAt, dated.checkedAt);
   assert.equal(fresh.product.price, 49900);
@@ -175,6 +175,7 @@ test('reloading a dated catalog observation does not refresh the price or confir
   assert.equal(reloaded.product.checkedAt, dated.checkedAt, 'snapshot retrieval time is not the price evidence timestamp');
   assert.equal(reloaded.product.price, dated.price);
   assert.ok(reloaded.warnings.includes('price_not_live') && reloaded.warnings.includes('observation_stale'));
+  assert.ok(reloaded.warnings.includes('budget_price_stale'));
 
   const noQuote = Discovery.search(observations, '검정 티셔츠 5만원 이하', { now: refreshAt });
   assert.ok(noQuote.budgetUnconfirmed.some(row => row.product.id === 'musinsa-996498'));
