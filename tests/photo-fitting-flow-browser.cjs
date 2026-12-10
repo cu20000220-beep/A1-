@@ -120,6 +120,14 @@ async function analyze(page, { personalize = false } = {}) {
 
 async function readyRecommendations(page) {
   const workbench = page.locator('#studio-personal-workbench');
+  // Clothing is listed only after an explicit request: nothing may be listed right after analysis.
+  assert.equal(await workbench.locator('#avatar-recommendation-results [data-discovery-id]').count(), 0, 'no clothing is listed without a request');
+  if (await workbench.locator('#avatar-recommendation-results[data-state=ready]').count() === 0) {
+    const input = workbench.locator('#avatar-conversation-input');
+    if (!await input.isVisible()) await page.locator('#avatar-recommended-clothes').click();
+    await input.fill('검정 반팔 티셔츠');
+    await workbench.locator('#avatar-conversation-send').click();
+  }
   await workbench.locator('#avatar-recommendation-results[data-state=ready]').waitFor();
   assert.equal(await workbench.evaluate(node => Boolean(node.closest('#gltf-proof-root'))), false,
     'the recommendations do not depend on mounting the WebGL viewer');
@@ -549,9 +557,17 @@ async function verifyStudioProportions(browser) {
     for (const [name, delayedPath, revoke] of replacementOnly || profileOnly ? [] : [['delete-during-template-load', '/assets/fitting-studio-view', false],
       ['revoke-during-template-load', '/assets/fitting-studio-view', true], ['delete-during-glb-load', '/assets/nova-avatar/avatar.glb', false]]) {
       const delayed = await prepare(browser, { width: 820, height: 1180, touch: true, lang: 'ko' }, { delayedPath });
-      await analyze(delayed.page); await delayed.page.locator('#avatar-reference-consent').check(); await delayed.page.locator('#lab-open-avatar').click();
-      await delayed.seenDelay;
+      await analyze(delayed.page); await delayed.page.locator('#avatar-reference-consent').check();
+      // Recommendations are requested and settled BEFORE the delayed load starts, so the
+      // cancellation below happens immediately while the template/GLB request is in flight
+      // (well inside the 12 s template and 15 s GLB limits).
       await readyRecommendations(delayed.page);
+      await delayed.page.locator('#lab-open-avatar').click();
+      await delayed.seenDelay;
+      assert.equal(await delayed.page.locator('[data-error-code]').count(), 0, 'no template/load error exists yet: the load is still in progress');
+      const inFlight = await delayed.page.evaluate(() => window.A1GltfProof?.snapshot().state);
+      if (delayedPath.endsWith('.glb')) assert.equal(inFlight, 'loading', 'the GLB load is still pending when it is cancelled');
+      else assert.equal(inFlight, undefined, 'the viewer has not mounted while its template is pending');
       if (revoke) await delayed.page.locator('#avatar-reference-consent').uncheck();
       else await delayed.page.locator('#ai-clear').click();
       delayed.releaseDelay(); await delayed.page.waitForLoadState('networkidle');

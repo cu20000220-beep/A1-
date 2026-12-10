@@ -506,6 +506,14 @@ async function verify(browser, width, height, lang, fixture) {
       return;
     }
     await verifyPrimaryFollowups(page);
+    if (process.env.A1_SHOPPING_CURRENT_ONLY === '1') {
+      // Current-flow mode: the PR44 default-form follow-ups run against the unmodified live
+      // observations. Later assertions in this file encode 2026-11-25 rankings, so they are skipped.
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(routeErrors, []);
+      console.log(`Current PR44 default-form flow ${lang} ${width}x${height}: passed against live observed-products.json.`);
+      return;
+    }
     if(lang==='ko'){
       await search(page,'여름 티셔츠');
       const summer=page.locator('#shopping-discovery [data-discovery-id]');
@@ -637,6 +645,11 @@ async function verify(browser, width, height, lang, fixture) {
     args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   try {
     const one = process.env.A1_SHOPPING_ONE || realPose;
+    if (process.env.A1_SHOPPING_CURRENT_ONLY === '1') {
+      await verify(browser, 820, 1180, 'ko');
+      await verify(browser, 390, 844, 'en');
+      return;
+    }
     if (!process.env.A1_SHOPPING_PILOT_ONLY) {
       for (const [width,height] of (one ? [[390,844]] : [[820,1180],[1180,820],[390,844]])) {
         for (const lang of (one ? ['ko'] : ['ko','en'])) await verify(browser, width, height, lang);
