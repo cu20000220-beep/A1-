@@ -99,7 +99,7 @@ test('official site answers immediately with blocked APIs; load and greetings ne
 test('explicit product request uses exact criteria; follow-ups preserve previous color, type and budget',async()=>{
  const f=setup();await f.send('남성 검정 출근 바지 20만원 이하 사이즈 M');assert.equal(f.searches.length,1);assert.equal(f.searches[0].flags.requested,true);
  assert.equal(f.searches[0].conditions.type,'trousers');assert.equal(f.searches[0].conditions.color,'black');assert.equal(f.searches[0].conditions.budget,200000);assert.equal(f.searches[0].conditions.size,'M');
- await f.send('좀 더 편한 핏으로');assert.equal(f.searches.length,2);assert.equal(f.searches[1].conditions.type,'trousers');assert.equal(f.searches[1].conditions.color,'black');assert.equal(f.searches[1].conditions.budget,200000);assert.equal(f.searches[1].conditions.fit,'relaxed');
+ await f.send('좀 더 편한 핏으로');assert.equal(f.searches.length,2);assert.equal(f.searches[1].conditions.type,'trousers');assert.equal(f.searches[1].conditions.color,'black');assert.equal(f.searches[1].conditions.budget,200000);assert.equal(f.searches[1].conditions.fit,'any');
  await f.change('budget','150000');await f.send('그 조건으로 찾아주세요');assert.equal(f.searches.at(-1).conditions.budget,150000);
  const before=f.searches.length;const answer=await f.send('티셔츠 세탁 방법을 설명해주세요');assert.match(answer.textContent,/관리 라벨/);assert.equal(f.searches.length,before);await f.send('검정 바지는 어떻게 코디하나요?');assert.equal(f.searches.length,before);assert.equal(f.requests.length,0);
 });
@@ -409,7 +409,7 @@ test('explanation reads the last settled results without a search or reset of fr
  }
  await f.send('다른 거');
  assert.deepEqual(new Set(f.searches.at(-1).flags.excludeProductUrls),new Set(seen));
- assert.match((await f.send('왜?')).textContent,/설명할 일치 상품이 없습니다/);
+ assert.match((await f.send('왜?')).textContent,/이미 모두 보여드렸습니다.*설명할 새 상품은 없습니다.*검정 반팔 티셔츠 · XL/);
  await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
  assert.match((await f.send('why this?')).textContent,/설명할 일치 상품이 없습니다/);
  assert.equal(f.searches.length,2);
@@ -427,7 +427,7 @@ test('why during a pending new search cannot describe older cards',async()=>{
  assert.doesNotMatch(loading.textContent,/Fixture/);
  assert.equal(f.searches.length,2);
  release([]);await Promise.resolve();await Promise.resolve();
- assert.match((await f.send('왜?')).textContent,/설명할 일치 상품이 없습니다/);
+ assert.match((await f.send('왜?')).textContent,/현재 조건에 일치하는 확인 상품이 없어 설명할 추천이 없습니다/);
 });
 
 test('typed reset discards the garment, edits and pagination, not analysis consent',async()=>{
@@ -470,4 +470,42 @@ test('reset invalidates pending result and language switch cannot restore old co
  assert.equal(f.chat.querySelector('[data-stylist-more]'),null);
  await f.send('show more');
  assert.equal(f.searches.length,1);
+});
+
+test('combined color, size alias and sleeve changes retain the garment without broadening',async()=>{
+ const data=require('../assets/observed-products.json'),discovery=require('../assets/product-discovery.js');
+ const f=setup({results:(conditions,flags)=>discovery.search(data,conditions).candidates
+  .map(row=>row.product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url))});
+ await f.send('검정 반팔 티셔츠 M');
+ let answer=await f.send('검정 말고 파랑 X-Large로');
+ assert.match(answer.textContent,/파랑 반팔 티셔츠.*사이즈: XL/);
+ assert.deepEqual(f.views.at(-1).summary().productUrls.map(url=>new URL(url).searchParams.get('variant')),['217722766']);
+ await f.send('다른 거');
+ assert.equal(f.views.at(-1).summary().productUrls.length,0);
+ await f.send('네이비 긴팔로');
+ const conditions=f.searches.at(-1).conditions;
+ assert.deepEqual([conditions.type,conditions.color,conditions.size,conditions.sleeve],['tshirt','navy','XL','long']);
+ assert.equal(f.views.at(-1).summary().productUrls.length,0);
+ answer=await f.send('왜 추천했어');
+ assert.match(answer.textContent,/일치하는 확인 상품이 없어.*네이비 긴팔 티셔츠 · XL/);
+ await f.send('파랑이나 베이지 XL로');
+ assert.equal(f.searches.at(-1).conditions.color,'navy');
+});
+
+test('size and comfort refinement preserve a named cut and keep 080 distinct from body measurements',async()=>{
+ const f=setup();
+ assert.match((await f.send('사이즈 080 추천해줘')).textContent,/옷의 종류나 용도/);
+ assert.equal(f.searches.length,0);
+ await f.send('출근용 검정 세미와이드 슬랙스 추천해줘');
+ await f.send('사이즈는 080');
+ await f.send('신축성 좋은 걸 추천해줘');
+ assert.deepEqual([f.searches.at(-1).conditions.type,f.searches.at(-1).conditions.fit,f.searches.at(-1).conditions.size],['slacks','semiwide','080']);
+ assert.equal(f.searches.at(-1).flags.preferences.comfort,'stretch');
+ await f.send('좀 더 편하게');
+ await f.send('다른 거');
+ assert.equal(f.searches.at(-1).conditions.fit,'semiwide');
+ assert.equal(f.searches.at(-1).flags.preferences.comfort,'stretch');
+ await f.send('루즈핏으로 바꿔줘');
+ assert.equal(f.searches.at(-1).conditions.fit,'relaxed');
+ assert.equal(f.searches.at(-1).conditions.size,'080');
 });

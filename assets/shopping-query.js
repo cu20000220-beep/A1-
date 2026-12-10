@@ -40,7 +40,11 @@
  const unsupportedTypes=/패딩|푸퍼|다운\s*(?:재킷|자켓|코트)|후드|맨투맨|스커트|치마|반바지|조끼|베스트|수영복|속옷|한복|신발|운동화|모자|가방|\b(?:puffers?|down\s+(?:jackets?|coats?)|hoodies?|sweatshirts?|skirts?|shorts?|vests?|swimwear|underwear|shoes?|sneakers?|hats?|bags?)\b/i;
  const unsupportedColors=/빨간(?:색)?|빨강(?:색)?|적색|붉은(?:색)?|레드|브라운|갈색|하늘색|(?:라이트|스카이)\s*블루|초록(?:색)?|녹색|그린|노란(?:색)?|노랑(?:색)?|옐로|분홍|핑크|보라|퍼플|주황|오렌지|카키|민트|\b(?:(?:light|sky|baby|powder|pale)\s+blue|red|brown|green|yellow|pink|purple|orange|khaki|mint)\b/i;
  const unsupportedBrands=/브랜드|\bbrand\b|나이키|아디다스|뉴발란스|유니클로|무신사\s*스탠다드|그루브엔드|송지오|노스페이스|파타고니아|라코스테|구찌|프라다|샤넬|\b(?:nike|adidas|new\s*balance|uniqlo|musinsa\s*standard|groovend|songzio|north\s*face|patagonia|lacoste|gucci|prada|chanel|zara|h\s*&\s*m|wikimedia|jaju)\b/i;
+ function normalizeSizeAliases(text){
+  return text.replace(/\b([2-6]?X)[\s\p{Pd}]+Large(?=$|[^A-Za-z0-9_])/giu,(_label,prefix)=>prefix.toUpperCase()+'L');
+ }
  function parseSize(text){
+  text=normalizeSizeAliases(text);
   const sizes=[...text.matchAll(/(?:\bsize\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b|\b(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\s*사이즈|사이즈(?:는|은|가)?\s*[:=]?\s*(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|FREE|\d{1,3})\b)/gi)].map(match=>(match[1]||match[2]||match[3]).toUpperCase());
   // Apostrophe fragments in "men's" or "women’s" are not size S.
   for(const match of text.matchAll(/(^|[^A-Za-z0-9_'’‘])(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL)(?=$|[^A-Za-z0-9_'’‘])/gi))sizes.push(match[2].toUpperCase());
@@ -121,5 +125,5 @@
   }))];
  }
  function isManualRetailerHome(url){return manualRetailers.some(([,homeUrl])=>url===homeUrl);}
- return Object.freeze({parse,term,links,retailerDestinations,isManualRetailerHome,describe,bodySuggestions,SEASONS});
+ return Object.freeze({parse,term,links,retailerDestinations,isManualRetailerHome,describe,bodySuggestions,normalizeSizeAliases,SEASONS});
 });
