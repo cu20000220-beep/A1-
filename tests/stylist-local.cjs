@@ -353,6 +353,7 @@ test('verified 29CM beige short sleeves retain M after a color change without in
  assert.deepEqual(links(),[]);
  for(const [request,expected] of [
   ['베이지 반팔 티셔츠 M',[exact]],
+  ['베이지 반팔 티셔츠 S',[]],
   ['베이지 반팔 티셔츠 XL',[]],
   ['베이지 긴팔 티셔츠 M',[]]
  ]){
@@ -360,7 +361,10 @@ test('verified 29CM beige short sleeves retain M after a color change without in
   await f.send(request);
   assert.deepEqual(links(),expected,request);
  }
- assert.equal(catalog.products.find(row=>row.id==='29cm-3239399').stock,'unknown');
+ const beige=catalog.products.find(row=>row.id==='29cm-3239399');
+ assert.equal(beige.stock,'in_stock');
+ assert.deepEqual(beige.sizes,['M']);
+ assert.equal(beige.price,46800);
  assert.equal(f.requests.length,0);
 });
 

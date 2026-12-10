@@ -60,6 +60,44 @@ async function waitForRecommendations(page) {
   await page.waitForFunction(() => document.querySelector('#shopping-discovery')?.dataset.state === 'ready');
 }
 
+async function verifyPrimaryFollowups(page) {
+  const discovery = page.locator('#shopping-discovery');
+  const interpreted = page.locator('#shopping-interpreted');
+  const black = 'wikimedia-144573623-330289201', blue = 'wikimedia-93069306-217722766';
+  const blackUrl = observations.products.find(product => product.id === black).productUrl;
+  const blueUrl = observations.products.find(product => product.id === blue).productUrl;
+  // Use the main request form, not the separate conversation input. The
+  // conversation parser alone already preserved these filters before this fix.
+  await search(page, '검정 반팔 티셔츠 XL');
+  assert.equal(await discovery.locator(`[data-discovery-buy="${black}"]`).getAttribute('href'), blackUrl);
+  await search(page, '그럼 파랑으로');
+  assert.deepEqual(await ids(discovery), [blue]);
+  assert.match(await interpreted.innerText(), /XL/);
+  assert.equal(await discovery.locator(`[data-discovery-buy="${blue}"]`).getAttribute('href'), blueUrl);
+  await search(page, '왜 추천했어');
+  assert.deepEqual(await ids(discovery), [blue]);
+  await search(page, '다른 거');
+  assert.deepEqual(await ids(discovery), []);
+  assert.match(await interpreted.innerText(), /XL/);
+  await search(page, '긴팔로');
+  assert.deepEqual(await ids(discovery), []);
+  assert.match(await interpreted.innerText(), /XL/);
+  assert.match(await interpreted.innerText(), /파랑|blue/i);
+  assert.match(await interpreted.innerText(), /긴팔|long-sleeve/i);
+  await search(page, '청바지');
+  assert.match(await interpreted.innerText(), /청바지|jeans/i);
+  assert.doesNotMatch(await interpreted.innerText(), /XL|긴팔|long-sleeve/i);
+  await page.locator('#shopping-query').fill('조건 초기화');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.equal(await discovery.isVisible(), false);
+  assert.equal(await interpreted.isVisible(), false);
+  await page.locator('#shopping-query').fill('파랑으로');
+  await page.locator('#shopping-search-form button[type=submit]').click();
+  assert.equal(await discovery.isVisible(), false, 'a color-only first request asks for the garment');
+  assert.equal(await discovery.locator('[data-discovery-id]').count(), 0);
+  await page.locator('#shopping-search-reset').click();
+}
+
 async function verifyQueryValidationRecovery(page, lang) {
   const status = page.locator('#shopping-query-status');
   const discovery = page.locator('#shopping-discovery');
@@ -467,6 +505,7 @@ async function verify(browser, width, height, lang, fixture) {
       console.log('Private approved-catalog fixture: domestic and international chat matches, exact links, and historical-reference deduplication passed.');
       return;
     }
+    await verifyPrimaryFollowups(page);
     if(lang==='ko'){
       await search(page,'여름 티셔츠');
       const summer=page.locator('#shopping-discovery [data-discovery-id]');

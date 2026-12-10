@@ -1,0 +1,191 @@
+{
+  "baseCommit": "8272c0247bed31a358ea3687b1b9a2cf591c5120",
+  "reviewDateKst": "2026-12-10",
+  "scope": "Import the supplied Work observation evidence and unchanged Commons originals into three existing product rows and two reviewed image rows; no live seller request was performed by this import.",
+  "handoff": {
+    "report": "A1-FASHION-W03-W05-20261210.md",
+    "reportSha256": "13798d6e19779952842002041cd3bdd07b16e878ca7a58b61af62298c6a233ab",
+    "inputFilesSha256": {
+      "C06/observed-rows.json": "ec5e496dbb73f3d5279966bc40553cd89efb3e7d2e849bca30d19c16bfedd708",
+      "C07/product-image-rows.json": "af83d0733c3e96f10ac157fa0309efd80c70131d88ca4f7c84d87986e3d54a19",
+      "evidence/wikimedia-options.json": "efd55298cfac493831d7dad9566306b7e223edeb4a186bba6082ec6df62c09e9",
+      "evidence/29cm-options.json": "d238a1866b2aa485fcb8c2ad281c99efe559381b2efbffe86fc8106bd4a1eb01",
+      "evidence/commons-imageinfo.json": "691f12f99aa617857b6e4908a8d9e16da732c9cef8c4116a9eab2771b3bb880a"
+    }
+  },
+  "sellerObservations": [
+    {
+      "checkedAt": "2026-12-10T03:35:30Z",
+      "source": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+      "responseSha256": "1d3f3581f8d57357dd28b458e5aaf1fe7783a12b0f4a5249a993144bb01ef399",
+      "productId": 144573623,
+      "name": "Globe black t-shirt (Unisex)",
+      "vendor": "Canvas",
+      "color": "Black",
+      "optionUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
+      "variant": {
+        "id": 330289201,
+        "title": "X-Large",
+        "sku": "76647-21-XL",
+        "available": true,
+        "price": 2600,
+        "compare_at_price": null,
+        "taxable": true
+      },
+      "unit": "USD cents"
+    },
+    {
+      "checkedAt": "2026-12-10T03:35:30Z",
+      "source": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+      "responseSha256": "aecb2ae9389d03df34ec045b256fef176f4fdde99fe7eac3bd5de69fe1af744c",
+      "productId": 93069306,
+      "name": "Globe royal t-shirt (unisex)",
+      "vendor": "Canvas",
+      "color": "True royal",
+      "optionUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
+      "variant": {
+        "id": 217722766,
+        "title": "X-Large",
+        "sku": "76647-30-XL",
+        "available": true,
+        "price": 2600,
+        "compare_at_price": null,
+        "taxable": true
+      },
+      "unit": "USD cents"
+    },
+    {
+      "checkedAt": "2026-12-10T03:47:30Z",
+      "sourceUrl": "https://www.29cm.co.kr/products/3239399",
+      "pageSha256": "b523e5473e3205e0ffb4ca5dae549be54002a2cc8520a0a8de99a5bba0964f01",
+      "productId": 3239399,
+      "color": "BEIGE",
+      "options": [
+        {
+          "optionId": 33442088,
+          "optionStatusTypeName": "SOLD_OUT",
+          "optionStatusTypeDescription": "일시품절",
+          "isSoldOut": true,
+          "isVisible": true,
+          "optionName": "[SIZE]S",
+          "optionItemName": "SIZE",
+          "optionItemValue": "S"
+        },
+        {
+          "optionId": 33442089,
+          "optionStatusTypeName": "ON_STOCK",
+          "optionStatusTypeDescription": "판매중",
+          "isSoldOut": false,
+          "isVisible": true,
+          "optionName": "[SIZE]M",
+          "optionItemName": "SIZE",
+          "optionItemValue": "M"
+        }
+      ],
+      "basePriceKRW": 46800,
+      "regularPriceKRW": 52000,
+      "conditionalCouponPriceKRW": 39780,
+      "conditionalFirstPurchaseStackedPriceKRW": 35810,
+      "sizeDeepLink": null,
+      "selectedMUrl": "https://www.29cm.co.kr/products/3239399",
+      "imageRightsConfirmed": false
+    }
+  ],
+  "application": {
+    "productCountBefore": 25,
+    "productCountAfter": 25,
+    "changedProductIds": [
+      "29cm-3239399",
+      "wikimedia-144573623-330289201",
+      "wikimedia-93069306-217722766"
+    ],
+    "otherProductsUnchanged": 22,
+    "imageEntriesBefore": 8,
+    "imageEntriesAfter": 9,
+    "uniqueOriginalHashes": 2,
+    "imageRecords": [
+      {
+        "id": "wikimedia-144573623-330289201",
+        "path": "assets/catalog-images/wikimedia-144573623-330289201.jpg",
+        "sha256": "fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6",
+        "bytes": 29239,
+        "width": 402,
+        "height": 388,
+        "originalBytesUnchanged": true,
+        "sourcePage": "https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg",
+        "author": "Daniel Furon under contract for the Wikimedia Foundation",
+        "license": "CC BY-SA 3.0",
+        "photographedSize": null,
+        "productCheckedAt": 1796873730000,
+        "productValidUntil": 1798887521386,
+        "automaticOutline": true
+      },
+      {
+        "id": "wikimedia-93069306-217722766",
+        "path": "assets/catalog-images/wikimedia-93069306-217722766.jpg",
+        "sha256": "95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7",
+        "bytes": 40359,
+        "width": 366,
+        "height": 402,
+        "originalBytesUnchanged": true,
+        "sourcePage": "https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg",
+        "author": "Daniel Furon under contract for the Wikimedia Foundation",
+        "license": "CC BY-SA 3.0",
+        "photographedSize": null,
+        "productCheckedAt": 1796873730000,
+        "productValidUntil": 1798887468000,
+        "automaticOutline": false
+      }
+    ],
+    "noProductReviewDeadlineExtended": true,
+    "preservedSizeChartReference": "anvil-980-2019",
+    "referenceGarmentLengthCm": 77,
+    "blueOutlineRequiresManualSelection": true,
+    "beigeAvailableSize": "M",
+    "beigeExcludedSize": "S",
+    "beigeOptionSelectionRequiredAtRetailer": true,
+    "beigeFittingEnabled": false,
+    "rabbitProductRegistered": false,
+    "supplierGrantAdded": false,
+    "externalProcessingEnabled": false,
+    "modelTrainingApprovalAdded": false
+  },
+  "limits": [
+    "Seller observations are the Work collector's dated evidence, not a fresh request at import time.",
+    "The original photographs do not establish photographed size, back design, current manufacturing measurements, shipping to Korea or final checkout total.",
+    "The two Wikimedia XL rows retain the existing linked Anvil 980 (2019) length reference; bottom circumference is not imported as chest circumference.",
+    "New Wikimedia material claims in the handoff are omitted because the packed option evidence does not establish fiber composition.",
+    "29CM prices with coupons are conditional; the imported base observation is 46800 KRW.",
+    "No generated fitting result, live GPT call or production deployment is established by this data import."
+  ],
+  "historicalTestFixture": {
+    "path": "tests/fixtures/legacy-product-observations.json",
+    "sourceCommit": "8272c0247bed31a358ea3687b1b9a2cf591c5120",
+    "sourcePath": "assets/observed-products.json",
+    "asOf": "2026-11-25T04:21:30.221Z",
+    "rows": 10,
+    "selection": "Original rows whose checkedAt is no later than the unchanged legacy fixture validUntil minus one millisecond.",
+    "sellerObservationTimesChanged": false,
+    "productionAuthorizationChanged": false
+  },
+  "validation": {
+    "passedCommands": [
+      {
+        "command": "node --test tests/product-images.cjs tests/product-discovery.cjs",
+        "tests": 41
+      },
+      {
+        "command": "node --test tests/product-discovery-status.cjs tests/stylist-local.cjs",
+        "tests": 32
+      },
+      {
+        "command": "node --test tests/product-image-packaging.cjs tests/product-image-intake.cjs tests/catalog-fitting.cjs tests/product-images.cjs",
+        "tests": 43
+      }
+    ],
+    "testCountsOverlap": true,
+    "browserVerificationPerformed": false,
+    "productionBuildPerformed": false,
+    "productionDeployed": false
+  }
+}

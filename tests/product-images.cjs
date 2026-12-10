@@ -6,7 +6,9 @@ const published=()=>structuredClone(require('./fixtures/legacy-product-images.js
 // Mutation fixtures explicitly model unverified remote references, regardless
 // of whether the real catalog has subsequently cached authorized local files.
 const raw=()=>{const data=published();data.products=data.products.map(entry=>({...entry,imageUrl:entry.sourceImageUrl,delivery:'remote-reference',sha256:null,bytes:null,width:null,height:null,imageKind:'unverified'}));return data;};
-const observations=()=>require('./helpers/observations-at.cjs')(require('../assets/observed-products.json'),published().authorization.validUntil-1);
+// Historical observation bytes are isolated from subsequently refreshed live
+// listings. Their original checkedAt values and legacy grant stay unchanged.
+const observations=()=>structuredClone(require('./fixtures/legacy-product-observations.json'));
 // Pin the shipped record tests within the audited period so that a later,
 // correctly expired grant does not fail these structural assertions.
 const auditedManifest=published();
@@ -208,13 +210,17 @@ test('published Wikimedia bytes and listed size support USD without reinterpreti
  assert.equal(validateLocalCopies(path.resolve(__dirname,'..'),[entry])[0].inspection.sha256,entry.sha256);
  const base={type:'tshirt',currency:'USD',size:'S',budget:26};
  const preferences={size:'S'};
- const find=changes=>D.search(facts,{...base,...changes},{now,preferences});
+ const row=facts.products.find(product=>product.id===entry.id);
+ const atObservation={...facts,observedAt:row.checkedAt,products:[row]};
+ const find=changes=>D.search(atObservation,{...base,...changes},{now:row.checkedAt,preferences});
  assert.equal(find({}).candidates.find(row=>row.product.id===entry.id).product.offerSize,'Small');
  assert.equal(find({size:'Small'}).candidates.find(row=>row.product.id===entry.id).product.currency,'USD');
  assert.ok(find({budget:25.99}).excluded.some(row=>row.product.id===entry.id&&row.reason==='over_observed_budget'));
  const won=find({budget:50000,currency:'KRW'});
  assert.ok(won.budgetUnconfirmed.some(row=>row.product.id===entry.id));
  assert.ok(!won.candidates.some(row=>row.product.id===entry.id));
+ const current=D.search(facts,base,{now,preferences});
+ assert.ok(current.budgetUnconfirmed.some(candidate=>candidate.product.id===entry.id&&candidate.warnings.includes('budget_price_stale')),'a later XL observation does not refresh the Small price');
 });
 
 function currentPhotoRecords(){
@@ -232,7 +238,7 @@ test('reviewed black T-shirt sizes select the exact priced option before garment
  const first=D.search(black,base,{now});
  assert.equal(first.snapshotCount,1);
  assert.equal(first.candidates.length,1,'no repeated garment cards without a size request');
- assert.equal(first.candidates[0].product.variantId,'330289193');
+ assert.equal(first.candidates[0].product.variantId,'330289201','the newly observed XL represents an unfiltered family');
  const options=[['S','330289193',26],['M','330289195',26],['L','330289197',26],
   ['XL','330289201',26],['2XL','330289203',28],['3XL','330289205',29],['4XL','40323516563542',30]];
  for(const [size,variantId,price] of options){
@@ -254,7 +260,9 @@ test('reviewed black T-shirt sizes select the exact priced option before garment
  assert.equal(missing.candidates.length,0);
  assert.equal(missing.excluded.length,1);
  assert.equal(missing.excluded[0].reason,'size_mismatch');
- const overBudget=D.search(black,{...base,size:'2XL',budget:27},{now});
+ const quoted=black.products.find(product=>product.variantId==='330289203');
+ const priced={...black,observedAt:quoted.checkedAt,products:black.products.filter(product=>product.checkedAt<=quoted.checkedAt)};
+ const overBudget=D.search(priced,{...base,size:'2XL',budget:27},{now:quoted.checkedAt});
  assert.equal(overBudget.candidates.length,0,'a cheaper Small option cannot replace the requested 2XL');
  assert.equal(overBudget.excluded[0].product.variantId,'330289203');
  assert.equal(overBudget.excluded[0].reason,'over_observed_budget');
@@ -263,8 +271,8 @@ test('reviewed black T-shirt sizes select the exact priced option before garment
 test('public photograph options retain byte identity, per-option expiry and exact color-family binding',()=>{
  const {facts,manifest,now}=currentPhotoRecords();
  const copies=validateLocalCopies(path.resolve(__dirname,'..'),M.validateManifest(manifest,facts,{now}));
- assert.equal(copies.length,8);
- assert.equal(new Set(copies.map(row=>row.inspection.sha256)).size,2,'size copies are not eight distinct garment photographs');
+ assert.equal(copies.length,9);
+ assert.equal(new Set(copies.map(row=>row.inspection.sha256)).size,2,'nine option copies are still two distinct garment photographs');
  const xl=manifest.products.find(row=>row.id==='wikimedia-144573623-330289201');
  const blue=manifest.products.find(row=>row.id==='wikimedia-93069306-217722762');
  const exact=M.fittingProduct(manifest,facts,xl.id,{now});
@@ -290,7 +298,7 @@ test('public photograph options retain byte identity, per-option expiry and exac
 test('the reviewed royal-blue Medium keeps its own original, price and link without serving navy requests',()=>{
  const {facts,manifest,now}=currentPhotoRecords();
  const data={...facts,products:facts.products.filter(row=>row.id==='wikimedia-93069306-217722762')};
- const found=D.search(data,{type:'tshirt',color:'blue',size:'M',currency:'USD',budget:26},{now});
+ const found=D.search(data,{type:'tshirt',color:'blue',size:'M',currency:'USD'},{now});
  assert.equal(found.candidates.length,1);
  const product=found.candidates[0].product;
  assert.equal(product.variantId,'217722762');
@@ -309,7 +317,8 @@ test('the reviewed royal-blue Medium keeps its own original, price and link with
 test('photo credits name the selected size and historical photograph without a hardcoded Small claim',()=>{
  const {facts,manifest,now}=currentPhotoRecords();
  for(const [id,year,option] of [['wikimedia-144573623-330289201','2013','Black/X-Large'],
-  ['wikimedia-93069306-217722762','2012','Royal blue/Medium']]){
+  ['wikimedia-93069306-217722762','2012','Royal blue/Medium'],
+  ['wikimedia-93069306-217722766','2012','Royal blue/X-Large']]){
   const product=M.fittingProduct(manifest,facts,id,{now});
   const parts=[],translations={};
   const target={ownerDocument:{createElement(){return {}; }},append(...items){parts.push(...items);}};
@@ -323,7 +332,7 @@ test('photo credits name the selected size and historical photograph without a h
  }
 });
 
-test('six new royal size options stay one family and do not inherit the Medium image',()=>{
+test('royal sizes stay one family and only individually reviewed Medium and XL options have images',()=>{
  const {facts,manifest,now}=currentPhotoRecords();
  const blue=facts.products.filter(row=>row.id.startsWith('wikimedia-93069306-'));
  assert.equal(blue.length,7);
@@ -337,7 +346,14 @@ test('six new royal size options stay one family and do not inherit the Medium i
   const product=results.candidates[0].product;
   assert.equal(product.variantId,id);
   assert.equal(new URL(product.productUrl).searchParams.get('variant'),id);
-  assert.equal(M.fittingProduct(manifest,facts,product.id,{now}),null);
+  const fitting=M.fittingProduct(manifest,facts,product.id,{now});
+  if(id==='217722766'){
+   assert.equal(fitting.variantId,id);
+   assert.equal(fitting.fittingImageUrl,'/assets/catalog-images/wikimedia-93069306-217722766.jpg');
+   assert.equal(fitting.productUrl,product.productUrl);
+   const withoutXL={...manifest,products:manifest.products.filter(row=>row.id!==product.id)};
+   assert.equal(M.fittingProduct(withoutXL,facts,product.id,{now}),null,'XL cannot inherit the reviewed Medium row');
+  }else assert.equal(fitting,null);
  }
  const medium=D.search(facts,{...base,size:'M'},{now}).candidates[0].product;
  assert.equal(medium.variantId,'217722762');
@@ -380,5 +396,7 @@ test('reviewed automatic outline is limited to the original black image bytes an
  assert.equal(M.hasReviewedOutline(royal),false);
  assert.equal(M.requiresManualOutline(royal),true);
  assert.equal(M.requiresManualOutline({...royal,imageKind:'isolated-garment'}),false);
- assert.equal(M.fittingProduct(manifest,facts,'wikimedia-93069306-217722766',{now}),null);
+ const royalXL=M.fittingProduct(manifest,facts,'wikimedia-93069306-217722766',{now});
+ assert.equal(M.hasReviewedOutline(royalXL),false);
+ assert.equal(M.requiresManualOutline(royalXL),true);
 });

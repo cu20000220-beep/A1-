@@ -133,12 +133,34 @@
  },{includeMeasurements:false});
  const defaultConditions=()=>({...Q.parse('의류'),currency:$('#shopping-currency').value});
  const activeConditions=()=>conditions||defaultConditions();
- const hasConditions=filters=>window.A1ProductDiscoveryView.hasRequestedConditions(filters);
+ const hasConditions=filters=>window.A1ProductDiscoveryView.hasRequestedConditions(filters)&&!(filters.type==='clothing'&&filters.category==='all'&&filters.color!=='any'&&filters.fit==='any'&&filters.purpose==='any'&&filters.season==='any'&&filters.style==='all'&&['all','unisex'].includes(filters.gender));
+ // Conversation replies fill the controls for visibility. Those generated
+ // values must not override a later, explicit new garment request.
+ const conversationFilters=new Map();
+ function showConversationFilter(id,value){
+  const field=$('#'+id),prior=conversationFilters.get(id);
+  conversationFilters.set(id,{original:prior?.original??field.value,shown:String(value)});
+  field.value=String(value);
+ }
+ function restoreConversationFilters(){
+  for(const [id,{original,shown}] of conversationFilters){const field=$('#'+id);if(field.value===shown)field.value=original;}
+  conversationFilters.clear();
+ }
+ function searchPhrase(filters){
+  return [Q.term(filters,'ko'),filters.style!=='all'?filters.style:'',filters.size?'사이즈 '+filters.size:'',filters.budget!==null?filters.budget+'원 이하':''].filter(Boolean).join(' ');
+ }
+ for(const id of ['shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).addEventListener('input',()=>conversationFilters.delete(id));
  const conversation=window.A1ShoppingConversation?.create($('#shopping-conversation'),{
   getConditions:activeConditions,getProfile:()=>proportionControl?.current(),
   resultId:result=>result.approved?'shopping-products':'shopping-discovery',
   async search(filters,{more=false}={}){
    if(disposed)return {state:'cleared',count:0};
+   if(!more&&Object.entries(Q.parse('의류')).every(([key,value])=>filters[key]===value)){
+    // A side-chat reset must clear the same state as the primary reset. Keep
+    // its pending reply alive so the chat can acknowledge the reset once.
+    resetRecommendations({preserveConversation:true});
+    return {state:'cleared',count:0};
+   }
    if(more){
     const current=conditions;
     await catalogUpdate;
@@ -148,12 +170,12 @@
     for(const link of root.querySelectorAll('[data-catalog-buy]'))seenUrls.add(link.href);
    }else if(!conditions||Object.keys(filters).some(key=>conditions[key]!==filters[key]))seenUrls.clear();
    conditions=filters;requested=hasConditions(filters);invalidQuery=false;bodyOriginalQuery=null;
-   $('#shopping-category').value=filters.category==='all'?'':filters.category;
-   $('#shopping-purpose').value=filters.purpose==='any'?'':filters.purpose;
-   $('#shopping-season').value=filters.season==='any'?'':(filters.season||'');
-   $('#shopping-budget').value=filters.budget??'';
-   $('#shopping-size').value=filters.size||'';
-   submittedQuery=Q.term(filters,'ko');
+   showConversationFilter('shopping-category',filters.category==='all'?'':filters.category);
+   showConversationFilter('shopping-purpose',filters.purpose==='any'?'':filters.purpose);
+   showConversationFilter('shopping-season',filters.season==='any'?'':(filters.season||''));
+   showConversationFilter('shopping-budget',filters.budget??'');
+   showConversationFilter('shopping-size',filters.size||'');
+   submittedQuery=searchPhrase(filters);
    $('#shopping-query').value=submittedQuery;
    tx('#shopping-query-status','');
    $('#shopping-style-advice').replaceChildren();
@@ -204,6 +226,7 @@
  }
  function clearWearPreferences(){
   wardrobeControl?.clear();
+  conversationFilters.delete('shopping-size');
   $('#shopping-size').value='';
   if(conditions)conditions={...conditions,size:''};
   for(const key of measurementNames)$('#shopping-measure-'+key).value='';
@@ -405,6 +428,7 @@
   if(a&&(!e.isTrusted||!P.safeLink(a.href))){e.preventDefault();tx('#shopping-query-status','짧은 의류 조건만 입력해주세요. 연락처·이메일·사진·링크는 입력하지 마세요.');}
  });
  root.querySelectorAll('[data-shopping-preset]').forEach(button=>button.addEventListener('click',()=>{
+  conversationFilters.clear();
   bodyOriginalQuery=null;
   for(const id of ['shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).value='';
   $('#shopping-currency').value='KRW';
@@ -414,28 +438,48 @@
  const searchForm=$('#shopping-search-form'),resetSearch=node('button');
  resetSearch.id='shopping-search-reset';resetSearch.type='button';resetSearch.className='text-button';
  I.setText(resetSearch,'추천 초기화');searchForm.append(resetSearch);
- resetSearch.addEventListener('click',()=>{
+ function resetRecommendations({preserveConversation=false}={}){
+  conversationFilters.clear();
   seenUrls.clear();conditions=null;requested=false;invalidQuery=false;submittedQuery='';bodyOriginalQuery=null;
   for(const id of ['shopping-query','shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).value='';
   $('#shopping-currency').value='KRW';$('#shopping-destination').value='KR';
-  clearWearPreferences();conversation?.clear();window.A1CatalogFitting?.clear();
+  clearWearPreferences();if(!preserveConversation)conversation?.clear();window.A1CatalogFitting?.clear();
   $('#shopping-style-advice').replaceChildren();render();renderCatalog();$('#shopping-query').focus();
- });
- const requestMore=message=>{
+ }
+ resetSearch.addEventListener('click',resetRecommendations);
+ const requestConversation=message=>{
   const chat=$('#shopping-conversation');
   const wrapper=chat?.closest('details');
   if(wrapper)wrapper.open=true;
-  void conversation?.ask(message);
+  return conversation?.ask(message);
  };
  const moreSearch=node('button');
  moreSearch.id='shopping-more';moreSearch.type='button';moreSearch.className='text-button';
  I.setText(moreSearch,'다른 상품 보기');searchForm.append(moreSearch);
- moreSearch.addEventListener('click',()=>requestMore('다른 상품 보기'));
+ moreSearch.addEventListener('click',()=>requestConversation('다른 상품 보기'));
+ function refinedSearchPhrase(message){
+  const chat=window.A1ShoppingConversation;
+  if(!requested||!conditions||!chat?.refine)return null;
+  try{
+   let parsed;
+   try{parsed=Q.parse(message);}catch(error){if(!['unsupported_exclusion','unsupported_sleeve','unsupported_season'].includes(error.message))return null;}
+   // A named garment/category starts a new search; a modifier-only reply
+   // changes the existing request, using the same bounded parser as chat.
+   if(parsed&&(parsed.type!=='clothing'||parsed.category!=='all'))return null;
+   const next=chat.refine(message,conditions);
+   return searchPhrase(next);
+  }catch{return null;}
+ }
  searchForm.addEventListener('submit',e=>{
-  e.preventDefault();const message=$('#shopping-query').value;
-  if(window.A1ShoppingConversation?.requestIntent(message)==='more'){
-   $('#shopping-query').value=submittedQuery;requestMore(message);
-  }else search();
+  e.preventDefault();const message=$('#shopping-query').value,intent=window.A1ShoppingConversation?.requestIntent(message);
+  if(intent==='reset'){resetRecommendations();return;}
+  if(conversation&&['more','explain','compare','advice'].includes(intent)){
+   $('#shopping-query').value=submittedQuery;return requestConversation(message);
+  }
+  const refined=refinedSearchPhrase(message);
+  restoreConversationFilters();
+  if(refined!==null)$('#shopping-query').value=refined;
+  search(refined??message);
  });$('#shopping-style-button').addEventListener('click',advice);
  const restoreBodyQuery=()=>{if(bodyOriginalQuery!==null){const original=bodyOriginalQuery;bodyOriginalQuery=null;if(!disposed){$('#shopping-query').value=original;search();}}};
  $('#shopping-query').addEventListener('input',()=>{bodyOriginalQuery=null;});
@@ -459,7 +503,7 @@
  });
  document.addEventListener('a1:language-changed',()=>{render();renderCatalog();if($('#shopping-style-advice').children.length)advice();});
  root.hidden=false;render();renderCatalog();
- window.addEventListener('pagehide',()=>{disposed=true;discoveryView?.clear();controller?.abort();controller=null;clearTimeout(expiryTimer);clear();conditions=null;requested=false;invalidQuery=false;submittedQuery='';
+ window.addEventListener('pagehide',()=>{disposed=true;conversationFilters.clear();discoveryView?.clear();controller?.abort();controller=null;clearTimeout(expiryTimer);clear();conditions=null;requested=false;invalidQuery=false;submittedQuery='';
   for(const id of ['shopping-category','shopping-purpose','shopping-season','shopping-budget'])$('#'+id).value='';
   $('#shopping-currency').value='KRW';$('#shopping-destination').value='KR';catalog={version:1,generatedAt:null,products:[]};catalogState='idle';clearProductUI();$('#shopping-query').value='';$('#shopping-search-results').replaceChildren();$('#shopping-interpreted').replaceChildren();$('#shopping-interpreted').hidden=true;});
  // Safari can restore this document from BFCache. Reopen only public reads;

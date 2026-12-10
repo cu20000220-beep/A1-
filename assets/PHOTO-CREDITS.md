@@ -1,5 +1,20 @@
 # 사진 출처 및 이용 안내
 
+## 실제 상품의 Wikimedia Commons 원본
+
+`assets/catalog-images/`의 Globe 티셔츠는 아래 두 역사 사진의 원본 바이트를 사용합니다. 검정 7개 판매 옵션과 로열 블루 Medium·X-Large 2개 판매 옵션에 연결된 9개 파일은 서로 다른 의류 사진 9장이 아닙니다. 2026-12-10에 검정 XL `330289201`과 로열 블루 XL `217722766`의 판매 옵션 및 전면 디자인을 재확인했습니다.
+
+| 원본 | 사진가 · 촬영 연도 | 원본 크기 · SHA-256 | 원본 이용 조건 |
+| --- | --- | --- | --- |
+| [GlobeTeeBlack.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg) | Daniel Furon, Wikimedia Foundation 의뢰 · 2013 | 402×388 · `fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6` | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| [GlobeTeeRoyal.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg) | Daniel Furon, Wikimedia Foundation 의뢰 · 2012 | 366×402 · `95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7` | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+
+원본 파일에는 변형을 가하지 않았습니다. 사진의 촬영 사이즈·등판·현재 생산분의 재단과 실측은 미확인입니다. 연결된 사이즈는 판매 옵션이며 사진 속 옷의 사이즈를 뜻하지 않습니다. 로열 블루는 의류 가장자리를 직접 선택하는 로컬 2D 참고 경로를 사용합니다.
+
+Globe 도안 크레디트: Nohat, 원안 Paullusmagnus, CC BY-SA 3.0. 원본과 변경 결과를 공유할 때 사진가·도안·출처·라이선스 및 변경 내용을 표시하고 해당 동일조건변경허락 의무를 적용합니다. Wikimedia의 상표 사용권 또는 A1에 대한 보증, 개인 사진의 외부 처리나 모델 학습 승인으로 해석하지 않습니다. [Wikimedia 상표 정책](https://foundation.wikimedia.org/wiki/Policy:Trademark_policy).
+
+## 스타일 참고용 Unsplash 사진
+
 이 사이트의 사진은 스타일을 설명하기 위한 편집 이미지입니다. 모델이 A1 FASHION을 추천하거나, 사진 속 의류가 예시 상품과 동일하다는 의미가 아닙니다.
 
 사진 제공: [Unsplash](https://unsplash.com). [Unsplash License](https://unsplash.com/license)는 무료 상업적·비상업적 사용과 다운로드·수정·배포를 허용하며, 사진을 실질적 수정 없이 판매하거나 경쟁 이미지 서비스를 구성하는 사용은 허용하지 않습니다. 인물·상표 등 별도 권리를 사진 라이선스가 모두 보장하는 것은 아닙니다. 이 데모는 모델의 추천·제휴를 주장하지 않으며 실제 판매·광고·결제를 제공하지 않습니다.
