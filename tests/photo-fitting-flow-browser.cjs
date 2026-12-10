@@ -120,6 +120,14 @@ async function analyze(page, { personalize = false } = {}) {
 
 async function readyRecommendations(page) {
   const workbench = page.locator('#studio-personal-workbench');
+  // Clothing is listed only after an explicit request: nothing may be listed right after analysis.
+  assert.equal(await workbench.locator('#avatar-recommendation-results [data-discovery-id]').count(), 0, 'no clothing is listed without a request');
+  if (await workbench.locator('#avatar-recommendation-results[data-state=ready]').count() === 0) {
+    const input = workbench.locator('#avatar-conversation-input');
+    if (!await input.isVisible()) await page.locator('#avatar-recommended-clothes').click();
+    await input.fill('검정 반팔 티셔츠');
+    await workbench.locator('#avatar-conversation-send').click();
+  }
   await workbench.locator('#avatar-recommendation-results[data-state=ready]').waitFor();
   assert.equal(await workbench.evaluate(node => Boolean(node.closest('#gltf-proof-root'))), false,
     'the recommendations do not depend on mounting the WebGL viewer');
