@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Synthetic reviewed records exist only in memory and intercepted responses.
 // No test product, permission, image or price is written to the public catalog.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
@@ -71,7 +72,7 @@ async function routeContext(context,snapshot,calls,{cors=true}={}){
 async function prepare(context,snapshot,calls,{lang='ko',cors=true}={}){
  await routeContext(context,snapshot,calls,{cors});await context.addInitScript(pose);const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(lang=>A1I18n.setLanguage(lang),lang);await page.locator('#shopping-query').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#shopping-search-form button').click();await page.waitForSelector('[data-catalog-id="'+itemId+'"]');return {page,errors};
 }
-async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
+async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
 async function verifyOptionalManualProfile(browser){
  const context=await browser.newContext({viewport:{width:744,height:1133},hasTouch:true,isMobile:true}),calls=[];
  const {page,errors}=await prepare(context,fixture(),calls);
@@ -221,6 +222,7 @@ async function verifyLayeredOutfit(browser){
 
   await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
   await page.locator('#ai-analyze-fit').click();
+  await confirmAnalysisCrop(page);
   await page.locator('#studio-personal-model[data-state=ready]').waitFor();
   await open([displayOnly.id,bottom.id]);
   assert.equal(await page.evaluate(()=>A1CatalogFitting.currentOutfit()),null,'display alone cannot grant outfit fitting');

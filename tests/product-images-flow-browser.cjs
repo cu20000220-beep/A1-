@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // PRIVATE transport fixtures only. Real published product IDs/URLs are used,
 // but the raster response is an existing repository photograph, NOT a retailer
 // photograph. These checks do not establish CDN access, retail photo quality,
@@ -93,7 +94,7 @@ async function prepare(browser,{entry='/',width=820,lang='ko',manifestMode='read
  await page.evaluate(l=>A1I18n.setLanguage(l),lang);
  return{page,context,calls,errors,violations,consoleErrors,seen,release,armSelection(){delayNextManifest=true;},permitMerchant(){permitMerchant=true;},changeCatalog(mode){catalogChange=mode;}};
 }
-async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-fitting').click();await page.waitForFunction(()=>/승인된 상품 피드 0개|0 approved-feed products/.test(document.querySelector('#lab-catalog-state')?.textContent||'')&&document.querySelector('#lab-observed-products')?.dataset.state==='ready');}
+async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-fitting').click();await page.waitForFunction(()=>/승인된 상품 피드 0개|0 approved-feed products/.test(document.querySelector('#lab-catalog-state')?.textContent||'')&&document.querySelector('#lab-observed-products')?.dataset.state==='ready');}
 function card(page){return page.locator('#lab-observed-products [data-discovery-id="'+id+'"]');}
 async function readyImage(page){await page.waitForFunction(()=>document.querySelector('#lab-observed-products')?.dataset.imageState==='ready');await card(page).scrollIntoViewIfNeeded();await card(page).locator('[data-discovery-fit="'+id+'"]').waitFor();await page.waitForFunction(id=>{const e=document.querySelector('#lab-observed-products [data-discovery-fit="'+id+'"]');return e&&!e.disabled;},id);}
 async function selectOutline(page){
@@ -179,7 +180,7 @@ async function isolatedGarmentFitting(browser){
   }
   {const trial=await prepare(browser,{entry:'/#fit-observed-product='+id}),{page}=trial;
    await page.waitForFunction(id=>window.A1CatalogFitting?.current()?.id===id,id);assert.equal(page.url(),origin+'/');assert.equal(await page.locator('#ai-studio').count(),1);assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
-   await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));assert.equal(await page.evaluate(()=>A1CatalogFitting.current()?.id),id,'body-photo replacement retains only the public product selection');await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.waitForSelector('#lab-garment-photo-figure:not([hidden])');await selectOutline(page);
+   await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));assert.equal(await page.evaluate(()=>A1CatalogFitting.current()?.id),id,'body-photo replacement retains only the public product selection');await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.waitForSelector('#lab-garment-photo-figure:not([hidden])');await selectOutline(page);
    assert.equal(await page.evaluate(()=>__imageFlowSelections),1);assert.equal(await page.evaluate(()=>A1CatalogFitting.current()?.id),id);assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);await page.locator('#lab-local-photo-consent').check();await page.locator('#lab-local-photo-fit').click();await page.waitForSelector('#lab-local-photo-result:visible');await page.locator('#ai-clear').click();assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);assert.equal(await page.locator('#lab-local-photo-canvas').evaluate(c=>c.width*c.height),1);cleanNetwork(trial);
    report.cases.push({name:'public-product-fragment-before-photo-retains-selection-with-separate-consent',publicIdFragmentRemoved:true,privateFixtureOnly:true,passed:true});await trial.context.close();}
   {const trial=await prepare(browser,{imageMode:'cors-denied'}),{page}=trial;await analyze(page);await readyImage(page);await card(page).locator('[data-discovery-fit="'+id+'"]').click();await page.locator('#lab-selected-catalog[data-image-state="request-error"]').waitFor();

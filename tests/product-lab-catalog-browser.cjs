@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Reviewed records are synthetic and live only in intercepted test responses.
 // The public catalog and real supplier approvals remain unchanged and empty.
 const {chromium}=require('playwright');
@@ -57,7 +58,7 @@ async function prepare(browser,{entry='/',width=820,lang='ko',mode='ready',delay
  await page.evaluate(language=>window.A1I18n.setLanguage(language),lang);
  return{context,page,calls,errors,violations,snapshot,release,started,setMode(value){sourceMode=value;},reads(){return catalogReads;}};
 }
-async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-fitting').click();await page.waitForSelector('#lab-catalog');}
+async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);await page.locator('#lab-open-fitting').click();await page.waitForSelector('#lab-catalog');}
 const card=(page,id)=>page.locator('[data-lab-catalog-product="'+id+'"]');
 (async()=>{
  const publicBefore=fs.readFileSync(path.join(root,'assets/approved-products.json')),approvalBefore=fs.readFileSync(path.join(root,'catalog/source-approvals.json'));

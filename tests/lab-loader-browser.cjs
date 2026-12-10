@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),origin='https://canonical.a1fashion.pages.dev';const mime={'.json':'application/json','.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
@@ -19,7 +20,7 @@ for(const [kind,mode,code]of [['avatar','network','REQUEST'],['avatar','http','H
  await page.goto(origin+'/#ai-studio',{waitUntil:'networkidle'});
  // Reproduce the exact old browser rejection, with the 308 left intact.
  const rejected=await page.evaluate(async()=>{try{await fetch('/avatar-lab.html',{redirect:'error'});return false;}catch{return true;}});assert.equal(rejected,true);assert.equal(htmlRedirects,1);
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  if(mode==='script')await page.evaluate(()=>window.initializeAvatarLab=null);
  if(mode==='init')await page.evaluate(k=>{window[k==='avatar'?'initializeAvatarLab':'initializeProductLab']=()=>{throw Error('deliberate initialization failure');};},kind);
  if(kind==='avatar'){await page.locator('#avatar-reference-consent').check();await page.locator('#lab-open-avatar').click();}else await page.locator('#lab-open-recommend').click();

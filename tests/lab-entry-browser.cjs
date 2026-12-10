@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -18,7 +19,7 @@ try{for(const [width,height] of [[820,1180],[1180,820],[390,844]])for(const lang
  await page.addInitScript(()=>{window.Pose=class{setOptions(){}onResults(fn){this.result=fn;}async initialize(){}async reset(){}async close(){}async send(){const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:.99}));for(const[i,[x,y]]of Object.entries({11:[.3,.2],12:[.7,.2],23:[.36,.45],24:[.64,.45],25:[.36,.65],26:[.64,.65],27:[.36,.9],28:[.64,.9]}))points[i]={x,y,visibility:.99};this.result({poseLandmarks:points});}};});
  await page.goto(origin+'/#ai-studio',{waitUntil:'networkidle'});await page.evaluate(l=>A1I18n.setLanguage(l),lang);
  assert.equal(await page.locator('#lab-entry').isVisible(),false);assert.equal(await page.locator('#lab-root').count(),0);
- await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+ await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
  for(const id of ['recommend','compare','fitting']){const button=page.locator('#lab-open-'+id);await button.scrollIntoViewIfNeeded();assert.equal(await button.isVisible(),true);assert.equal(await button.isEnabled(),true);}
  assert.equal(await page.locator('#lab-open-avatar').isEnabled(),true);
  await page.locator('#lab-entry').screenshot({path:path.join(out,`entry-${lang}-${width}.png`),style:'header{visibility:hidden!important}'});

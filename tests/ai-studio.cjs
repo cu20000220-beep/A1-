@@ -1,4 +1,5 @@
 /* Real, local MediaPipe inference; no model or landmarks are mocked. */
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,6 +42,7 @@ const path = require('node:path');
     await page.unroute('**/vendor/mediapipe/pose.js');
     await page.locator('#ai-analyze').click();
     await idle();
+    await confirmAnalysisCrop(page);
     assert.match(await page.locator('#ai-status').innerText(), /완료했습니다/);
     assert.ok(await page.locator('#ai-result').isVisible());
     assert.equal(await page.locator('#ai-cards .card').count(), 0);

@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Local-only integration: real API handlers, RSA signatures and in-memory SQLite.
 // Fixed pose landmarks compare identical ratios across tiers; this is not a new
 // MediaPipe accuracy test. No Firebase, remote DB, billing or supplier is used.
@@ -139,7 +140,8 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
       assert.equal(calls.filter(c => c.path !== '/api/membership').length, before, 'Selecting a photo sends no API request');
       if (tier === 'FREE') await page.locator('#ai-studio').screenshot({ style: 'header,nav.site-navigation { visibility:hidden!important; }', path: path.join(output, `${engine}-preview-${language}-${width}.png`) });
       await page.locator('#ai-analyze').click();
-      await page.waitForFunction(() => !document.querySelector('#ai-result').hidden);
+      await confirmAnalysisCrop(page);
+    await page.waitForFunction(() => !document.querySelector('#ai-result').hidden);
       const metrics = await page.evaluate(() => window.fixtureMetrics);
       referenceMetrics ||= metrics; assert.deepEqual(metrics, referenceMetrics);
       assert.equal(await page.locator('#ai-photo-preview').isVisible(), false);

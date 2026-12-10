@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 
 // Localization integration only. Account API responses and Pose landmarks are
 // explicit local fixtures; auth security and real inference have separate tests.
@@ -145,6 +146,7 @@ async function noPrivateStorage(page) {
     });
     await page.locator('#ai-photo').setInputFiles(resolve(root, 'assets/photos/man.jpg'));
     await page.locator('#ai-analyze').click();
+    await confirmAnalysisCrop(page);
     await page.waitForFunction(() => !document.querySelector('#ai-result').hidden && document.querySelector('#ai-output').getAttribute('aria-busy') === 'false');
     const pixels = await page.locator('#ai-canvas').evaluate(canvas => canvas.toDataURL());
     await assertEnglish(page, 'free analysis result');

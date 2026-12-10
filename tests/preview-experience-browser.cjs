@@ -1,4 +1,5 @@
 'use strict';
+const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Cloudflare Pages canonicalizes .html documents with a real HTTP redirect.
 async function pagesRedirect(route,url){
  if(!['/avatar-lab.html','/product-lab.html'].includes(url.pathname))return false;
@@ -36,7 +37,7 @@ const mime={'.json':'application/json','.html':'text/html','.js':'text/javascrip
    await page.evaluate(l=>A1I18n.setLanguage(l),language);
    await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
    await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);
-   await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+   await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
    assert.equal(await page.locator('#preview-outfit-list li').count(),3);
    assert.equal(await page.locator('#preview-style-consent').isChecked(),false);
    const generic=await page.locator('#preview-style-results').innerText();
@@ -50,7 +51,7 @@ const mime={'.json':'application/json','.html':'text/html','.js':'text/javascrip
    assert.equal(await page.locator('#ai-preview-canvas').evaluate(c=>c.width*c.height),1);
    await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));
    await page.waitForFunction(()=>!document.querySelector('#ai-photo-preview').hidden);
-   await page.locator('#ai-analyze').click();await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
+   await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);
    await page.locator('#preview-transfer-consent').check();
    await Promise.all([page.waitForURL('**/stylist.html*'),page.locator('#stylist-analysis-open').click()]);
    assert.equal(await context.pages().length,1,'Current-tab navigation never needs a popup');
