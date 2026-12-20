@@ -129,6 +129,206 @@
     ctx.restore();
   }
 
+  // Calibrated on the two reviewed, hash-checked flat lays in original pixel
+  // coordinates. Follow the front neckline and front hem, not the back of
+  // the neck opening or the fabric folded behind the bottom edge.
+  const shirtPanels = {
+    black: {
+      collar: [[103,39],[124,29],[145,19],[152,34],[166,43],[191,47],[214,40],[229,28],[235,11],[262,20],[286,27]],
+      logo: [202,124,46],
+      sides: [[[94,95],[294,79]],[[83,150],[305,140]],[[104,242],[284,234]]],
+      hem: [[121,372],[141,367],[156,363],[169,361],[181,357],[194,349],[208,343],[227,349],[244,354],[259,356],[271,358]],
+      sleeves: [[[88,54],[64,79],[34,104],[11,122],[56,177]],[[306,43],[328,56],[361,75],[388,91],[354,154]]]
+    },
+    royal: {
+      collar: [[101,25],[128,16],[157,10],[161,32],[174,49],[194,57],[212,54],[223,42],[228,26],[250,40],[272,51]],
+      logo: [179,145,46],
+      sides: [[[97,76],[270,105]],[[92,122],[268,151]],[[78,235],[254,248]]],
+      hem: [[72,352],[86,352],[103,352],[119,353],[137,354],[156,354],[176,355],[196,355],[211,355],[229,354],[239,352]],
+      sleeves: [[[84,34],[62,51],[36,72],[24,82],[66,128]],[[291,65],[307,76],[332,89],[354,101],[318,160]]]
+    }
+  };
+
+  function studioShirt(pattern, contour, origin) {
+    const panel = Object.hasOwn(shirtPanels, pattern) && shirtPanels[pattern];
+    const keys = ['neck','shoulders','chest','armpits','sleeveEnds','waist','hem','hips'];
+    if (!panel || !Number.isFinite(origin?.left) || !Number.isFinite(origin?.top)) return null;
+    for (const key of keys) {
+      const pair = contour?.[key];
+      if (pair?.length !== 2 || pair.some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y)) ||
+        pair[1].x - pair[0].x < 10) return null;
+    }
+    const {neck, shoulders, chest, armpits, sleeveEnds, waist, hem, hips} = contour;
+    const span = pair => pair[1].x - pair[0].x;
+    const out = (pair, dx, dy) => pair.map((p, i) => ({x:p.x + (i ? dx : -dx), y:p.y + dy}));
+    const center = pair => midpoint(...pair);
+    const opening = out(neck, -1, -1), seams = out(shoulders, -4, -4);
+    const joins = out(armpits, 3, 3), mid = center(chest);
+    const length = center(hem).y - center(neck).y;
+    if (length < 65 || length > 200 || center(waist).y <= center(armpits).y) return null;
+    const triangles = [];
+    const vertex = ([u,v], {x,y}, light=1) => ({u:u-origin.left,v:v-origin.top,x,y,light});
+    function strip(a,b) {
+      for(let i=1;i<a.length;i++) triangles.push([a[i-1],a[i],b[i]], [a[i-1],b[i],b[i-1]]);
+    }
+    const top = [seams[0],mix(seams[0],opening[0],.5),
+      ...[0,.07,.24,.5,.76,.93,1].map((t,i) => {
+        const p = mix(opening[0],opening[1],t);
+        return {x:p.x,y:p.y+[0,4,8,10,8,4,0][i]};
+      }),mix(opening[1],seams[1],.5),seams[1]];
+    const collar = panel.collar.map((uv,i) => vertex(uv,top[i],i===0||i===10 ? .94:1));
+    // The entire printed globe shares one isotropic transform. Absorb
+    // differences in body width and torso length in the unprinted panels.
+    const [cx,cy,r] = panel.logo;
+    const radius = Math.min(span(chest)*.223, length*.15, 24);
+    const centerY = center(neck).y + 11 + radius + length*.071;
+    function printRow(row, sign, edge) {
+      const [left,right] = panel.sides[row];
+      const y = centerY + sign*radius;
+      const band = [-1,-.80,-.45,0,.45,.80,1].map(t =>
+        vertex([cx+t*r,cy+sign*r],{x:mid.x+t*radius,y}));
+      const ends = [left,right].map((p,i) => vertex(p,edge[i],sign===1 ? .72:.94));
+      return [ends[0],between(ends[0],band[0],.5),...band,between(band[6],ends[1],.5),ends[1]];
+    }
+    const high = printRow(0,-1,shoulders.map((s,i) => mix(s,chest[i],.62)));
+    const low = printRow(1,1,joins);
+    const ease = out(waist,4,0);
+    const bottom = hem.map((p,i) => {
+      const h = mix(p,hips[i],.33);
+      return {x:i ? Math.max(h.x,p.x)+2 : Math.min(h.x,p.x)-2, y:h.y};
+    });
+    const side = panel.sides[2];
+    function torsoRow(pair,edge) {
+      return panel.hem.map((point,i) => {
+        const t=i/10, p=mix(...pair,t);
+        const uv=edge ? point : [side[0][0]+(side[1][0]-side[0][0])*t,side[0][1]+(side[1][1]-side[0][1])*t];
+        p.y += edge ? Math.sin(t*Math.PI)*3 : -1;
+        return vertex(uv,p,1-.19*Math.pow(Math.abs(2*t-1),3));
+      });
+    }
+    const middle=torsoRow(ease,false), bottomRow=torsoRow(bottom,true);
+    function between(a,b,t){
+      const v=mix(a,b,t);
+      for(const key of ['u','v','light'])v[key]=a[key]+(b[key]-a[key])*t;
+      return v;
+    }
+    const tuck=middle.map((p,i)=>between(p,bottomRow[i],.87));
+    for(const i of [0,10]){
+      const dir=i===0?-1:1;
+      tuck[i].x+=dir*1.7;
+      bottomRow[i].x-=dir*1.2;
+      bottomRow[i].y-=.5;
+    }
+    strip(collar,high);strip(high,low);strip(low,middle);strip(middle,tuck);strip(tuck,bottomRow);
+    // The cuff pivots around the underarm. A separate curved outer edge
+    // follows each upper arm instead of stretching the sleeve out sideways.
+    const cuffs = out(sleeveEnds,2,3);
+    for(const i of [0,1]) {
+      const k=i*10, a=collar[k], b=high[k], c=low[k], cuff=cuffs[i];
+      const [p,q,r,end,fold]=panel.sleeves[i], d=i?1:-1;
+      // Round the shoulder cap into the upper arm even on very broad
+      // profiles, where the sleeve's outside edge slopes back inwards.
+      const control={x:shoulders[i].x+d*5,y:a.y+3};
+      const outer={x:control.x+d*2,y:a.y+(cuff.y-a.y)*.31};
+      const curve=t=>mix(mix(a,control,t),mix(control,outer,t),t);
+      const turn=vertex(p,curve(.52)), side=vertex(q,outer);
+      const edge=[a,{...between(a,turn,.5),...curve(.26)},turn,
+        {...between(turn,side,.5),...curve(.76)},side,
+        vertex(r,mix(outer,cuff,.52),.93),vertex(end,cuff,.8),vertex(fold,mix(cuff,c,.66),.91),c];
+      for(let j=1;j<edge.length;j++) triangles.push([b,edge[j-1],edge[j]]);
+    }
+    return {triangles, print:{x:mid.x, y:centerY, radius}};
+  }
+
+  // Only transfer shading inside the studio top, never its color or texture
+  // into the print. Ignore the trousers, skin and backdrop outside the range
+  // of each stock shirt. Apply once, before caching the movable layer.
+  function shadeFabric(ctx, source, bounds, print) {
+    const {left,top,w,h}=bounds;
+    const patch=ctx.getImageData(left,top,w,h), pixels=patch.data;
+    const lighting=source.getContext('2d').getImageData(left,top,w,h).data;
+    const lightBase=Boolean(source.fittingContour.hair);
+    const belt=midpoint(...source.fittingContour.hem).y;
+    const chest=midpoint(...source.fittingContour.chest).y;
+    for(let i=0;i<pixels.length;i+=4) {
+      if(!pixels[i+3])continue;
+      const x=left+(i/4)%w, y=top+Math.floor(i/4/w), g=lighting[i+1];
+      const shade=lightBase
+        ? clamp((g-211)/149,-.24,.12)*smoothstep(131,169,g)
+        : clamp((g-33)/72,-.25,.15)*(1-smoothstep(53,81,g));
+      const clearOfLogo=smoothstep(print.radius,print.radius+5,Math.hypot(x-print.x,y-print.y));
+      const torso=(1-smoothstep(belt-12,belt-3,y))*(lightBase?smoothstep(chest-7,chest+5,y):1);
+      const strength=clearOfLogo*torso;
+      const scale=1+shade*strength;
+      for(let c=0;c<3;c++)pixels[i+c]*=scale;
+    }
+    ctx.putImageData(patch,left,top);
+  }
+
+  // Rasterize at triple resolution, sampling inside the reviewed cutout.
+  // Shared edges use identical coordinates. Never expand a triangle outside
+  // the sleeve, which can leave fringes of the original white backdrop.
+  function paintStudioShirt(ctx, garment, shirt, source) {
+    const {width,height}=garment;
+    const input=garment.getContext('2d').getImageData(0,0,width,height).data;
+    const vertices=shirt.triangles.flat();
+    const left=Math.floor(Math.min(...vertices.map(v=>v.x))), top=Math.floor(Math.min(...vertices.map(v=>v.y)));
+    const w=Math.ceil(Math.max(...vertices.map(v=>v.x)))-left, h=Math.ceil(Math.max(...vertices.map(v=>v.y)))-top;
+    if(w<1||h<1||w>ctx.canvas.width||h>ctx.canvas.height)throw Error('Invalid shirt bounds');
+    const factor=3, scratch=document.createElement('canvas');
+    scratch.width=w*factor;scratch.height=h*factor;
+    const raster=scratch.getContext('2d'), output=raster.createImageData(scratch.width,scratch.height);
+    for(const [a,b,c] of shirt.triangles){
+      const ab=difference(b,a),ac=difference(c,a);
+      const area=ab.x*ac.y-ab.y*ac.x;
+      if(Math.abs(area)<.001)continue;
+      const x0=Math.floor((Math.min(a.x,b.x,c.x)-left)*factor),x1=Math.ceil((Math.max(a.x,b.x,c.x)-left)*factor);
+      const y0=Math.floor((Math.min(a.y,b.y,c.y)-top)*factor),y1=Math.ceil((Math.max(a.y,b.y,c.y)-top)*factor);
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const dx=left+(x+.5)/factor-a.x,dy=top+(y+.5)/factor-a.y;
+        const t=(dx*ac.y-dy*ac.x)/area,s=(ab.x*dy-ab.y*dx)/area,f=1-t-s;
+        if(Math.min(f,t,s)<-1e-7)continue;
+        const u=a.u*f+b.u*t+c.u*s-.5,v=a.v*f+b.v*t+c.v*s-.5;
+        const ix=Math.floor(u), iy=Math.floor(v);
+        if(ix<0||iy<0||ix+1>=width||iy+1>=height)continue;
+        const tx=u-ix,ty=v-iy,k=(iy*width+ix)*4,j=k+4*width;
+        const offset=(y*scratch.width+x)*4;
+        const light=a.light*f+b.light*t+c.light*s;
+        for(let ch=0;ch<4;ch++){
+          const upper=input[k+ch]*(1-tx)+input[k+4+ch]*tx;
+          const lower=input[j+ch]*(1-tx)+input[j+4+ch]*tx;
+          output.data[offset+ch]=(upper*(1-ty)+lower*ty)*(ch===3 ? 1 : light);
+        }
+      }
+    }
+    raster.putImageData(output,0,0);
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(scratch,left,top,w,h);
+    scratch.width=scratch.height=1;
+    shadeFabric(ctx,source,{left,top,w,h},shirt.print);
+  }
+
+  // Restore the studio portrait's own foreground strands, independently of
+  // the movable shirt. Only the owned front frame has this calibrated region.
+  function studioHair(source) {
+    const points=source.fittingContour?.hair;
+    if(!points?.length)return null;
+    const left=Math.floor(Math.min(...points.map(p=>p.x))),top=Math.floor(Math.min(...points.map(p=>p.y)));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(Math.max(...points.map(p=>p.x)))-left;
+    canvas.height=Math.ceil(Math.max(...points.map(p=>p.y)))-top;
+    const ctx=canvas.getContext('2d');
+    ctx.beginPath();points.forEach(p=>ctx.lineTo(p.x-left,p.y-top));ctx.closePath();ctx.clip();
+    ctx.drawImage(source,-left,-top);
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height),data=pixels.data;
+    for(let i=0;i<data.length;i+=4){
+      const y=Math.floor(i/4/canvas.width)/canvas.height;
+      data[i+3]*=(1-smoothstep(66,151,data[i+1]))*(1-smoothstep(.83,1,y));
+    }
+    ctx.putImageData(pixels,0,0);
+    return {canvas,left,top};
+  }
+
   function foregroundHands(source, points) {
     const reliableDepth = point => visible(point) && Number.isFinite(point.z);
     if (![points?.[11], points?.[12]].every(reliableDepth)) return [];
@@ -359,7 +559,7 @@
     return canvas;
   }
 
-  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, foregroundHands, outfitSilhouette, outfitPlacement, isolatedGarmentPose};
+  const api = {usablePose: points => Boolean(frame(points)), makeMesh, paintMesh, studioShirt, paintStudioShirt, studioHair, foregroundHands, outfitSilhouette, outfitPlacement, isolatedGarmentPose};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A1GarmentMesh = Object.freeze(api);
 })(globalThis);

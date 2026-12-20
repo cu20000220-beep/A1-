@@ -695,7 +695,7 @@
       if(!P.fittingProduct(manifest,data,id)){action.disabled=true;setFitState(note,'rights-unconfirmed');return;}
       if(!window.A1CatalogFitting?.openObserved){setFitState(note,'image-unavailable');return;}
       action.disabled=true;
-      try{await window.A1CatalogFitting.openObserved(id,fitting);}
+      try{await window.A1CatalogFitting.openObserved(id,fitting,undefined,{preferPortrait:target.id==='avatar-recommendation-results'});}
       finally{if(!disposed&&token===revision&&image.naturalWidth>0)action.disabled=!P.fittingProduct(manifest,data,id);}
      });
      media.append(image,caption);image.src=product.imageUrl;article.prepend(media);

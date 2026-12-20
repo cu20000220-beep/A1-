@@ -2,18 +2,39 @@
    proportion preview; no user image, identity, or 3D geometry enters here. */
 const width = 341;
 const height = 512;
+// Top-left front tile, in canvas pixels. Each contour pair goes from screen
+// left to screen right, unlike the body-relative order of the pose landmarks.
+// Neck = base at the collarbone, shoulders = outer shoulder seam, chest =
+// torso sides, armpits = inner sleeve joins, sleeveEnds = outer short sleeve
+// edges (same level on the long-sleeved model). Waist = tapered sides, hem =
+// stock top's bottom corners, hips = outside trouser edges, cuffs = wrists.
+// Hair is a polygon enclosing the hanging strands on MODEL B only.
 const templates = {
   male: {
-    center: 172, faceEnd: 91, shoulder: 116, waist: 217, hip: 245, crotch: 291,
+    center: 172, faceEnd: 91, shoulder: 116, waist: 193, hip: 245, crotch: 291,
     knee: 356, ankle: 462, wrist: 260, figureHeight: 470, waistHip: .87,
-    armBand: [40, 44, 72, 96],
+    armBand: [46, 52, 72, 96],
+    contour: {
+      neck: [[154,94],[191,94]], shoulders: [[116,113],[228,113]],
+      chest: [[127,145],[217,145]], armpits: [[129,168],[215,168]],
+      sleeveEnds: [[102,164],[242,164]], waist: [[131,193],[214,193]],
+      hem: [[126,219],[218,219]], hips: [[123,245],[221,245]]
+    },
     landmarks: [[220,116],[123,116],[212,245],[132,245],[200,356],[143,356],
       [198,462],[143,462],[229,193],[114,191],[227,260],[116,260]]
   },
   female: {
-    center: 183, faceEnd: 93, shoulder: 111, waist: 198, hip: 239, crotch: 278,
+    center: 183, faceEnd: 93, shoulder: 111, waist: 183, hip: 239, crotch: 278,
     knee: 356, ankle: 465, wrist: 260, figureHeight: 473, waistHip: .78,
-    armBand: [35, 41, 69, 94],
+    armBand: [42, 48, 69, 94],
+    contour: {
+      neck: [[169,94],[202,94]], shoulders: [[133,108],[239,108]],
+      chest: [[145,140],[223,140]], armpits: [[149,161],[220,161]],
+      sleeveEnds: [[130,158],[239,158]], waist: [[152,183],[218,183]],
+      hem: [[144,216],[225,216]], hips: [[137,239],[230,239]],
+      hair: [[149,89],[177,89],[180,109],[177,120],[169,127],[161,134],
+        [161,151],[159,164],[145,164],[136,140],[137,115]]
+    },
     landmarks: [[229,111],[141,112],[218,239],[149,239],[208,356],[161,356],
       [202,465],[167,465],[234,191],[136,192],[235,260],[132,260]]
   }
@@ -86,11 +107,15 @@ function deformation(template, profile, frontWaistRatio) {
   const breadth = value('shoulderHip') ? clamp(Math.log(value('shoulderHip') / shoulderHip), -.57, .57) : 0;
   const upperWidth = clamp(Math.exp(breadth * .54), .81, 1.22);
   const hipWidth = clamp(Math.exp(-breadth * .46), .80, 1.22);
-  const waistWidth = frontWaistRatio!==null
+  const requestedWaist = frontWaistRatio!==null
     ? clamp(frontWaistRatio/.16, .80, 1.22)
     : value('waistHip')
       ? clamp(hipWidth * Math.pow(value('waistHip') / template.waistHip, .39), .80, 1.22)
       : mix(upperWidth, hipWidth, .65);
+  // These frames have little clearance between the arms and hips. Ease out
+  // large local width changes without reversing the direction of an edit.
+  const waistDelta = requestedWaist - hipWidth;
+  const waistWidth = hipWidth + .20 * Math.tanh(waistDelta / .20);
   const desiredHip = [];
   if (value('legTorso')) desiredHip.push(shoulder + (ankle - shoulder) / (1 + value('legTorso')));
   if (value('torsoHeight')) desiredHip.push(shoulder + value('torsoHeight') * figureHeight);
@@ -113,34 +138,65 @@ function deformation(template, profile, frontWaistRatio) {
     ? clamp(desiredArm.reduce((total, length) => total + length, 0) / desiredArm.length - (toY[wrist] - shoulder), -14, 16)
     : 0;
   const armRows = Float64Array.from({length: height}, (_, y) => armShift * ramp(shoulder + 33, wrist - 4, y) * (1 - ramp(wrist + 39, wrist + 108, y)));
-  const armColumns = Float64Array.from({length: width}, (_, x) => {
+  const [inner, start, outer, end] = armBand;
+  const columns = (low, high) => Float64Array.from({length: width}, (_, x) => {
     const d = Math.abs(x - center);
-    return ramp(armBand[0], armBand[1], d) * (1 - ramp(armBand[2], armBand[3], d));
+    return ramp(low, high, d) * (1 - ramp(outer, end, d));
   });
-  const radius = 89;
-  function mapX(x, scale, inverse = false) {
+  // Thumbs rest on the trousers. Widen the moving region below the shirt
+  // so the whole hand follows the wrist without pulling the hem or hip joints.
+  const hipRadius = Math.max(landmarks[2][0] - center, center - landmarks[3][0]);
+  const armColumns = columns(inner, start), handColumns = columns(hipRadius, hipRadius + 3);
+  const handRows = Float64Array.from(armRows, (_, y) => ramp(wrist - 40, wrist + 5, y));
+  function projectY(y, arm, hand) {
+    return toY[y] + armRows[y] * mix(arm, hand, handRows[y]);
+  }
+  // Keep the sleeve-to-wrist contour smooth when the waist changes. The
+  // trunk and the outer arm move on separate curves, with a bounded stretch
+  // between them. A single scale across each row bent the forearms at the belt.
+  const armBreadth = lookupTable([[0,1],[faceEnd,1],[shoulder,upperWidth],[wrist,hipWidth]], height, true);
+  const armEdge = Float64Array.from(breadthByRow, (scale, y) => {
+    const follow = ramp(shoulder, shoulder + 35, y) * (1 - ramp(wrist + 36, wrist + 75, y));
+    const desired = outer + inner * (armBreadth[y] - 1);
+    const offset = clamp(desired - inner * scale, (outer-inner)*.82, (outer-inner)*1.20);
+    return mix(outer * scale, inner * scale + offset, follow);
+  });
+  function mapX(x, row, inverse = false) {
     const isLeft = x < center, span = isLeft ? center : width - 1 - center;
-    const d = Math.abs(x - center), target = radius * scale;
-    const input = inverse ? target : radius, output = inverse ? radius : target;
-    const dx = d <= input ? d / input * output : mix(output, span, (d - input) / (span - input));
+    const d = Math.abs(x - center), trunk = inner * at(breadthByRow, row), arm = at(armEdge, row);
+    const a = inverse ? trunk : inner, b = inverse ? arm : outer;
+    const u = inverse ? inner : trunk, v = inverse ? outer : arm;
+    const dx = d <= a ? d / a * u : d <= b ? mix(u,v,(d-a)/(b-a)) : mix(v,span,(d-b)/(span-b));
     return center + (isLeft ? -dx : dx);
   }
   function inverse(x, y, row, point) {
+    // Vertical deformation precedes the horizontal pass. Invert in reverse
+    // order so that the projected points and sampled pixels stay registered.
+    const sourceX = mapX(x, row, true);
     let sourceY = row;
-    // Vertical arm adjustments are smooth and bounded alongside the torso,
-    // with fixed shoulders and feet. Solve the small coupled shift in place.
     if (armShift && row >= shoulder + 20 && row <= wrist + 123) {
-      for (let step = 0; step < 3; step++) {
-        const sourceX = mapX(x, at(breadthByRow, sourceY), true);
-        sourceY = at(fromY, y - at(armRows, sourceY) * at(armColumns, sourceX));
+      const hand = at(handColumns, sourceX);
+      if (hand) {
+        const arm = at(armColumns, sourceX), limit = at(fromY, y - armShift);
+        let lo = Math.floor(Math.min(row, limit)) - 1, hi = Math.ceil(Math.max(row, limit)) + 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (projectY(mid, arm, hand) < y) lo = mid;
+          else hi = mid;
+        }
+        const startY = projectY(lo, arm, hand);
+        sourceY = lo + (y - startY) / (projectY(hi, arm, hand) - startY);
       }
     }
-    point[0] = mapX(x, at(breadthByRow, sourceY), true);
+    point[0] = sourceX;
     point[1] = sourceY;
   }
   return {
     sourceRow: y => fromY[y], inverse,
-    project: ([x, y]) => ({x: mapX(x, breadthByRow[y]), y: toY[y] + armRows[y] * armColumns[x], visibility: 1})
+    project([x, y]) {
+      const projectedY = projectY(y, armColumns[x], handColumns[x]);
+      return {x: mapX(x, at(fromY, projectedY)), y: projectedY, visibility: 1};
+    }
   };
 }
 
@@ -193,11 +249,22 @@ export async function renderStudioModel(model, profile = {}, {signal, frontWaist
   // MODEL A/B's front frames do not reveal real joint depth. Keep only the
   // fitted 2D positions, using null for the uncalibrated finger landmarks.
   const landmarks = [...template.landmarks.map(mapping.project), null,null,null,null,null,null];
+  const contour = {};
+  for (const [key, points] of Object.entries(template.contour)) {
+    contour[key] = points.map(point => {
+      const {x, y} = mapping.project(point);
+      return {x, y};
+    });
+  }
+  contour.cuffs = [landmarks[11], landmarks[10]].map(({x, y}) => ({x, y}));
+  canvas.fittingLandmarks = landmarks;
+  canvas.fittingContour = contour;
   return {canvas, landmarks, applied, model};
 }
 
 export function releaseStudioModel(result) {
   delete result.canvas.fittingLandmarks;
+  delete result.canvas.fittingContour;
   result.canvas.width = result.canvas.height = 1;
   result.landmarks.length = 0;
 }

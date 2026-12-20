@@ -134,7 +134,6 @@
    if(request.signal.aborted)return;
    const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal,frontWaistRatio});
    if(request.signal.aborted){renderer.releaseStudioModel(rendered);return;}
-   rendered.canvas.fittingLandmarks=rendered.landmarks;
    rendered.canvas.setAttribute('role','img');
    rendered.canvas.setAttribute('aria-label',I.t(title));
    portraitResult=rendered;portraitOutput.replaceChildren(rendered.canvas);portrait.dataset.state='ready';

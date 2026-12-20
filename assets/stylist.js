@@ -140,11 +140,12 @@
     // A currency edit uses the amount shown alongside it; no exchange rate is
     // inferred for a budget inherited from a different currency.
     if(changed.has('currency'))conditions.budget=prefs.budget??null;
-    // A missing-garment clarification is not an accepted search. Only its
-    // validated color/size can complete the next named garment; new values win.
+    // A missing-garment clarification is not an accepted search. Carry only
+    // validated modifiers to the next compatible garment; new values win.
     if(fresh&&namedGarment){
       if(request.previewClarificationNeeds?.color)conditions.color=request.previewClarificationNeeds.color;
       if(request.previewClarificationNeeds?.size)conditions.size=request.previewClarificationNeeds.size;
+      if(request.previewClarificationNeeds?.sleeve&&['tops','outerwear','dresses'].includes(parsed.category))conditions.sleeve=request.previewClarificationNeeds.sleeve;
     }
     if(parsed.type!=='clothing'){
       if(parsed.type!==conditions.type)delete conditions.comfort;
@@ -183,9 +184,13 @@
     if(!action&&(advice||requestedComfort(text)&&/있(?:나요|어요|는지)|좋(?:나요|아요|은지)/u.test(text)))return false;
     const refinement=request.previewPreviousNeeds&&/좀\s*더|조금\s*더|그\s*조건|같은\s*조건|전체\s*(?:컬렉션|성별)|\b(?:more|those conditions|same conditions|instead|all genders|all collections)\b/i.test(text);
     const typed=Query.parse(text);
+    // The shared parser validates the amount and converts 미만 to an inclusive
+    // ceiling. Only a complete price instruction can refine an existing search.
+    const budgetReply=request.previewPreviousNeeds&&typed.budget!==null&&
+      /^(?:그럼\s+)?(?:예산(?:은|을)?\s*)?(?:\d+(?:\.\d+)?\s*만\s*(?:\d+\s*천\s*)?|\d+\s*천\s*|\d[\d,]*\s*)원\s*(?:이하|미만)(?:으?로)?(?:\s*(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?)?[.!]*$/u.test(text.normalize('NFKC').trim());
     const comfortReply=request.previewPreviousNeeds&&requestedComfort(text)&&!/[?？]/u.test(text);
     const cutReply=request.previewPreviousNeeds&&typed.fit!=='any'&&/(?:핏|와이드|스트레이트|루즈|슬림|일자)\s*(?:으?로)(?:\s*(?:바꿔|변경해|부탁).*)?[.!]*$/u.test(text);
-    return meaningfulConditions(conditions)&&(action||refinement||comfortReply||cutReply||typed.type!=='clothing'||typed.sleeve!=='any'||['compare','discount'].includes(request.intent));
+    return meaningfulConditions(conditions)&&(action||refinement||budgetReply||comfortReply||cutReply||typed.type!=='clothing'||typed.sleeve!=='any'||['compare','discount'].includes(request.intent));
   }
   function localAdvice(request,conditions,base) {
     const styles={
@@ -213,6 +218,9 @@
   const colorChoices=new RegExp('(?:^|\\s)'+colorToken.source.slice(1,-1)
     +'(?:이나|나|\\s*(?:또는|혹은|/|,)|\\s+or\\s+)\\s*'+colorToken.source.slice(1,-1)
     +'(?=$|\\s|[.,!?]|으?로(?:$|\\s))','iu');
+  function standaloneSleeve(text) {
+    return text.match(/^(반\s*팔|반\s*소매|짧은\s*소매|긴\s*팔|긴\s*소매|(?:short|long)[\s-]+sleeve(?:d|s)?)(?:\s*(?:으?로))?(?:\s+(?:(?:바꿔|변경해|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)|please))?$/iu)?.[1];
+  }
   function compoundColorTerm(text) {
     const words=text.replace(/^그럼\s+/u,'').split(/\s+/u);
     for(let boundary=1;boundary<words.length;boundary++){
@@ -221,8 +229,8 @@
       const extra=words.slice(boundary).join(' ');
       const size=standaloneSize(extra);
       if(size)return color+' 사이즈 '+size;
-      const sleeve=extra.match(/^(반\s*팔|반\s*소매|짧은\s*소매|긴\s*팔|긴\s*소매|(?:short|long)[\s-]+sleeve(?:d|s)?)(?:\s*(?:으?로))?(?:\s+(?:(?:바꿔|변경해|추천(?:해)?|보여)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)|please))?$/iu);
-      if(sleeve)return color+' '+sleeve[1];
+      const sleeve=standaloneSleeve(extra);
+      if(sleeve)return color+' '+sleeve;
     }
     return null;
   }
@@ -230,10 +238,12 @@
     const needs={...request.previewClarificationNeeds};
     if(parsed.color!=='any')needs.color=parsed.color;
     if(parsed.size)needs.size=parsed.size;
+    if(parsed.sleeve!=='any')needs.sleeve=parsed.sleeve;
     return Object.assign(Error(reason),{clarificationNeeds:needs});
   }
   function contextualColorRequest(request) {
     const text = request.message.trim().normalize('NFKC');
+    if(request.previewClarificationNeeds&&standaloneSleeve(text))throw missingGarment('sleeve_needs_garment',request,Query.parse(text));
     const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
     const en = text.match(/^(.+?)\s+(?:instead of|rather than)\s+(.+)$/i);
     const change = text.match(/^(?:그럼\s+)?([가-힣]+?)(?:으)?로(?:\s*(?:(?:바꿔|변경해)\s*(?:주세요|줘(?:요)?)?|부탁(?:해요|해|합니다)))?[.!?]*$/u);
@@ -311,7 +321,7 @@
       if(conditions.size&&conditions.type==='clothing'&&!meaningfulConditions({...conditions,size:''})&&asksForProducts(request.message))throw missingGarment('size_needs_garment',request,conditions);
     }catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,clarificationNeeds:error.clarificationNeeds||null,reply:t(['color_needs_garment','size_needs_garment'].includes(error.message)?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,clarificationNeeds:error.clarificationNeeds||null,reply:t(error.clarificationNeeds?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
     const base=local.consult({...request,message:boundedMessage});

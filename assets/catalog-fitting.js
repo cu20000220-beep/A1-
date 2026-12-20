@@ -65,7 +65,7 @@
   if(remaining>0){timer=setTimeout(checkExpiry,Math.min(2147483647,remaining));return;}
   clear();failure(Error('expired'));
  }
- async function showProduct(product,id,token,kind='approved',outfit=null,handoff=null){
+ async function showProduct(product,id,token,kind='approved',outfit=null,handoff=null,preferPortrait=false){
   if(token!==revision)return;
   // The public item ID and a digest of its public variant/image fields survive navigation.
   if(window.A1StudioPhotoFitting){
@@ -96,7 +96,9 @@
   if(handoff&&handoff===pendingHandoff)forgetHandoff();
   checkExpiry();
   if(token!==revision)return;
-  document.dispatchEvent(new CustomEvent('a1:catalog-fitting-selected',{detail:outfit?{ids:outfit.map(item=>item.id)}:{id}}));
+  const detail=outfit?{ids:outfit.map(item=>item.id)}:{id};
+  if(preferPortrait)detail.preferPortrait=true;
+  document.dispatchEvent(new CustomEvent('a1:catalog-fitting-selected',{detail}));
   const target='#lab-local-photo-fitting';
   if(window.A1LabNavigation)await window.A1LabNavigation.open(target);
   else document.querySelector(target)?.scrollIntoView({block:'start'});
@@ -170,7 +172,7 @@
   }catch(error){if(token===revision)failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }
- async function openObserved(id,expected,handoff){
+ async function openObserved(id,expected,handoff,{preferPortrait=false}={}){
   if(typeof id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(id))return;
   beginSelection(handoff);const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
@@ -184,7 +186,7 @@
    const product=P.fittingProduct(images,observations,id);if(!product)throw Error('rights');
    await requireListing(product,expected);if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
    selectedObservation=observations;selectedImages=images;
-   await showProduct(product,id,token,'observed',null,handoff);
+   await showProduct(product,id,token,'observed',null,handoff,preferPortrait);
   }catch(error){if(token===revision)failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }

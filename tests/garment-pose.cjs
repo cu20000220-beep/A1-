@@ -272,3 +272,54 @@ test('wide, off-center, and interrupted gaps do not qualify for open-jacket alig
     assert.equal(isolatedGarmentPose(openJacket(options),'outerwear'),null);
   }
 });
+
+const {studioShirt} = require('../assets/garment-pose.js');
+const pair = (left,right,y) => [{x:left,y},{x:right,y}];
+function frontFrame() {
+  return {
+    neck:pair(154,191,94), shoulders:pair(116,228,113), chest:pair(127,217,145),
+    armpits:pair(129,215,168), sleeveEnds:pair(102,242,164), waist:pair(131,214,193),
+    hem:pair(126,218,219), hips:pair(123,221,245)
+  };
+}
+
+test('studio shirt requires a calibrated panel and complete usable contour', () => {
+  const pose=frontFrame(), origin={left:5,top:6};
+  for (const key of [undefined,'other','constructor','__proto__']) assert.equal(studioShirt(key,pose,origin),null);
+  assert.equal(studioShirt('black',pose,null),null);
+  for (const key of Object.keys(pose)) {
+    for (const bad of [null,[],pair(2,1,100),pair(10,35,NaN)]) {
+      assert.equal(studioShirt('black',{...pose,[key]:bad},origin),null);
+    }
+  }
+  assert.equal(studioShirt('royal',{...pose,waist:pair(100,242,160)},origin),null);
+});
+
+test('calibrated flat lays follow sleeves and waist without folding or stretching the print', () => {
+  const area=([a,b,c],x,y)=>(b[x]-a[x])*(c[y]-a[y])-(b[y]-a[y])*(c[x]-a[x]);
+  for (const [key,left,x,y] of [['black',5,202,124],['royal',18,179,145]]) {
+    const origin={left,top:6};
+    for (const narrow of [true,false]) {
+      const pose=frontFrame();
+      pose.shoulders=narrow?pair(126,217,113):pair(104,240,113);
+      pose.waist=narrow?pair(135,210,194):pair(125,220,194);
+      const {triangles,print}=studioShirt(key,pose,origin);
+      for (const triangle of triangles) {
+        assert.ok(area(triangle,'x','y')*area(triangle,'u','v')>0,key+' triangle winding');
+      }
+      const vertices=triangles.flat();
+      for (const i of [0,1]) {
+        const side=i?1:-1;
+        assert.ok(vertices.some(v=>v.x===pose.sleeveEnds[i].x+side*2 && v.y===pose.sleeveEnds[i].y+3));
+        assert.ok(vertices.some(v=>v.x===pose.waist[i].x+side*4));
+      }
+      // Verify all four print corners in photo coordinates after trimming.
+      for(const dx of [-1,1])for(const dy of [-1,1]){
+        const corner=vertices.find(v=>v.u+left===x+dx*46 && v.v+origin.top===y+dy*46);
+        assert.equal(corner.x,print.x+dx*print.radius);
+        assert.equal(corner.y,print.y+dy*print.radius);
+        assert.equal(corner.light,1);
+      }
+    }
+  }
+});

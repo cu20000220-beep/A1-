@@ -56,6 +56,15 @@
 /assets/avatar-photo-bridge.js
   Cache-Control: no-cache
 
+/assets/garment-pose.js
+  Cache-Control: no-cache
+
+/assets/catalog-fitting.js
+  Cache-Control: no-cache
+
+/assets/studio-personal-model.js
+  Cache-Control: no-cache
+
 /assets/estimated-body-avatar.*
   Cache-Control: no-cache
 
