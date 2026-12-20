@@ -12,6 +12,10 @@
 
 #lab-offer-comparison{overflow-x:auto}#lab-offer-comparison table{width:100%;border-collapse:collapse;margin-top:20px}#lab-offer-comparison td,#lab-offer-comparison th{padding:10px;border:1px solid #b8c5a9;text-align:left}#lab-catalog-retry{min-height:48px;padding:12px;margin:10px 0;border:1px solid #748768;background:#edf3e5}#lab-sponsored,#lab-unavailable-products{padding:18px 0}
 
+#lab-studio-viewport.lab-closeup { width:fit-content; max-width:100%; margin:10px auto; overflow:hidden; }
+#lab-studio-viewport.lab-closeup #lab-local-photo-canvas { margin:0; transform-origin:50% 0; transform:scale(1.72); }
+#lab-root #lab-local-photo-result #lab-avatar-detail { margin:2px auto; padding:8px 16px; min-height:44px; border:1px solid #788a71; color:#294b3c; background:white; border-radius:8px; }
+#lab-root #lab-local-photo-result #lab-avatar-detail:not([hidden]) { display:block; }
 #lab-local-photo-canvas.lab-moving { touch-action:none; cursor:move; outline:3px solid #36634f; outline-offset:2px; }
 #lab-placement { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr)); gap:6px; margin-top:12px; }
 #lab-root #lab-local-photo-result #lab-placement button {

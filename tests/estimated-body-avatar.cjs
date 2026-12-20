@@ -259,3 +259,78 @@ test('2D portrait receives only an applied front waist width relative to entered
     assert.equal(view.frontWaistRatio(), null, 'replacement invalidates the prior width');
   } finally { view?.destroy();global.document = previousDocument; }
 });
+
+test('both studio portraits keep clothing contours registered to body pixels and release them together', async t => {
+  const {renderStudioModel, releaseStudioModel} = await import('../assets/studio-personal-model.js');
+  const profile = require('../assets/proportion-profile.js');
+  const {Image, document, A1ProportionProfile} = global;
+  t.after(() => Object.assign(global, {Image, document, A1ProportionProfile}));
+  global.A1ProportionProfile = profile;
+  global.Image = class {
+    naturalWidth = 1024;
+    naturalHeight = 1536;
+    set src(value) {
+      assert.match(value, /\/studio\/(male|female)-sheet\.png$/);
+      queueMicrotask(() => this.onload());
+    }
+    removeAttribute() {}
+  };
+  // Encode each source coordinate as color to check the actual resampled
+  // pixels at the projected landmarks without a native canvas dependency.
+  const data = new Uint8ClampedArray(341 * 512 * 4);
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 341; x++) {
+    const i = (y * 341 + x) * 4;
+    data[i] = x / 2;
+    data[i + 1] = y / 2;
+    data[i + 3] = 255;
+  }
+  global.document = {createElement() {
+    const canvas = {};
+    canvas.getContext = () => ({
+      drawImage() {}, getImageData: () => ({data}),
+      createImageData: () => ({data: new Uint8ClampedArray(data.length)}),
+      putImageData(image) { canvas.pixels = image.data; }
+    });
+    return canvas;
+  }};
+  const width = pair => pair[1].x - pair[0].x;
+  for (const model of ['male','female']) {
+    const stock = await renderStudioModel(model);
+    const front = stock.canvas.fittingContour;
+    assert.equal(front.hair?.length, model === 'female' ? 11 : undefined);
+    assert.deepEqual(stock.canvas.pixels, data);
+    const corrected = await renderStudioModel(model, {}, {frontWaistRatio: .18});
+    assert.ok(width(corrected.canvas.fittingContour.waist) > width(front.waist));
+    const extended = await renderStudioModel(model, profile.build({armLegRatio: .85}));
+    assert.ok(extended.landmarks[10].y > stock.landmarks[10].y + 10);
+    assert.deepEqual(extended.landmarks.slice(0,4), stock.landmarks.slice(0,4));
+    assert.deepEqual(extended.canvas.fittingContour.hem, front.hem, 'the sleeve cannot pull up the belt');
+    const fit = await renderStudioModel(model, profile.build({
+      shoulderHipRatio: 2, legTorsoRatio: 2.5, armLegRatio: .81
+    }), {frontWaistRatio: .22});
+    const {fittingContour: contour, fittingLandmarks: pose, pixels} = fit.canvas;
+    assert.equal(pose.length, 18);
+    assert.deepEqual(pose.slice(12), Array(6).fill(null));
+    assert.ok(width(contour.shoulders) > width(front.shoulders));
+    assert.ok(width(contour.hips) < width(front.hips));
+    assert.ok(Math.abs(pose[8].x - pose[10].x) < 13, 'the broad waist must not kink either forearm');
+    assert.ok(Math.abs(pose[9].x - pose[11].x) < 13);
+    assert.deepEqual(pixels.subarray(0, 92 * 341 * 4), data.subarray(0, 92 * 341 * 4));
+    for (const [key, points] of Object.entries(front)) {
+      if (key !== 'hair') assert.ok(width(contour[key]) > 0);
+      points.forEach((origin, index) => {
+        const {x, y} = contour[key][index];
+        const i = (Math.round(y) * 341 + Math.round(x)) * 4;
+        assert.ok(Math.abs(pixels[i] * 2 - origin.x) <= 2, key + ' x');
+        assert.ok(Math.abs(pixels[i + 1] * 2 - origin.y) <= 2, key + ' y');
+      });
+    }
+    for (const result of [fit, stock, extended, corrected]) {
+      releaseStudioModel(result);
+      assert.equal(result.canvas.fittingContour, undefined);
+      assert.equal(result.canvas.fittingLandmarks, undefined);
+      assert.equal(result.canvas.width * result.canvas.height, 1);
+      assert.equal(result.landmarks.length, 0);
+    }
+  }
+});

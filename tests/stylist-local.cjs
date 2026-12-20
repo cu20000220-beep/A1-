@@ -103,6 +103,32 @@ test('explicit product request uses exact criteria; follow-ups preserve previous
  await f.change('budget','150000');await f.send('그 조건으로 찾아주세요');assert.equal(f.searches.at(-1).conditions.budget,150000);
  const before=f.searches.length;const answer=await f.send('티셔츠 세탁 방법을 설명해주세요');assert.match(answer.textContent,/관리 라벨/);assert.equal(f.searches.length,before);await f.send('검정 바지는 어떻게 코디하나요?');assert.equal(f.searches.length,before);assert.equal(f.requests.length,0);
 });
+test('a standalone won ceiling refines a previous search and survives later color changes',async()=>{
+ const f=setup();
+ await f.send('5만원 이하로');
+ assert.equal(f.searches.length,0);
+ await f.send('검정 반팔 티셔츠 XL');
+ await f.send('5만원 이하로');
+ await f.send('파랑으로');
+ await f.send('그럼 예산은 3만원 미만으로 바꿔줘');
+ await f.send('25,000원 이하');
+ assert.deepEqual(f.searches.map(({conditions:c})=>[c.type,c.sleeve,c.size,c.color,c.budget]),[
+  ['tshirt','short','XL','black',null],
+  ['tshirt','short','XL','black',50000],
+  ['tshirt','short','XL','blue',50000],
+  ['tshirt','short','XL','blue',29999],
+  ['tshirt','short','XL','blue',25000]
+ ]);
+ for(const message of ['3만원 이하?','2만원 이하가 좋을까?','1만원~2만원','3만원 이상','-1만원 이하','5.5원 이하']){
+  await f.send(message);
+  assert.equal(f.searches.length,5,message);
+ }
+ await f.change('currency','USD');
+ assert.match((await f.send('3만원 이하로')).textContent,/KRW/);
+ assert.equal(f.searches.length,5);
+ assert.equal(f.requests.length,0);
+});
+
 test('a new garment request clears earlier spoken filters while modifier-only replies keep them',async()=>{
  for(const nextGarment of ['청바지','jeans']){
   const f=setup();
@@ -311,7 +337,7 @@ for(const color of ['파랑','blue'])test(`standalone color ${color} waits for a
   assert.equal(f.requests.length,0);
 });
 
-test('only verified color and explicit size complete a missing-garment clarification',async()=>{
+test('verified color and explicit size complete a missing-garment clarification',async()=>{
  for(const [messages,color,size]of [
   [['XL'],'any','XL'],[['사이즈 XL'],'any','XL'],
   [['파랑 XL'],'blue','XL'],[['파랑으로','XL'],'blue','XL'],
@@ -328,6 +354,27 @@ test('only verified color and explicit size complete a missing-garment clarifica
   const current=f.searches.at(-1).conditions;
   assert.deepEqual([current.color,current.size,current.type,current.sleeve],
    [color,size,'tshirt','short'],messages.join(' -> '));
+  assert.equal(f.requests.length,0);
+ }
+});
+
+test('partial requests keep sleeves until a compatible garment is supplied or the request is cleared',async()=>{
+ for(const [parts,garment,color,sleeve]of [
+  [['파랑 반팔'],'티셔츠 XL','blue','short'],
+  [['파랑으로','반팔','XL'],'티셔츠','blue','short'],
+  [['navy long-sleeve','size XL'],'shirt','navy','long'],
+  [['파랑 긴팔','검정으로'],'반팔 티셔츠 XL','black','short'],
+  [['파랑 반팔'],'청바지 XL','blue','any'],
+  [['파랑 반팔','조건 초기화'],'티셔츠 XL','any','any']
+ ]){
+  const f=setup();
+  for(const part of parts)await f.send(part);
+  assert.equal(f.searches.length,0,parts.join(' → '));
+  await f.send(garment);
+  const current=f.searches.at(-1).conditions;
+  assert.deepEqual([current.color,current.sleeve,current.size],[color,sleeve,'XL'],parts.join(' → '));
+  await f.send('가디건');
+  assert.equal(f.searches.at(-1).conditions.sleeve,'any');
   assert.equal(f.requests.length,0);
  }
 });
