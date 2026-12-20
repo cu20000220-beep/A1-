@@ -295,6 +295,29 @@ async function verifyClear(page) {
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).sort()), ['a1-fashion:language']);
 }
 
+// Style studio: an explicit clothing request goes analysis -> #lab-open-recommend -> #lab-preferences
+// (recommendations section) -> submitted conditions -> #lab-observed-products. verifyShopping only
+// checks outbound official-search links, so this is the studio's product-recommendation path.
+async function verifyStudioRecommendation(page) {
+  const cards = page.locator('#lab-observed-products [data-discovery-id]');
+  assert.equal(await cards.count(), 0, 'no product card before the request is submitted');
+  await page.locator('#lab-open-recommend').click();
+  await page.locator('#lab-preferences').waitFor({ state: 'visible' });
+  assert.equal(await cards.count(), 0, 'opening the form lists nothing');
+  const consent = page.locator('#lab-body-consent');
+  if (!await consent.isChecked()) await consent.check();
+  await page.locator('#lab-preferences [name=color]').selectOption('black');
+  await page.locator('#lab-preferences [name=size]').fill('XL');
+  await page.locator('#lab-preferences button[type=submit]').click();
+  await cards.first().waitFor({ state: 'visible' });
+  const shown = await cards.evaluateAll(list => list.map(card => ({ id: card.dataset.discoveryId, visible: card.checkVisibility() })));
+  assert.ok(shown.length >= 1 && shown.every(card => card.visible), 'the submitted request shows visible results: ' + JSON.stringify(shown));
+  // The analysis is kept: returning through the visible studio button shows the same result.
+  await page.locator('#studio-open-analysis').click();
+  assert.equal(await page.locator('#ai-result').isVisible(), true, 'the analysis state survives the recommendation request');
+  return shown.map(card => card.id);
+}
+
 async function verifyShopping(page, trial, { activate = false, click = false } = {}) {
   if (activate) await page.locator('#natural-open-shopping').click();
   await page.locator('#lab-photo-search-query').fill('남성 검정 슬랙스 5만원 이하');
@@ -502,7 +525,7 @@ async function verifyRealPoseAnalysis(browser) {
   const profileOnly = !cancelOnly && process.env.A1_PHOTO_FLOW_PROFILE_ONLY === '1';
   const replacementOnly = !cancelOnly && process.env.A1_PHOTO_FLOW_REPLACEMENT_ONLY === '1';
   const report = { inference: 'mocked deterministic landmarks; not proof of actual MediaPipe inference', browser: 'Linux Chromium/SwiftShader; not physical iPad Safari',
-    scope: cancelOnly ? 'cancellation-only' : profileOnly ? 'manual-profiles' : replacementOnly ? 'replacement-only' : 'full-integration', cases: [] };
+    scope: cancelOnly ? 'cancellation-only' : profileOnly ? 'manual-profiles' : replacementOnly ? 'replacement-only' : process.env.A1_PHOTO_FLOW_STUDIO_PROFILE_ONLY === '1' ? 'studio-profile' : 'full-integration', cases: [] };
   try {
     if (process.env.A1_PHOTO_FLOW_REAL_POSE === '1') {
       report.inference = 'real vendored MediaPipe'; report.scope = 'real-pose-analysis';
@@ -600,6 +623,9 @@ async function verifyRealPoseAnalysis(browser) {
       await page.locator('#lab-open-avatar').click();
       await readyAvatar(page, { bodyFitted: true });
       assert.equal(await stable3DHash(page), priorWithdrawal, 'reapplying permission restores the fitted avatar using the existing analysis');
+      // Studio: the explicit recommendation request starts from the analysis section's own button.
+      let studioRecommended = null;
+      if (profile.studio) { await page.locator('#studio-open-analysis').click(); studioRecommended = await verifyStudioRecommendation(page); }
       const shopping = await verifyShopping(page, trial, { activate: true });
       // Reopen the existing singleton to verify the direct photo-fitting CTA
       // after the shopping CTA, without replacing any analyzed body pixels.
@@ -615,7 +641,7 @@ async function verifyRealPoseAnalysis(browser) {
       if (!profile.touch) await verifyShopping(page, trial, { click: true });
       report.cases.push({ profile, inferenceMocked: true, actor: initial.look, bones: initial.bones, noLegacyMannequin: true,
         restoredNovaFromReferenceWithoutPhoto: Boolean(profile.studio), frames, portrait, bodyFitted: true, personalizeOnAnalysis, explicit3DStart: true,
-        distinctGarments: styleHashes.size, consentRevocable: true, fit, shopping, deletion: true,
+        distinctGarments: styleHashes.size, consentRevocable: true, fit, shopping, studioRecommended, deletion: true,
         requests: trial.calls.length, errors: trial.errors, csp: trial.violations });
       console.log(prefix + ': personalized Nova 3D, wearable styles, actual 3D/2D pixels, transforms/compare, privacy/delete passed.');
       await trial.context.close();
