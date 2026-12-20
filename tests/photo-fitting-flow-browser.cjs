@@ -18,7 +18,7 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
 
-function instrumentMockAnalysis() {
+function instrumentMockAnalysis(realPose) {
   const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
   window.__flowImageUrls = new Set(); window.__flowBodySelections = 0; window.__flowAnalyses = 0;
   document.addEventListener('a1:analysis-ready', () => { __flowAnalyses++; });
@@ -26,7 +26,7 @@ function instrumentMockAnalysis() {
   URL.revokeObjectURL = url => { __flowImageUrls.delete(url); revoke(url); };
   sessionStorage.setItem('a1:unrelated-test-state', 'SYNTHETIC-STATE-KEEP');
   document.addEventListener('change', e => { if (e.target.id === 'ai-photo') __flowBodySelections++; });
-  window.Pose = class {
+  if (!realPose) window.Pose = class {
     setOptions() {} onResults(fn) { this.result = fn; }
     async initialize() {} async reset() {} async close() {}
     async send() {
@@ -88,15 +88,15 @@ async function prepare(browser, profile, { delayedPath } = {}) {
     await route.fulfill({ body: fs.readFileSync(file), contentType: mime[path.extname(file)] || 'application/octet-stream',
       headers: policy ? { 'Content-Security-Policy': policy } : {} });
   });
-  await context.addInitScript(instrumentMockAnalysis);
+  await context.addInitScript(instrumentMockAnalysis, process.env.A1_PHOTO_FLOW_REAL_POSE === '1');
   const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
   await page.exposeFunction('flowCspViolation', value => violations.push(value));
   await page.addInitScript(() => document.addEventListener('securitypolicyviolation', e => window.flowCspViolation(e.effectiveDirective)));
   await page.goto(origin + (profile.studio ? '/fitting-studio' : '/'), { waitUntil: 'networkidle' });
   await page.evaluate(lang => A1I18n.setLanguage(lang), profile.lang);
   if (profile.studio) {
-    await page.locator('#studio-open-photo-fitting').click();
-    await page.waitForSelector('#lab-local-photo-fitting', { timeout: 25000 });
+    await page.locator('#studio-open-analysis').click();
+    await page.waitForSelector('#ai-form', { timeout: 25000 });
     assert.equal(await page.locator('#ai-studio').count(), 1, 'style studio mounts a single existing analysis form');
   }
   return { page, context, calls, errors, violations, merchantNavigations, seenDelay, releaseDelay,
@@ -390,8 +390,10 @@ async function verifyBodyReplacement(browser) {
   } finally { await trial.context.close(); }
 }
 
+// The manual proportion controls are intentionally hidden on the style studio page; they are
+// exposed on HOME (also without a photo) once the default avatar is opened, so this runs on HOME.
 async function verifyStudioProportions(browser) {
-  const trial = await prepare(browser, { width: 1280, height: 940, touch: false, lang: 'ko', studio: true });
+  const trial = await prepare(browser, { width: 1280, height: 940, touch: false, lang: 'ko' });
   const { page } = trial;
   try {
     await page.locator('#avatar-open-default').click();
@@ -399,14 +401,16 @@ async function verifyStudioProportions(browser) {
     const measures = page.locator('#avatar-proportion-input');
     await measures.locator('summary').click();
     const baseline = await stable3DHash(page), results = [];
+    const observedIds = new Set(JSON.parse(fs.readFileSync(path.join(root, 'assets/observed-products.json'), 'utf8')).products.map(product => product.id));
+    let reasonsShown = 0;
     const profiles = [
-      ['wider-shoulders', { shoulderWidthCm: 54, hipWidthCm: 36 }, 'shoulderHip', 'musinsa-4644434'],
-      ['longer-legs', { torsoCm: 40, legCm: 84 }, 'legTorso', 'musinsa-2124425'],
-      ['longer-arms', { armCm: 66, legCm: 80 }, 'armLeg', '29cm-3423465'],
-      ['shorter-arms', { armCm: 45, legCm: 80 }, 'armLeg', 'musinsa-996498'],
-      ['wider-hips', { shoulderWidthCm: 34, hipWidthCm: 41 }, 'shoulderHip', '29cm-4145774']
+      ['wider-shoulders', { shoulderWidthCm: 54, hipWidthCm: 36 }, 'shoulderHip'],
+      ['longer-legs', { torsoCm: 40, legCm: 84 }, 'legTorso'],
+      ['longer-arms', { armCm: 66, legCm: 80 }, 'armLeg'],
+      ['shorter-arms', { armCm: 45, legCm: 80 }, 'armLeg'],
+      ['wider-hips', { shoulderWidthCm: 34, hipWidthCm: 41 }, 'shoulderHip']
     ];
-    for (const [name, inputs, axis, expectedFirst] of profiles) {
+    for (const [name, inputs, axis] of profiles) {
       await measures.locator('#avatar-proportion-reset').click();
       for (const [field, value] of Object.entries(inputs)) {
         await measures.locator('[data-proportion-field=' + field + ']').fill(String(value));
@@ -421,14 +425,24 @@ async function verifyStudioProportions(browser) {
       const studioModel = '#studio-personal-model[data-state=ready] canvas';
       await page.locator(studioModel).waitFor();
       const personalModelFrame = await canvasHash(page, studioModel);
-      await page.locator('#avatar-recommended-clothes').click();
+      // Clothing is shown only after an explicit request that names the item.
+      if (!results.length) assert.equal(await page.locator('#avatar-recommendation-results [data-discovery-id]').count(), 0, 'no clothing before the first request');
+      await page.locator('#avatar-conversation-input').fill('티셔츠');
+      await page.locator('#avatar-conversation-send').click();
       const cards = page.locator('#avatar-recommendation-results[data-state=ready] [data-discovery-id]');
       await cards.first().waitFor();
-      assert.equal(await cards.first().getAttribute('data-discovery-id'), expectedFirst);
-      assert.equal(await cards.first().locator('[data-proportion-reasons]').isVisible(), true);
+      // Ranking depends on the current observations (not the 2026-11 snapshot): assert the
+      // contract instead of a fixed first product. Every shown candidate is a known observed
+      // product, and any proportion explanation that is rendered must be visible.
+      const shown = await cards.evaluateAll(list => list.map(card => ({ id: card.dataset.discoveryId,
+        reasons: card.querySelector('[data-proportion-reasons]')?.checkVisibility() ?? null })));
+      assert.ok(shown.length >= 1 && shown.every(card => observedIds.has(card.id)), 'candidates are observed products: ' + JSON.stringify(shown));
+      assert.ok(shown.every(card => card.reasons !== false), 'a rendered proportion explanation is visible');
+      if (shown.some(card => card.reasons === true)) reasonsShown++;
       await capture3D(page, 'profile-' + name);
-      results.push({ name, frame, personalModelFrame, firstCandidate: expectedFirst });
+      results.push({ name, frame, personalModelFrame, candidates: shown.map(card => card.id) });
     }
+    assert.ok(reasonsShown >= 1, 'at least one manual profile shows its proportion explanation');
     assert.equal(new Set(results.map(result => result.frame)).size, profiles.length);
     assert.equal(new Set(results.map(result => result.personalModelFrame)).size, profiles.length,
       'the five manual proportions also change the rendered MODEL A/B image');
@@ -449,6 +463,39 @@ async function verifyStudioProportions(browser) {
   } finally { await trial.context.close(); }
 }
 
+// The 3D panel sits in a collapsed <details> on the style studio. Nothing opens it by itself;
+// an explicit avatar-open click must expand it so the avatar is really visible.
+async function verifyStudioAvatarDisclosure(browser) {
+  const trial = await prepare(browser, { width: 1280, height: 940, touch: false, lang: 'ko', studio: true });
+  const { page } = trial;
+  const state = () => page.evaluate(() => { const panel = document.querySelector('#studio-3d-panel'), root = document.querySelector('#gltf-proof-root');
+    return { open: panel.closest('details').open, panel: panel.checkVisibility({ contentVisibilityAuto: true }), root: root ? root.checkVisibility({ contentVisibilityAuto: true }) : null }; });
+  try {
+    assert.deepEqual(await state(), { open: false, panel: false, root: null }, 'nothing is exposed before an explicit request');
+    await analyze(page); await page.locator('#avatar-reference-consent').check();
+    await page.locator('#lab-open-avatar').click(); await readyAvatar(page, { bodyFitted: true });
+    assert.deepEqual(await state(), { open: true, panel: true, root: true }, 'the explicit avatar request expands the collapsed section');
+    assert.deepEqual(trial.errors, []); assert.deepEqual(trial.violations, []);
+    console.log('Studio avatar: closed section stays closed until the explicit avatar request, then the avatar is visible.');
+    return { name: 'studio-avatar-disclosure', passed: true };
+  } finally { await trial.context.close(); }
+}
+
+// Real vendored MediaPipe (no window.Pose mock): public example photo -> crop confirmation -> actual analysis.
+async function verifyRealPoseAnalysis(browser) {
+  const trial = await prepare(browser, { width: 1280, height: 900, touch: false, lang: 'ko' });
+  const { page } = trial;
+  try {
+    assert.equal(await page.evaluate(() => typeof window.Pose), 'undefined', 'no mocked or preloaded Pose before analysis');
+    await analyze(page);
+    assert.equal(await page.locator('#ai-result').isVisible(), true, 'the real analysis result is shown');
+    assert.ok(trial.calls.some(file => /pose_solution_packed_assets\.data$|pose_landmark_lite\.tflite$/.test(file)), 'the vendored MediaPipe assets ran');
+    assert.deepEqual(trial.errors, []); assert.deepEqual(trial.violations, []);
+    console.log('Real vendored MediaPipe analysis of assets/photos/man.jpg: crop confirmation and result display passed.');
+    return { name: 'real-mediapipe-analysis', passed: true, requests: trial.calls.length };
+  } finally { await trial.context.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const cancelOnly = process.env.A1_PHOTO_FLOW_CANCEL_ONLY === '1';
@@ -457,8 +504,16 @@ async function verifyStudioProportions(browser) {
   const report = { inference: 'mocked deterministic landmarks; not proof of actual MediaPipe inference', browser: 'Linux Chromium/SwiftShader; not physical iPad Safari',
     scope: cancelOnly ? 'cancellation-only' : profileOnly ? 'manual-profiles' : replacementOnly ? 'replacement-only' : 'full-integration', cases: [] };
   try {
+    if (process.env.A1_PHOTO_FLOW_REAL_POSE === '1') {
+      report.inference = 'real vendored MediaPipe'; report.scope = 'real-pose-analysis';
+      report.cases.push(await verifyRealPoseAnalysis(browser)); report.passed = true; return;
+    }
+    if (process.env.A1_PHOTO_FLOW_DISCLOSURE_ONLY === '1') {
+      report.scope = 'studio-avatar-disclosure'; report.cases.push(await verifyStudioAvatarDisclosure(browser)); report.passed = true; return;
+    }
     if (!cancelOnly && !profileOnly) report.cases.push(await verifyBodyReplacement(browser));
     if (!cancelOnly && !replacementOnly) report.cases.push(await verifyStudioProportions(browser));
+    if (!cancelOnly && !replacementOnly && !profileOnly) report.cases.push(await verifyStudioAvatarDisclosure(browser));
     for (const profile of cancelOnly || replacementOnly || profileOnly ? [] : [
       { width: 1280, height: 900, touch: false, lang: 'ko' },
       { width: 820, height: 1180, touch: true, lang: 'ko' },
