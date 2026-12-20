@@ -13,6 +13,14 @@
 
 Globe 도안 크레디트: Nohat, 원안 Paullusmagnus, CC BY-SA 3.0. 원본과 변경 결과를 공유할 때 사진가·도안·출처·라이선스 및 변경 내용을 표시하고 해당 동일조건변경허락 의무를 적용합니다. Wikimedia의 상표 사용권 또는 A1에 대한 보증, 개인 사진의 외부 처리나 모델 학습 승인으로 해석하지 않습니다. [Wikimedia 상표 정책](https://foundation.wikimedia.org/wiki/Policy:Trademark_policy).
 
+## AI 착용 예시
+
+A1 FASHION의 스튜디오 정면 모델 A·B와 위 두 상품 사진을 참고해 개발 과정에서 ChatGPT 이미지 생성으로 착용 예시를 만들었습니다. 검정 예시 `male-black.webp`와 `female-black.webp`는 [GlobeTeeBlack.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg)를, 로열 블루 예시 `male-royal.webp`와 `female-royal.webp`는 [GlobeTeeRoyal.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg)를 사용했습니다.
+
+상품 사진은 Daniel Furon이 Wikimedia Foundation의 의뢰로 촬영했습니다. 지구본 도안은 Nohat, 원안은 Paullusmagnus입니다. 티셔츠를 입은 모습과 주름, 음영을 생성해 반영했습니다. 원본과 이를 바탕으로 만든 착용 예시는 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)에 따라 공유합니다.
+
+앱은 미리 만든 예시에 선택한 체형 비율을 기기 안에서 적용하고 상품 사진의 가슴 도안을 다시 맞춰 표시합니다. 개인 사진을 이용해 실시간으로 이미지를 생성하지 않습니다. 판매 옵션별 실측이나 실제 착용감을 재현하지 않으며, 원단과 색감 등 세부 표현은 실제 상품과 다를 수 있습니다.
+
 ## 스타일 참고용 Unsplash 사진
 
 이 사이트의 사진은 스타일을 설명하기 위한 편집 이미지입니다. 모델이 A1 FASHION을 추천하거나, 사진 속 의류가 예시 상품과 동일하다는 의미가 아닙니다.

@@ -261,16 +261,24 @@ test('2D portrait receives only an applied front waist width relative to entered
 });
 
 test('both studio portraits keep clothing contours registered to body pixels and release them together', async t => {
-  const {renderStudioModel, releaseStudioModel} = await import('../assets/studio-personal-model.js');
+  const {renderStudioModel, releaseStudioModel, studioMappingFor} = await import('../assets/studio-personal-model.js');
   const profile = require('../assets/proportion-profile.js');
   const {Image, document, A1ProportionProfile} = global;
   t.after(() => Object.assign(global, {Image, document, A1ProportionProfile}));
   global.A1ProportionProfile = profile;
+  const requested = [];
+  let missingFront = false;
   global.Image = class {
     naturalWidth = 1024;
     naturalHeight = 1536;
     set src(value) {
-      assert.match(value, /\/studio\/(male|female)-sheet\.png$/);
+      this.file = value.split('/studio/').at(-1);
+      requested.push(this.file);
+      if (this.file === 'female-front.webp') {
+        if (missingFront) return queueMicrotask(() => this.onerror());
+        this.naturalWidth = 464;
+        this.naturalHeight = 1024;
+      }
       queueMicrotask(() => this.onload());
     }
     removeAttribute() {}
@@ -284,23 +292,40 @@ test('both studio portraits keep clothing contours registered to body pixels and
     data[i + 1] = y / 2;
     data[i + 3] = 255;
   }
+  const frontData = data.slice();
+  for (let i = 2; i < frontData.length; i += 4) frontData[i] = 144;
   global.document = {createElement() {
     const canvas = {};
     canvas.getContext = () => ({
-      drawImage() {}, getImageData: () => ({data}),
+      drawImage(image) { canvas.front = image.file === 'female-front.webp'; },
+      getImageData: () => ({data: (canvas.front ? frontData : data).slice()}),
       createImageData: () => ({data: new Uint8ClampedArray(data.length)}),
       putImageData(image) { canvas.pixels = image.data; }
     });
     return canvas;
   }};
+  assert.equal(studioMappingFor({}), null);
   const width = pair => pair[1].x - pair[0].x;
   for (const model of ['male','female']) {
     const stock = await renderStudioModel(model);
     const front = stock.canvas.fittingContour;
     assert.equal(front.hair?.length, model === 'female' ? 11 : undefined);
-    assert.deepEqual(stock.canvas.pixels, data);
+    assert.equal(studioMappingFor(stock.canvas).model, model);
+    assert.equal(studioMappingFor(stock.canvas).personalized, false);
+    if (model === 'male') {
+      assert.deepEqual(stock.canvas.pixels, data);
+      assert.deepEqual(requested, ['male-sheet.png']);
+    } else {
+      const pixels = stock.canvas.pixels;
+      assert.deepEqual(pixels.subarray(0, 94 * 341 * 4), data.subarray(0, 94 * 341 * 4));
+      for (const [x,y] of [[136,192],[234,191],[132,260],[235,260]]) {
+        assert.equal(pixels[(y * 341 + x) * 4 + 2], 144, 'elbows and wrists use the short sleeve front');
+      }
+      assert.equal(pixels[(190 * 341 + 70) * 4 + 2], 0, 'the outside backdrop is untouched');
+    }
     const corrected = await renderStudioModel(model, {}, {frontWaistRatio: .18});
     assert.ok(width(corrected.canvas.fittingContour.waist) > width(front.waist));
+    assert.equal(studioMappingFor(corrected.canvas).personalized, true);
     const extended = await renderStudioModel(model, profile.build({armLegRatio: .85}));
     assert.ok(extended.landmarks[10].y > stock.landmarks[10].y + 10);
     assert.deepEqual(extended.landmarks.slice(0,4), stock.landmarks.slice(0,4));
@@ -309,6 +334,11 @@ test('both studio portraits keep clothing contours registered to body pixels and
       shoulderHipRatio: 2, legTorsoRatio: 2.5, armLegRatio: .81
     }), {frontWaistRatio: .22});
     const {fittingContour: contour, fittingLandmarks: pose, pixels} = fit.canvas;
+    const registration = studioMappingFor(fit.canvas);
+    assert.equal(registration.model, model);
+    assert.equal(registration.personalized, true);
+    const wrist = front.cuffs[0];
+    assert.deepEqual(registration.mapping.project([wrist.x, wrist.y]), pose[11]);
     assert.equal(pose.length, 18);
     assert.deepEqual(pose.slice(12), Array(6).fill(null));
     assert.ok(width(contour.shoulders) > width(front.shoulders));
@@ -327,10 +357,17 @@ test('both studio portraits keep clothing contours registered to body pixels and
     }
     for (const result of [fit, stock, extended, corrected]) {
       releaseStudioModel(result);
+      assert.equal(studioMappingFor(result.canvas), null);
       assert.equal(result.canvas.fittingContour, undefined);
       assert.equal(result.canvas.fittingLandmarks, undefined);
       assert.equal(result.canvas.width * result.canvas.height, 1);
       assert.equal(result.landmarks.length, 0);
     }
   }
+  assert.deepEqual(requested, ['male-sheet.png', 'female-sheet.png', 'female-front.webp']);
+  missingFront = true;
+  const fallback = await import('../assets/studio-personal-model.js?missing-front');
+  const original = await fallback.renderStudioModel('female');
+  assert.deepEqual(original.canvas.pixels, data, 'an unavailable short sleeve frame keeps the original portrait usable');
+  fallback.releaseStudioModel(original);
 });

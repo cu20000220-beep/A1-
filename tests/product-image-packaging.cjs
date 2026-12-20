@@ -4,7 +4,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const {intake}=require('../scripts/cache-product-image.cjs'),repo=path.resolve(__dirname,'..');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),id='musinsa-1168906';
-test('public packaging includes only verified local product copies and fails closed on substitutions',async t=>{
+function packagingRepo(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'a1-PRIVATE-packaging-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  for(const name of ['assets','templates','catalog','scripts'])fs.cpSync(path.join(repo,name),path.join(root,name),{recursive:true});
  const evidenceFiles=new Set(require('../catalog/source-review.json').sources.flatMap(source=>source.evidence));
@@ -13,19 +13,82 @@ test('public packaging includes only verified local product copies and fails clo
   fs.copyFileSync(path.join(repo,file),path.join(root,file));
  }
  for(const name of fs.readdirSync(repo).filter(name=>name.endsWith('.html')||name==='_headers'))fs.copyFileSync(path.join(repo,name),path.join(root,name));
+ const clockPath=path.join(root,'packaging-test-clock.cjs');
+ fs.writeFileSync(clockPath,'Date.now = () => Number(process.env.A1_PACKAGING_TEST_NOW);\n');
+ const build=now=>spawnSync(process.execPath,['--require',clockPath,path.join(root,'scripts/build-site.cjs')],{
+  cwd:root,encoding:'utf8',timeout:30000,env:{...process.env,A1_PACKAGING_TEST_NOW:String(now)}
+ });
+ return {root,build};
+}
+
+test('studio frames require a current licensed fitting option, exact source and complete attribution',()=>{
+ const P=require('../assets/product-images.js'),facts=require('../assets/observed-products.json');
+ const images=require('../assets/product-images.json');
+ const now=Math.max(facts.observedAt,...images.products.map(row=>Math.max(row.checkedAt,row.publicLicense?.matchedAt||0)));
+ const licensed=images.products.filter(row=>row.publicLicense);
+ assert.equal(licensed.length,9);
+ for(const row of licensed){
+  const product=P.fittingProduct(images,facts,row.id,{now});
+  const example=(p,model='female')=>P.studioExample(p,model,{now});
+  assert.equal(example(P.displayProduct(images,facts,row.id,{now})),null);
+  for(const model of ['male','female']){
+   const pattern=row.id.startsWith('wikimedia-144573623-')?'black':'royal';
+   const url='/assets/tryon-examples/'+model+'-'+pattern+'.webp';
+   const sha256=sha(fs.readFileSync(path.join(repo,url)));
+   assert.deepEqual(example(product,model),{url,sha256,width:464,height:1024,pattern});
+  }
+  assert.equal(P.studioExample(product,'male',{now:row.productValidUntil}),null);
+  for(const model of ['other','../male','constructor','__proto__'])assert.equal(example(product,model),null);
+  for(const patch of [
+   {expiresAt:now},{expiresAt:Infinity},{checkedAt:now+1},{id:'unknown'},{variantId:'fake'},{offerSize:'fake'},
+   {color:'green'},{sourceKind:'unapproved'},{authorizationBasis:'operator-attestation'},{delivery:'remote-reference'},
+   {sha256:'0'.repeat(64)},{sourceUrl:row.sourceImageUrl},{sourceImageUrl:row.productUrl},{fittingImageUrl:'/other.jpg'},
+   {width:1},{bytes:1},{credit:null},{credit:{...product.credit,author:''}},
+   {credit:{...product.credit,licenseUrl:'https://example.test'}},{credit:{...product.credit,offerColor:'Green'}}
+  ])assert.equal(example({...product,...patch}),null,JSON.stringify(patch));
+ }
+ assert.equal(P.studioExample(null,'male',{now}),null);
+});
+
+test('packaging pins all four studio frames and drops just the expired design',t=>{
+ const {root,build}=packagingRepo(t);
+ const facts=require('../assets/observed-products.json'),images=require('../assets/product-images.json');
+ const now=Math.max(facts.observedAt,...images.products.map(row=>Math.max(row.checkedAt,row.publicLicense?.matchedAt||0)));
+ const dir=path.join(root,'assets/tryon-examples'),out=path.join(root,'dist/assets/tryon-examples');
+ fs.writeFileSync(path.join(dir,'private.webp'),'DO NOT PUBLISH');
+ const assertBuild=clock=>{const r=build(clock);assert.equal(r.status,0,r.stdout+r.stderr);};
+ assertBuild(now);
+ const expected=['female-black.webp','female-royal.webp','male-black.webp','male-royal.webp'];
+ assert.deepEqual(fs.readdirSync(out).sort(),expected);
+ for(const name of expected)assert.deepEqual(fs.readFileSync(path.join(out,name)),fs.readFileSync(path.join(dir,name)));
+ const royal='female-royal.webp',before=fs.readFileSync(path.join(out,royal));
+ // Substitute a different valid WebP of identical dimensions. The prior
+ // deployment must survive a failed build without any replacement bytes.
+ fs.copyFileSync(path.join(dir,'female-black.webp'),path.join(dir,royal));
+ const changed=build(now);
+ assert.notEqual(changed.status,0);
+ assert.match(changed.stderr,/Studio example does not match its reviewed image/);
+ assert.deepEqual(fs.readFileSync(path.join(out,royal)),before);
+ // Once both Royal options expire the substituted bytes must not be read.
+ const expiry=family=>Math.max(...images.products.filter(row=>row.id.startsWith(family)).map(row=>row.productValidUntil));
+ assertBuild(expiry('wikimedia-93069306-'));
+ assert.deepEqual(fs.readdirSync(out).sort(),['female-black.webp','male-black.webp']);
+ assertBuild(expiry('wikimedia-144573623-'));
+ assert.equal(fs.existsSync(out),false);
+});
+
+test('public packaging includes only verified local product copies and fails closed on substitutions',async t=>{
+ const {root,build:buildAt}=packagingRepo(t);
  const dir=path.join(root,'assets/catalog-images');fs.mkdirSync(dir,{recursive:true});const marker='PRIVATE-UNREGISTERED-PERSONAL-FILE-DO-NOT-PUBLISH';fs.writeFileSync(path.join(dir,'unregistered-personal.jpg'),marker);
  const dest=path.join(root,'dist/assets/catalog-images',id+'.jpg'),manifestPath=path.join(root,'assets/product-images.json');
- const factsPath=path.join(root,'assets/observed-products.json'),clockPath=path.join(root,'packaging-test-clock.cjs');
+ const factsPath=path.join(root,'assets/observed-products.json');
  const manifest=structuredClone(require('./fixtures/legacy-product-images.json'));
  fs.writeFileSync(manifestPath,JSON.stringify(manifest));
  const facts=structuredClone(require('./fixtures/legacy-product-observations.json'));
  fs.writeFileSync(factsPath,JSON.stringify(facts));
  const activeAt=Math.max(facts.observedAt,manifest.authorization.recordedAt,...manifest.products.map(image=>image.checkedAt));
  assert.ok(activeAt<manifest.authorization.validUntil,'the fixture has a historical authorized build instant');
- fs.writeFileSync(clockPath,'Date.now = () => Number(process.env.A1_PACKAGING_TEST_NOW);\n');
- const build=(now=activeAt)=>spawnSync(process.execPath,['--require',clockPath,path.join(root,'scripts/build-site.cjs')],{
-  cwd:root,encoding:'utf8',timeout:30000,env:{...process.env,A1_PACKAGING_TEST_NOW:String(now)}
- });
+ const build=(now=activeAt)=>buildAt(now);
  await t.test('unregistered personal files are ignored without reading or copying their bytes',()=>{
   const result=build();assert.equal(result.status,0,result.stdout+result.stderr);assert.equal(fs.existsSync(path.join(root,'dist/assets/catalog-images')),false);assert.equal(fs.readFileSync(path.join(dir,'unregistered-personal.jpg'),'utf8'),marker);
  });

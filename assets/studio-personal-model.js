@@ -6,8 +6,8 @@ const height = 512;
 // left to screen right, unlike the body-relative order of the pose landmarks.
 // Neck = base at the collarbone, shoulders = outer shoulder seam, chest =
 // torso sides, armpits = inner sleeve joins, sleeveEnds = outer short sleeve
-// edges (same level on the long-sleeved model). Waist = tapered sides, hem =
-// stock top's bottom corners, hips = outside trouser edges, cuffs = wrists.
+// edges. Waist = tapered sides, hem = stock top's bottom corners, hips =
+// outside trouser edges, cuffs = wrists.
 // Hair is a polygon enclosing the hanging strands on MODEL B only.
 const templates = {
   male: {
@@ -32,18 +32,23 @@ const templates = {
       chest: [[145,140],[223,140]], armpits: [[149,161],[220,161]],
       sleeveEnds: [[130,158],[239,158]], waist: [[152,183],[218,183]],
       hem: [[144,216],[225,216]], hips: [[137,239],[230,239]],
-      hair: [[149,89],[177,89],[180,109],[177,120],[169,127],[161,134],
-        [161,151],[159,164],[145,164],[136,140],[137,115]]
+      hair: [[149,89],[180,89],[179,109],[179,122],[174,131],[164,139],
+        [164,152],[165,170],[147,170],[138,141],[139,110]]
     },
     landmarks: [[229,111],[141,112],[218,239],[149,239],[208,356],[161,356],
       [202,465],[167,465],[234,191],[136,192],[235,260],[132,260]]
   }
 };
 const frames = new Map();
+const studioMappings = new WeakMap();
 
-function loadFrame(model) {
-  if (frames.has(model)) return frames.get(model);
-  const task = new Promise((resolve, reject) => {
+// An overlay can share this exact projection while the canvas is active.
+export function studioMappingFor(canvas) {
+  return studioMappings.get(canvas) ?? null;
+}
+
+function loadTile(file, imageWidth, imageHeight, draw) {
+  return new Promise((resolve, reject) => {
     const image = new Image();
     image.referrerPolicy = 'no-referrer';
     function finish(error) {
@@ -57,11 +62,11 @@ function loadFrame(model) {
     image.onload = () => {
       const tile = document.createElement('canvas');
       try {
-        if (image.naturalWidth !== 1024 || image.naturalHeight !== 1536) throw new Error('studio_model_dimensions');
+        if (image.naturalWidth !== imageWidth || image.naturalHeight !== imageHeight) throw new Error('studio_model_dimensions');
         tile.width = width;
         tile.height = height;
         const context = tile.getContext('2d', { willReadFrequently: true });
-        context.drawImage(image, 0, 0, width, height, 0, 0, width, height);
+        draw(context, image);
         resolve(context.getImageData(0, 0, width, height));
         finish();
       } catch (error) {
@@ -70,8 +75,43 @@ function loadFrame(model) {
         tile.width = tile.height = 1;
       }
     };
-    image.src = new URL('./studio/' + model + '-sheet.png', import.meta.url).href;
+    image.src = new URL('./studio/' + file, import.meta.url).href;
   });
+}
+
+// Register the optional short-sleeve frame to B's existing shoulder, waist,
+// wrist and ankle rows before any personal proportions are applied.
+function drawShortSleeves(context, image) {
+  const rows = [[93,177],[111,205],[145,270],[183,346],[216,409],
+    [260,495],[295,580],[465,940],[512,1024]];
+  context.imageSmoothingQuality = 'high';
+  for (let i = 1; i < rows.length; i++) {
+    const [y, source] = rows[i-1], [next, end] = rows[i];
+    context.drawImage(image, 0, source, 464, end-source, 69, y, 232, next-y);
+  }
+}
+
+function combineFront([sheet, front]) {
+  if (!front) return sheet;
+  const {center, faceEnd} = templates.female;
+  for (let y = faceEnd + 1; y < height; y++) {
+    const rowWeight = ramp(faceEnd, faceEnd + 7, y);
+    for (let x = center - 100; x <= center + 100; x++) {
+      const weight = rowWeight * (1 - ramp(68, 100, Math.abs(x - center)));
+      const offset = (y * width + x) * 4;
+      for (let i = offset; i < offset + 3; i++) sheet.data[i] = mix(sheet.data[i], front.data[i], weight);
+    }
+  }
+  return sheet;
+}
+
+function loadFrame(model) {
+  if (frames.has(model)) return frames.get(model);
+  const sheet = loadTile(model + '-sheet.png', 1024, 1536,
+    (context, image) => context.drawImage(image, 0, 0, width, height, 0, 0, width, height));
+  const task = model === 'female'
+    ? Promise.all([sheet, loadTile('female-front.webp', 464, 1024, drawShortSleeves).catch(() => null)]).then(combineFront)
+    : sheet;
   frames.set(model, task);
   task.catch(() => frames.delete(model));
   return task;
@@ -259,10 +299,12 @@ export async function renderStudioModel(model, profile = {}, {signal, frontWaist
   contour.cuffs = [landmarks[11], landmarks[10]].map(({x, y}) => ({x, y}));
   canvas.fittingLandmarks = landmarks;
   canvas.fittingContour = contour;
+  studioMappings.set(canvas, {mapping, model, personalized: Boolean(applied.length)});
   return {canvas, landmarks, applied, model};
 }
 
 export function releaseStudioModel(result) {
+  studioMappings.delete(result.canvas);
   delete result.canvas.fittingLandmarks;
   delete result.canvas.fittingContour;
   result.canvas.width = result.canvas.height = 1;
