@@ -1,6 +1,7 @@
 'use strict';
 const { confirmAnalysisCrop } = require('./helpers/confirm-analysis-crop.cjs');
 // Synthetic reviewed records exist only in memory and intercepted responses.
+// Royal / Black checks use the unchanged licensed local Wikimedia originals.
 // No test product, permission, image or price is written to the public catalog.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {PNG}=require('pngjs');
@@ -70,7 +71,7 @@ async function routeContext(context,snapshot,calls,{cors=true}={}){
  });
 }
 async function prepare(context,snapshot,calls,{lang='ko',cors=true}={}){
- await routeContext(context,snapshot,calls,{cors});await context.addInitScript(pose);const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(lang=>A1I18n.setLanguage(lang),lang);await page.locator('#shopping-query').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#shopping-search-form button').click();await page.waitForSelector('[data-catalog-id="'+itemId+'"]');return {page,errors};
+ await routeContext(context,snapshot,calls,{cors});await context.addInitScript(pose);const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/',{waitUntil:'networkidle'});await page.evaluate(lang=>A1I18n.setLanguage(lang),lang);await page.locator('#shopping-query').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#shopping-search-form button[type=submit]').click();await page.waitForSelector('[data-catalog-id="'+itemId+'"]');return {page,errors};
 }
 async function analyze(page){await page.locator('#ai-photo').setInputFiles(path.join(root,'assets/photos/man.jpg'));await page.locator('#ai-analyze').click();await confirmAnalysisCrop(page);await page.waitForFunction(()=>!document.querySelector('#ai-result').hidden);}
 async function verifyOptionalManualProfile(browser){
@@ -179,9 +180,112 @@ async function verifySameItemHandoffRetry(browser){
    assert.equal(await retry.isVisible(),false);
    assert.equal(observedRequests,2);
    assert.equal(await page.locator('#ai-result').isVisible(),false);
+   await page.locator('#lab-clear').click();
+   assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);
+   assert.equal(await seller.count(),0);
   }finally{await context.close();}
  }
  console.log('Home and standalone studio recover the same black XL public option after a routed catalog 503.');
+}
+async function verifyRoyalOutline(browser){
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,locale:'ko-KR'}),calls=[];
+ const observations=require('../assets/observed-products.json'),manifest=require('../assets/product-images.json');
+ const royal='wikimedia-93069306-217722766',black='wikimedia-144573623-330289201';
+ try{
+  await routeContext(context,{version:1,products:[]},calls);
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.setFixedTime(new Date(Math.max(observations.observedAt,...manifest.products.map(row=>row.checkedAt))+1000));
+  await page.goto(origin+'/',{waitUntil:'networkidle'});
+  const submit=async text=>{
+   await page.locator('#shopping-query').fill(text);
+   await page.locator('#shopping-search-form button[type=submit]').click();
+  };
+  const select=async id=>{
+   await page.locator('#shopping-discovery [data-discovery-fit="'+id+'"]').click();
+   await page.locator('#lab-selected-catalog[data-image-state=ready] [data-selected-catalog-buy="'+id+'"]').waitFor();
+   assert.equal(await page.locator('#lab-local-photo-consent').isChecked(),false);
+   assert.equal(await page.locator('#lab-local-photo-result').isVisible(),false);
+  };
+  await submit('파랑으로');await submit('반팔 티셔츠 XL');await select(royal);
+  await page.locator('#catalog-fitting-studio-link[href]').waitFor();
+  assert.ok(await page.locator('#ai-clear').isDisabled());
+  await page.locator('#avatar-conversation-input').fill('검정 반팔 티셔츠 XL');
+  await page.locator('#avatar-conversation-send').click();
+  await page.locator('#avatar-recommendation-results [data-discovery-id="'+black+'"]').waitFor();
+  await page.locator('#lab-clear').click();
+  assert.equal(await page.locator('#shopping-query').inputValue(),'');
+  assert.equal(await page.locator('[data-discovery-id], #avatar-conversation-replies article, #catalog-fitting-studio-link[href], [data-selected-catalog-buy]').count(),0);
+  assert.equal(await page.evaluate(()=>A1CatalogFitting.current()),null);
+  await submit('검정으로');
+  assert.equal(await page.locator('#shopping-interpreted').isVisible(),false,'a color no longer revives the previous shirt');
+  await page.locator('#shopping-search-reset').click();
+  await submit('파랑으로');await submit('반팔 티셔츠 XL');await select(royal);
+  const suggestion=page.locator('#lab-garment-outline-suggested'),preview=page.locator('#lab-garment-photo-preview');
+  const fit=page.locator('#lab-local-photo-fit'),result=page.locator('#lab-local-photo-result');
+  await suggestion.waitFor();
+  assert.equal(await preview.evaluate(c=>c.getContext('2d').getImageData(1,1,1,1).data[3]),255,'guide leaves the full photograph visible');
+  await page.locator('#ai-sample-check summary').click();await page.locator('#ai-sample-manual').click();
+  await page.locator('#ai-reference-face-confirm').check();await page.locator('#ai-reference-apply').click();
+  await page.locator('#ai-reference-continue').click();
+  await suggestion.waitFor();
+  await fit.click();assert.equal(await result.isVisible(),false,'an unconfirmed guide cannot be fitted');
+  await suggestion.click();
+  const pixels=await preview.evaluate(c=>{
+   const ctx=c.getContext('2d'),sample=(x,y)=>Array.from(ctx.getImageData(Math.round(c.width*x),Math.round(c.height*y),1,1).data);
+   return {corner:sample(.02,.02),left:sample(.11,.24),right:sample(.89,.29),hem:sample(.59,.96),body:sample(.40,.62),logo:sample(.49,.36)};
+  });
+  assert.equal(pixels.corner[3],0);
+  for(const p of [pixels.left,pixels.right,pixels.hem,pixels.body])assert.ok(p[3]===255&&p[2]>p[0]+60,JSON.stringify(pixels));
+  assert.ok(pixels.logo[0]>140&&pixels.logo[1]>140&&pixels.logo[2]>140,'the white globe stays on the shirt');
+  const consent=page.locator('#lab-local-photo-consent');
+  assert.equal(await consent.isChecked(),false);
+  await fit.click();assert.equal(await result.isVisible(),false,'outline approval never grants photo consent');
+  await consent.check();await fit.click();await result.waitFor();
+  assert.equal(await result.getAttribute('data-product-id'),royal);
+  assert.equal(await result.getAttribute('data-fit-target'),'photo');
+  assert.equal(await result.locator('[data-result-catalog-buy]').getAttribute('href'),observations.products.find(p=>p.id===royal).productUrl);
+  const canvas=page.locator('#lab-local-photo-canvas');
+  const bluePixels=()=>canvas.evaluate(c=>{
+   const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+   let count=0;for(let i=0;i<data.length;i+=4)if(data[i+2]>data[i]+85&&data[i+2]>data[i+1]+40)count++;
+   return count;
+  });
+  const placement=()=>page.evaluate(()=>['x','y','scale'].map(id=>Number(document.querySelector('#lab-local-photo-'+id).value)));
+  assert.deepEqual(await placement(),[48,19,42]);
+  const after=await bluePixels();
+  await page.locator('#lab-larger').click();
+  assert.equal((await placement())[2],45);
+  assert.ok(await bluePixels()>after);
+  await page.locator('#lab-move').click();
+  const rect=await canvas.boundingBox(),session=await context.newCDPSession(page);
+  const touch=(type,x,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y}]:[]});
+  await touch('touchStart',rect.x+rect.width*.48,rect.y+rect.height*.19);
+  await touch('touchMove',rect.x+rect.width*.58,rect.y+rect.height*.29);
+  await touch('touchEnd');
+  assert.deepEqual(await placement(),[58,29,45]);
+  await page.locator('#lab-restore').click();
+  assert.equal(await page.locator('#lab-move').getAttribute('aria-pressed'),'false');
+  assert.deepEqual(await placement(),[48,19,42]);
+  assert.equal(await bluePixels(),after);
+  await page.locator('#lab-local-photo-before').check();
+  assert.equal(await page.locator('#lab-placement').isVisible(),false);
+  assert.ok(after>await bluePixels()+1000,'the approved blue raster changes the actual fitted image');
+  await page.locator('#lab-garment-outline-redraw').click();
+  assert.equal(await result.isVisible(),false);
+  assert.equal(await page.locator('#lab-local-photo-before').isChecked(),false);
+  await preview.click({position:{x:30,y:80}});
+  assert.equal(await suggestion.isVisible(),false);
+  await page.locator('#lab-garment-outline-undo').click();await suggestion.waitFor();
+  await submit('검정 반팔 티셔츠 XL');await select(black);
+  assert.equal(await suggestion.isVisible(),false,'Royal cannot be carried into a black selection');
+  assert.equal(await canvas.evaluate(c=>c.width*c.height),1);
+  await page.locator('#lab-clear').click();
+  assert.equal(await page.locator('#ai-clean-canvas').evaluate(c=>c.width*c.height),1);
+  assert.equal(await page.locator('[data-discovery-id], [data-result-catalog-buy], #catalog-fitting-studio-link[href]').count(),0);
+  assert.deepEqual(errors,[]);
+  assert.ok(calls.every(call=>new URL(call.url).origin===origin));
+  console.log('Royal XL original on mobile Chromium: explicit outline, manual redraw, public photo replacement, separate consent, actual pixels and exact link, then Black XL.');
+ }finally{await context.close();}
 }
 async function verifyLocalImagePin(browser){
  const sourcePath='/assets/photos/coat.jpg';
@@ -292,6 +396,7 @@ async function verifyLayeredOutfit(browser){
  }finally{await context.close();}
 }
 (async()=>{const publishedBefore=fs.readFileSync(path.join(root,'assets/approved-products.json'),'utf8'),executablePath=process.env.A1_CHROMIUM_PATH||(fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),browser=await chromium.launch({executablePath,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});try{
+ await verifyRoyalOutline(browser);
  for(const[width,lang]of [[820,'ko'],[390,'en']]){
   const stock=width===820?'unknown':'out_of_stock';
   const snapshot=fixture(true,Date.now(),[],stock),context=await browser.newContext({viewport:{width,height:1180},hasTouch:true,isMobile:true,locale:lang==='ko'?'ko-KR':'en-US'}),calls=[];const {page,errors}=await prepare(context,snapshot,calls,{lang});
@@ -299,7 +404,7 @@ async function verifyLayeredOutfit(browser){
   if(width===390){
    // The stylist transfers only a public ID. Choosing the visitor-photo target
    // then requires new local analysis and separate consent. No private handoff.
-   await page.goto(origin+'/stylist',{waitUntil:'networkidle'});await page.evaluate(()=>A1I18n.setLanguage('en'));await page.locator('#stylist-message').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#stylist-send').click();await page.waitForSelector('[data-stylist-catalog-fitting="'+itemId+'"]');await page.locator('[data-stylist-catalog-fitting="'+itemId+'"]').click();await page.waitForURL(origin+'/');await page.waitForFunction(id=>window.A1CatalogFitting?.current()?.id===id,itemId);assert.equal(new URL(page.url()).hash,'','public handoff fragment is removed');assert.equal(await page.locator('#ai-result').isVisible(),false);await analyze(page);
+   await page.goto(origin+'/stylist',{waitUntil:'networkidle'});await page.evaluate(()=>A1I18n.setLanguage('en'));await page.locator('#stylist-message').fill('남성 검정 슬랙스 5만원 이하');await page.locator('#stylist-send').click();await page.waitForSelector('[data-discovery-approved-fit="'+itemId+'"]');await page.locator('[data-discovery-approved-fit="'+itemId+'"]').click();await page.waitForURL(origin+'/');await page.waitForFunction(id=>window.A1CatalogFitting?.current()?.id===id,itemId);assert.equal(new URL(page.url()).hash,'','public handoff fragment is removed');assert.equal(await page.locator('#ai-result').isVisible(),false);await analyze(page);
   }else{
    await page.locator('[data-catalog-fit="'+itemId+'"]').click();
    const studio=page.locator('#catalog-fitting-studio-link:not([hidden])');await studio.waitFor();

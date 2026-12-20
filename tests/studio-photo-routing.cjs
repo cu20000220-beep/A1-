@@ -50,14 +50,24 @@ function setup() {
   const fitting = element('lab-fitting', 'SECTION', [element('fitting-heading', 'H2'), local, research]);
   const preferences = element('lab-preferences', 'SECTION', [element('preferences-heading', 'H2')]);
   const catalog = element('lab-catalog', 'SECTION', [element('catalog-heading', 'H2')]);
-  const lab = element('lab-root', 'SECTION', [analysis, personal, preferences, catalog, fitting]);
+  const clear = element('lab-clear', 'BUTTON'), clearSection = element('clear-section', 'SECTION', [clear]);
+  clear.closest = selector => selector === 'section' ? clearSection : null;
+  const lab = element('lab-root', 'SECTION', [analysis, personal, preferences, catalog, fitting, clearSection]);
   const controls = ['lab-fixtures', 'lab-show-all', 'lab-reload-image', 'lab-open-compare'].map(id => element(id, 'BUTTON'));
   lab.children.push(...controls);
   const mount = element('mount', 'DIV', [lab]);
   const route = vm.runInNewContext('(' + routeSource.trim() + ')', { mount, I: { setText(node, value) { node.textContent = value; } } });
   const visible = node => !node.hidden && node.style.getPropertyValue('display') !== 'none';
-  return { route, visible, analysis, estimate, portrait, manual, gallery, heading, guidance, personal, conversation, local, research, fitting, preferences, catalog, controls };
+  return { route, visible, analysis, estimate, portrait, manual, gallery, heading, guidance, personal, conversation, local, research, fitting, preferences, catalog, controls, clearSection };
 }
+
+test('standalone studio keeps the shared clear-all action available on every step', () => {
+  const t = setup();
+  for (const step of ['fitting', 'analysis', 'recommendations']) {
+    t.route(step);
+    assert.ok(t.visible(t.clearSection), step);
+  }
+});
 
 test('analysis shows the observed avatar without exposing stock portraits, unrelated corrections or product lists', () => {
   const t = setup();

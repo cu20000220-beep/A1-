@@ -446,13 +446,19 @@
  const searchForm=$('#shopping-search-form'),resetSearch=node('button');
  resetSearch.id='shopping-search-reset';resetSearch.type='button';resetSearch.className='text-button';
  I.setText(resetSearch,'추천 초기화');searchForm.append(resetSearch);
- function resetRecommendations({preserveConversation=false}={}){
+ function resetRecommendations({preserveConversation=false,fullReset=false}={}){
   conversationFilters.clear();
   seenUrls.clear();conditions=null;requested=false;invalidQuery=false;submittedQuery='';bodyOriginalQuery=null;
   for(const id of ['shopping-query','shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).value='';
   $('#shopping-currency').value='KRW';$('#shopping-destination').value='KR';
-  clearWearPreferences();if(!preserveConversation)conversation?.clear();window.A1CatalogFitting?.clear();
-  $('#shopping-style-advice').replaceChildren();render();renderCatalog();$('#shopping-query').focus();
+  clearWearPreferences();
+  // The full reset already notifies the conversation and fitting listeners.
+  if(!fullReset){
+   if(!preserveConversation)conversation?.clear();
+   window.A1CatalogFitting?.clear();
+  }
+  $('#shopping-style-advice').replaceChildren();render();renderCatalog();
+  if(!fullReset)$('#shopping-query').focus();
  }
  resetSearch.addEventListener('click',resetRecommendations);
  const requestConversation=message=>{
@@ -502,9 +508,14 @@
   if(result&&!$('#shopping-return')){const link=node('a');link.id='shopping-return';link.href='#shopping-analysis-consent';I.setText(link,'체형 분석을 참고해 옷 찾기');result.append(link);}
  });
  const clear=event=>{
+  metrics=null;proportionControl?.clear();$('#shopping-analysis-consent').checked=false;$('#shopping-analysis-consent').disabled=true;
+  if(event?.detail?.reason==='all'){
+   resetRecommendations({fullReset:true});
+   return;
+  }
   // A different photo invalidates body data, not the person's explicit clothing size.
   const preserveSize=['photo-replacement','sample-photo'].includes(event?.detail?.reason);
-  metrics=null;proportionControl?.clear();$('#shopping-analysis-consent').checked=false;$('#shopping-analysis-consent').disabled=true;$('#shopping-style-advice').replaceChildren();comparison.clear();offerSelection=null;clearWearPreferences({preserveSize});restoreBodyQuery();if(!disposed)renderCatalog();
+  $('#shopping-style-advice').replaceChildren();comparison.clear();offerSelection=null;clearWearPreferences({preserveSize});restoreBodyQuery();if(!disposed)renderCatalog();
  };
  document.addEventListener('a1:analysis-cleared',clear);
  $('#shopping-analysis-consent').addEventListener('change',()=>{

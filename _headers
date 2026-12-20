@@ -122,6 +122,9 @@
 /assets/product-lab.js
   Cache-Control: no-cache
 
+/assets/product-lab.css
+  Cache-Control: no-cache
+
 /assets/product-matching.js
   Cache-Control: no-cache
 

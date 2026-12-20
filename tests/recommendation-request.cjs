@@ -265,6 +265,32 @@ async function submitSide(h, message) {
   await form.emit('submit'); await h.tick();
 }
 
+test('lab clear-all discards submitted and unfinished filters, including delayed replies and language refreshes', async () => {
+  for (const phase of ['asked', 'ready', 'loading']) {
+    const h = harness({holdRead: phase === 'loading'});
+    h.run('shopping-conversation.js'); h.run('shopping-search.js');
+    await submitSide(h, '파랑 XL');
+    if (phase !== 'asked') await submitHome(h, '반팔 티셔츠');
+    if (phase === 'ready') assert.equal(h.searches.at(-1).size, 'XL');
+    if (phase === 'loading') assert.ok(h.requests.length);
+    const reads = h.requests.length, searches = h.searches.length;
+    await h.document.emit('a1:analysis-cleared', {detail: {reason: 'all'}});
+    h.release?.(); await h.tick();
+    await h.document.emit('a1:language-changed'); await h.tick();
+    assert.equal(h.nodes.get('shopping-query').value, '');
+    assert.equal(h.nodes.get('shopping-size').value, '');
+    assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+    assert.equal(h.nodes.get('shopping-interpreted').hidden, true);
+    await submitHome(h, '검정으로');
+    assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+    assert.equal(h.searches.length, searches);
+    assert.equal(h.requests.length, reads);
+    await submitHome(h, '반팔 티셔츠');
+    assert.equal(h.searches.at(-1).color, 'black');
+    assert.equal(h.searches.at(-1).size, '');
+  }
+});
+
 test('home and side chat retain a requested color and size until the clothing question is answered', async () => {
   const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');
   const blueOption = snapshot.products.find(product => product.variantId === '217722766');

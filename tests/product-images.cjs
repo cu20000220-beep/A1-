@@ -400,3 +400,22 @@ test('reviewed automatic outline is limited to the original black image bytes an
  assert.equal(M.hasReviewedOutline(royalXL),false);
  assert.equal(M.requiresManualOutline(royalXL),true);
 });
+
+test('only the pinned Royal M and XL originals offer a user-confirmed outline',()=>{
+ const {facts,manifest,now}=currentPhotoRecords();
+ for(const id of ['wikimedia-93069306-217722762','wikimedia-93069306-217722766']){
+  const product=M.fittingProduct(manifest,facts,id,{now});
+  assert.equal(M.hasSuggestedOutline(product),true);
+  assert.equal(M.requiresManualOutline(product),true,'the visitor must still choose the outline');
+  for(const changed of [{id:'other'},{variantId:'217722768'},{offerSize:'Large'},{color:'black'},
+   {sourceImageUrl:M.wikimediaPhoto.sourceImageUrl},{authorizationBasis:'operator-attestation'},
+   {sha256:M.wikimediaPhoto.sha256},{width:402},{height:388},{bytes:0},{delivery:'remote-reference'},
+   {fittingImageUrl:'/assets/catalog-images/other.jpg'}]){
+   assert.equal(M.hasSuggestedOutline({...product,...changed}),false,JSON.stringify(changed));
+  }
+  const atExpiry=M.fittingProduct(manifest,facts,id,{now:product.expiresAt});
+  assert.equal(atExpiry,null);
+  assert.equal(M.hasSuggestedOutline(atExpiry),false);
+ }
+ assert.equal(M.hasSuggestedOutline(M.fittingProduct(manifest,facts,'wikimedia-144573623-330289201',{now})),false);
+});

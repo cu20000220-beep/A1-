@@ -181,6 +181,17 @@
   return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
    product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
  }
+ // Royal has a separate hand-traced suggestion. It must be confirmed by
+ // the visitor, and is available only on the two reviewed local originals.
+ function hasSuggestedOutline(product){
+  const variant=D.wikimediaVariant(product?.productUrl);
+  if(variant?.familyId!=='wikimedia-93069306'||!['217722762','217722766'].includes(variant.variantId))return false;
+  const photo=reviewedPublicPhoto(product,variant);
+  return Boolean(photo&&product.authorizationBasis==='cc-by-sa-3.0'&&product.delivery==='local-copy'&&
+   product.imageUrl==='/assets/catalog-images/'+variant.id+'.jpg'&&product.fittingImageUrl===product.imageUrl&&
+   ['id','variantId','color','offerSize'].every(key=>product[key]===variant[key])&&
+   ['sha256','width','height','bytes'].every(key=>product[key]===photo[key]));
+ }
  function requiresManualOutline(product){
   return product?.sourceKind==='operator-authorized-observation'&&product.imageKind!=='isolated-garment'&&!hasReviewedOutline(product);
  }
@@ -202,5 +213,5 @@
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.
- return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,hasReviewedOutline,requiresManualOutline,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
+ return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,hasReviewedOutline,hasSuggestedOutline,requiresManualOutline,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
 });

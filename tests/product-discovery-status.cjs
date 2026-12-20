@@ -209,12 +209,12 @@ test('the shipped retry button reports its recovered real summary and disposed v
   assert.equal(settled.length,count);
 });
 
-test('cards distinguish reviewed black outline, manual blue outline, and no fitting image', async () => {
+test('cards distinguish automatic black, user-confirmed Royal, and no fitting image', async () => {
   const h = harness({realSizes: true});
   for (const [query, id, state, copy] of [
-    ['파랑 티셔츠 M', 'wikimedia-93069306-217722762', 'manual-outline', /옷의 가장자리를 직접/],
+    ['파랑 티셔츠 M', 'wikimedia-93069306-217722762', 'suggested-outline', /검토한 윤곽을 적용하거나 직접/],
     ['검정 티셔츠 XL', 'wikimedia-144573623-330289201', 'available', /상품 원본으로 2D 피팅/],
-    ['파랑 티셔츠 XL', 'wikimedia-93069306-217722766', 'manual-outline', /옷의 가장자리를 직접/],
+    ['파랑 티셔츠 XL', 'wikimedia-93069306-217722766', 'suggested-outline', /검토한 윤곽을 적용하거나 직접/],
     ['파랑 티셔츠 L', 'wikimedia-93069306-217722764', 'rights-unconfirmed', /이용 권한을 확인하지 못했습니다/]
   ]) {
     assert.equal(await h.view.search(h.query(query), {requested: true}), true);

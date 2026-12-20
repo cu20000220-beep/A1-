@@ -7,6 +7,8 @@
   const advisor = window.A1BodyAnalysis;
   const assets = new URL('.', document.currentScript.src);
   const vendor = new URL('vendor/mediapipe/', assets);
+  // For the bundled photo only, 22% still includes the mouth and chin.
+  const sampleCrop = 26;
   // Preview has no policy API: its on-device flow is the free beta. This
   // changes presentation only; Production still follows server policy below.
   let freeBeta = Boolean(window.A1Preview);
@@ -250,7 +252,12 @@
   }
 
   function eraseCanvas(canvas) {
-    if (canvas) { canvas.width = 1; canvas.height = 1; delete canvas.fittingLandmarks; if (canvas.dataset) delete canvas.dataset.referenceMode; }
+    if (canvas) {
+      canvas.width = 1; canvas.height = 1;
+      delete canvas.fittingLandmarks;
+      delete canvas.publicSample;
+      if (canvas.dataset) delete canvas.dataset.referenceMode;
+    }
   }
 
   const avatarConsent = () => $('#avatar-reference-consent')?.checked === true;
@@ -764,6 +771,7 @@
       }
       const { output, clean } = croppedPhoto(source, crop);
       clean.dataset.referenceMode = 'manual';
+      clean.publicSample = source.publicSample === true && Number(referenceCrop.value) === sampleCrop;
       output.setAttribute('aria-label', t('얼굴을 제외한 직접 준비 사진 · AI 분석 아님'));
       analysis = null; photoSilhouette = null; photoReference = true;
       $('#ai-result').dataset.photoMode = 'manual';
@@ -799,6 +807,11 @@
       if (token !== revision) { eraseCanvas(decoded); return; }
       photograph = decoded;
       prepareReferenceOption();
+      if (sample) {
+        decoded.publicSample = true;
+        // Also use this framing when analysis falls back to manual preview.
+        referenceCrop.min = referenceCrop.value = String(sampleCrop);
+      }
       const preview = $('#ai-preview-canvas');
       preview.width = decoded.width;
       preview.height = decoded.height;
@@ -809,7 +822,6 @@
       else if (sample) fileInfo('공개 예시 사진 · AI 작동 확인용');
       else fileInfo('{name} · 사진 준비 완료', { name: file.name });
       if (manual) {
-        setReferenceMode(false);
         referencePanel.hidden = false; referencePanel.open = true;
         renderReferenceCrop();
         status('공개 예시 사진을 불러왔습니다. 얼굴이 제외된 것을 확인한 뒤 2D 미리보기에 사용하세요. AI 분석은 실행하지 않았습니다.');
@@ -957,5 +969,7 @@
     renderAnalysisCopy();
   });
   $('#ai-clear').addEventListener('click', clear);
+  // The lab can hold clothes and filters even when no photo has been chosen.
+  form.addEventListener('a1:clear-all', () => clear('all'));
   window.addEventListener('pagehide', () => clear('pagehide'));
 })();
