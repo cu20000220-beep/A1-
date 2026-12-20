@@ -40,6 +40,9 @@
     modes.dataset.mode = mode;
     images.hidden = mode !== 'images';
     panel.hidden = mode !== 'three';
+    // The panel lives in a collapsed <details>. Only an explicit request for the 3D view
+    // (open/choose('three')) may expand it; the page never opens it on its own.
+    if (mode === 'three') { const section = panel.closest('details'); if (section) section.open = true; }
     for (const button of buttons) {
       const active = button.dataset.studioMode === mode;
       button.setAttribute('aria-selected', String(active));
