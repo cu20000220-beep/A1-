@@ -1,10 +1,10 @@
 {
   "version": 1,
   "sources": [
-    {"id":"wikimedia","market":"global","homepage":"https://store.wikimedia.org/","decision":"observed-facts","factHosts":["store.wikimedia.org"],"evidence":["docs/validation/real-products/wikimedia-144573623.json"]},
+    {"id":"wikimedia","market":"global","homepage":"https://store.wikimedia.org/","decision":"observed-facts","factHosts":["store.wikimedia.org"],"evidence":["docs/validation/real-products/wikimedia-144573623.json","docs/validation/verified-options-20261220/evidence.json"]},
     {"id":"groovend","market":"KR","homepage":"https://groovend.com/","decision":"observed-facts","factHosts":["groovend.com"],"evidence":["docs/validation/real-products/groovend-456.json"]},
     {"id":"musinsa","market":"KR","homepage":"https://www.musinsa.com/","decision":"observed-facts","factHosts":["www.musinsa.com"],"evidence":["docs/validation/real-products/source-receipt.json"]},
-    {"id":"29cm","market":"KR","homepage":"https://www.29cm.co.kr/","decision":"observed-facts","factHosts":["www.29cm.co.kr"],"evidence":["docs/validation/real-products/source-receipt.json","docs/validation/public-beta/tenth-product-source.json"]},
+    {"id":"29cm","market":"KR","homepage":"https://www.29cm.co.kr/","decision":"observed-facts","factHosts":["www.29cm.co.kr"],"evidence":["docs/validation/real-products/source-receipt.json","docs/validation/public-beta/tenth-product-source.json","docs/validation/verified-options-20261220/evidence.json"]},
     {"id":"wconcept","market":"KR","homepage":"https://www.wconcept.co.kr/","decision":"pending","factHosts":[],"evidence":[]},
     {"id":"naver-shopping","market":"KR","homepage":"https://shopping.naver.com/","decision":"pending","factHosts":[],"evidence":[]},
     {"id":"coupang","market":"KR","homepage":"https://www.coupang.com/","decision":"pending","factHosts":[],"evidence":[]},

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1796874450000,
+  "observedAt": 1797760527000,
   "products": [
     {
       "id": "musinsa-996498",
@@ -344,18 +344,18 @@
       "price": 46800,
       "currency": "KRW",
       "priceKind": "page-observation",
-      "priceNote": "베이지 M 단품 46,800원. 정가 52,000원. 상품 쿠폰 적용 표시 39,780원(24%), 첫 구매 중복 쿠폰 35,810원(31%). 조건·최종 금액은 판매처에서 확인.",
+      "priceNote": "2026-12-20 베이지 M 선택 후 단품·총 상품 금액 46,800원 확인. 정가 52,000원, 상단에는 혜택가 42,120원이 별도로 표시됩니다. 할인 조건과 최종 결제액은 판매처에서 확인하세요.",
       "sizes": [
         "M"
       ],
       "productUrl": "https://www.29cm.co.kr/products/3239399",
       "sourceUrl": "https://www.29cm.co.kr/products/3239399",
-      "checkedAt": 1796874450000,
+      "checkedAt": 1797760502316,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "2026-12-10 29CM 상품 3239399의 베이지 S 옵션 33442088 일시품절, M 옵션 33442089 판매 가능 관찰. 확인된 구매 가능 사이즈 M만 표시하며 판매처 링크에서 M을 직접 선택해야 합니다. 브랜드 표의 M 의류 실측은 총장(뒷중심) 61.5, 어깨단면 43.5, 가슴단면 52, 소매길이 19 cm입니다. 현재 재고·최종 결제액은 판매처에서 확인하며 사진 표시·피팅 권리는 미확인입니다.",
+      "sourceNote": "2026-12-20 공식 상품 3239399에서 베이지 S 품절·M 선택 가능 확인. S 옵션 33442088 품절, M 옵션 33442089 판매 가능이라는 ID 근거는 2026-12-10 기록이며 오늘 UI에는 ID가 노출되지 않았습니다. 판매처 링크에서 M을 직접 선택해야 합니다. 기존 브랜드 표의 M 의류 실측은 총장(뒷중심) 61.5, 어깨단면 43.5, 가슴단면 52, 소매길이 19 cm입니다. 현재 재고·최종 결제액은 판매처에서 확인하며 사진 표시·피팅 권리는 미확인입니다.",
       "observedFeatures": [
         "면 100%",
         "빈티지 스케치",
@@ -547,22 +547,23 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "2026-12-10 판매처 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 현재 가격·재고 및 한국 배송비·관부가세는 판매처에서 확인하세요.",
+      "priceNote": "2026-12-20 공식 판매처 옵션 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 지역에 따라 원화 환산가가 표시될 수 있으며 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "X-Large"
       ],
       "productUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
       "sourceUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
-      "checkedAt": 1796873730000,
+      "checkedAt": 1797760502316,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "2026-12-10 공식 판매처 옵션 330289201 · SKU 76647-21-XL · X-Large 판매 가능 관찰. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2013년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
+      "sourceNote": "2026-12-20 공식 판매처 상품 도구에서 옵션 330289201 · SKU 76647-21-XL · X-Large 판매 가능, 면 100% 표기 확인. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2013년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
-        "전면 중앙 흰 Wikipedia globe"
+        "전면 중앙 흰 Wikipedia globe",
+        "면 100%"
       ],
       "variantId": "330289201",
       "offerSize": "X-Large",
@@ -576,7 +577,8 @@
           }
         ],
         "reference": "anvil-980-2019"
-      }
+      },
+      "material": "면 100%"
     },
     {
       "id": "wikimedia-144573623-330289203",
@@ -829,22 +831,23 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "2026-12-10 판매처 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 현재 가격·재고 및 한국 배송비·관부가세는 판매처에서 확인하세요.",
+      "priceNote": "2026-12-20 공식 판매처 옵션 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 지역에 따라 원화 환산가가 표시될 수 있으며 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "X-Large"
       ],
       "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
       "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
-      "checkedAt": 1796873730000,
+      "checkedAt": 1797760502316,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "2026-12-10 공식 판매처 옵션 217722766 · SKU 76647-30-XL · X-Large 판매 가능 관찰. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2012년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
+      "sourceNote": "2026-12-20 공식 판매처 상품 도구에서 옵션 217722766 · SKU 76647-30-XL · X-Large 판매 가능, 면 100% 표기 확인. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2012년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
-        "전면 중앙 흰 Wikipedia globe"
+        "전면 중앙 흰 Wikipedia globe",
+        "면 100%"
       ],
       "variantId": "217722766",
       "offerSize": "X-Large",
@@ -858,7 +861,8 @@
           }
         ],
         "reference": "anvil-980-2019"
-      }
+      },
+      "material": "면 100%"
     },
     {
       "id": "wikimedia-93069306-217722768",

@@ -103,6 +103,41 @@ test('explicit product request uses exact criteria; follow-ups preserve previous
  await f.change('budget','150000');await f.send('그 조건으로 찾아주세요');assert.equal(f.searches.at(-1).conditions.budget,150000);
  const before=f.searches.length;const answer=await f.send('티셔츠 세탁 방법을 설명해주세요');assert.match(answer.textContent,/관리 라벨/);assert.equal(f.searches.length,before);await f.send('검정 바지는 어떻게 코디하나요?');assert.equal(f.searches.length,before);assert.equal(f.requests.length,0);
 });
+test('a new garment request clears earlier spoken filters while modifier-only replies keep them',async()=>{
+ for(const nextGarment of ['청바지','jeans']){
+  const f=setup();
+  await f.send('남성 검정 반팔 티셔츠 XL 출근용 5만원 이하');
+  await f.send('그럼 파랑으로');
+  const refined=f.searches.at(-1).conditions;
+  assert.deepEqual([refined.type,refined.color,refined.sleeve,refined.size,refined.budget],['tshirt','blue','short','XL',50000]);
+  const answer=await f.send(nextGarment),current=f.searches.at(-1).conditions;
+  assert.deepEqual([current.type,current.category,current.color,current.sleeve,current.size||'',current.gender,current.purpose,current.budget],
+   ['jeans','bottoms','any','any','','all','any',null]);
+  assert.doesNotMatch(answer.textContent,/사이즈: XL|파랑 청바지|50,000/);
+  await f.send('흰 셔츠');
+  assert.deepEqual([f.searches.at(-1).conditions.type,f.searches.at(-1).conditions.color,f.searches.at(-1).conditions.size||''],['shirt','white','']);
+  assert.equal(f.requests.length,0);
+ }
+ const replacement=setup();
+ await replacement.send('검정 반팔 티셔츠 XL');
+ await replacement.send('검정 말고 베이지 청바지 추천해줘');
+ const changed=replacement.searches.at(-1).conditions;
+ assert.deepEqual([changed.type,changed.color,changed.sleeve,changed.size||''],['jeans','beige','any','']);
+});
+test('new garments preserve deliberate form preferences after their edit flags have been consumed',async()=>{
+ const f=setup();
+ for(const [name,value]of [['gender','women'],['style','minimal'],['currency','USD'],['budget','80'],['destination','US']])await f.change(name,value);
+ await f.send('검정 반팔 티셔츠 XL');
+ await f.send('그럼 파랑으로');
+ await f.send('청바지');
+ const current=f.searches.at(-1).conditions;
+ assert.deepEqual([current.type,current.color,current.size||'',current.sleeve,current.gender,current.style,current.budget,current.currency],
+  ['jeans','any','','any','women','minimal',80,'USD']);
+ for(const [name,value]of [['gender','women'],['style','minimal'],['currency','USD'],['budget','80'],['destination','US']])assert.equal(f.form.elements[name].value,value);
+ await f.send('그럼 검정으로');
+ assert.deepEqual([f.searches.at(-1).conditions.type,f.searches.at(-1).conditions.color,f.searches.at(-1).conditions.budget,f.searches.at(-1).conditions.currency],['jeans','black',80,'USD']);
+ assert.equal(f.requests.length,0);
+});
 test('advice survives focus, policy failure and delayed catalogue availability',async()=>{
  const f=setup({view:false});const answer=await f.send('미니멀한 출근 코디 추천해주세요');assert.match(answer.textContent,/단색 니트와 일자 팬츠/);assert.equal(f.searches.length,0);
  const before=f.chat.textContent;await f.window.dispatchEvent({type:'focus'});await f.document.dispatchEvent({type:'visibilitychange'});assert.equal(f.chat.textContent,before);
