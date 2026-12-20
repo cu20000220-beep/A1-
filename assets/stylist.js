@@ -27,7 +27,7 @@
   // concatenated into search terms. Only real control edits replace a prior turn.
   const previewControlEdits = new Set();
   const seenProductUrls = new Set();
-  let previewNeeds = null, latestDiscovery = null, explanationTurn = [];
+  let previewNeeds = null, clarificationNeeds = null, latestDiscovery = null, explanationTurn = [];
   let generation = 0, busy = false, configuration = { mode: 'DEMO', liveEnabled: false }, accessUntil = 0, expiryTimer;
   const node = (tag, text, className) => { const element = document.createElement(tag); if (text !== undefined) element.textContent = text; if (className) element.className = className; return element; };
   const finitePrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -62,7 +62,7 @@
     discoveryViews.clear();publicDiscoveryPending.clear();latestDiscovery=null;
     for(const prior of explanationTurn)prior.remove();
     explanationTurn=[];
-    previewAnswer=null;previewNeeds=null;previewControlEdits.clear();seenProductUrls.clear();
+    previewAnswer=null;previewNeeds=null;clarificationNeeds=null;previewControlEdits.clear();seenProductUrls.clear();
     clearTimeout(previewCatalogTimer);previewCatalogTimer=undefined;
   }
   function clearConversation({resetProfile = false, clearMetrics = true} = {}) {
@@ -140,6 +140,12 @@
     // A currency edit uses the amount shown alongside it; no exchange rate is
     // inferred for a budget inherited from a different currency.
     if(changed.has('currency'))conditions.budget=prefs.budget??null;
+    // A missing-garment clarification is not an accepted search. Only its
+    // validated color/size can complete the next named garment; new values win.
+    if(fresh&&namedGarment){
+      if(request.previewClarificationNeeds?.color)conditions.color=request.previewClarificationNeeds.color;
+      if(request.previewClarificationNeeds?.size)conditions.size=request.previewClarificationNeeds.size;
+    }
     if(parsed.type!=='clothing'){
       if(parsed.type!==conditions.type)delete conditions.comfort;
       conditions.type=parsed.type;conditions.category=parsed.category;
@@ -220,6 +226,12 @@
     }
     return null;
   }
+  function missingGarment(reason,request,parsed){
+    const needs={...request.previewClarificationNeeds};
+    if(parsed.color!=='any')needs.color=parsed.color;
+    if(parsed.size)needs.size=parsed.size;
+    return Object.assign(Error(reason),{clarificationNeeds:needs});
+  }
   function contextualColorRequest(request) {
     const text = request.message.trim().normalize('NFKC');
     const ko = text.match(/^(.+?)\s*(?:말고|대신)\s*(.+)$/u);
@@ -238,12 +250,13 @@
     if(colorChoices.test(target))throw Error('ambiguous_color');
     const compound=!change&&!/[?？]\s*$/u.test(text)&&compoundColorTerm(target);
     if(compound){
-      if(!request.previewPreviousNeeds||request.previewPreviousNeeds.type==='clothing')throw Error('color_needs_garment');
+      const parsed=Query.parse(compound);
+      if(!request.previewPreviousNeeds||request.previewPreviousNeeds.type==='clothing')throw missingGarment('color_needs_garment',request,parsed);
       const conditions=resolvePreviewNeeds({...request,message:compound},{refinement:true});
-      if(conditions.type==='clothing')throw Error('color_needs_garment');
+      if(conditions.type==='clothing')throw missingGarment('color_needs_garment',request,parsed);
       return conditions;
     }
-    if(!ko&&!en&&!change)return null;
+    if(!ko&&!en&&!change&&!colorToken.test(text))return null;
     if (/(?:말고|대신)|\b(?:instead of|rather than)\b/i.test(target)) throw Error('unsupported_exclusion');
     // Bare changes can include polite request words; full phrases go through
     // the same guarded size, brand, color and garment parser as fresh requests.
@@ -255,10 +268,11 @@
     if (parsed.color === 'any' || !bareColor && parsed.type === 'clothing') throw Error('unsupported_exclusion');
     if (!bareColor && asksAdvice && !action) throw Error('unsupported_exclusion');
     if ((!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') && !action) {
-      throw Error(bareColor ? 'color_needs_garment' : 'unsupported_exclusion');
+      if(bareColor)throw missingGarment('color_needs_garment',request,parsed);
+      throw Error('unsupported_exclusion');
     }
     const conditions = resolvePreviewNeeds({...request,message:requestText},{refinement:true});
-    if (conditions.type === 'clothing') throw Error('color_needs_garment');
+    if (conditions.type === 'clothing') throw missingGarment('color_needs_garment',request,parsed);
     return conditions;
   }
   function standaloneSize(message) {
@@ -273,9 +287,10 @@
     const size=standaloneSize(request.message);
     if(!size)return null;
     const previous=request.previewPreviousNeeds;
-    if(!previous||previous.type==='clothing')throw Error('size_needs_garment');
+    const parsed=Query.parse('사이즈 '+size);
+    if(!previous||previous.type==='clothing')throw missingGarment('size_needs_garment',request,parsed);
     const conditions=resolvePreviewNeeds({...request,message:'사이즈 '+size});
-    if(conditions.type==='clothing')throw Error('size_needs_garment');
+    if(conditions.type==='clothing')throw missingGarment('size_needs_garment',request,parsed);
     return conditions;
   }
   function catalogAnswer(request){
@@ -293,10 +308,10 @@
       }
     }
     let conditions, refinement;try{refinement=contextualColorRequest(request)||contextualSizeRequest(request);conditions=refinement||resolvePreviewNeeds(request);
-      if(conditions.size&&conditions.type==='clothing'&&!meaningfulConditions({...conditions,size:''})&&asksForProducts(request.message))throw Error('size_needs_garment');
+      if(conditions.size&&conditions.type==='clothing'&&!meaningfulConditions({...conditions,size:''})&&asksForProducts(request.message))throw missingGarment('size_needs_garment',request,conditions);
     }catch(error){
       // Invalid exclusions/ranges must not become a broad clothing search.
-      return {previewLocal:true,mode:'DEMO',needsClarification:true,reply:t(['color_needs_garment','size_needs_garment'].includes(error.message)?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
+      return {previewLocal:true,mode:'DEMO',needsClarification:true,clarificationNeeds:error.clarificationNeeds||null,reply:t(['color_needs_garment','size_needs_garment'].includes(error.message)?'찾는 옷의 종류나 용도를 알려주세요.':previewClarification(error)),advice:[],products:[],searchLinks:[],bodySearchSuggestions:[],notices:[]};
     }
     const boundedMessage=Query.term(conditions,'ko')+(conditions.budget!==null&&conditions.currency==='KRW'?' '+conditions.budget+'원 이하':'');
     const base=local.consult({...request,message:boundedMessage});
@@ -637,12 +652,13 @@
     if (!message) {status('찾는 옷이나 궁금한 스타일을 입력해주세요.',true);$('#stylist-message').focus();return;}
     if(localIntent==='explain'){explainVisible(message,followUp);return;}
     const isMore=localIntent==='more';
+    const awaiting=clarificationNeeds;clarificationNeeds=null;
     const token = generation, externalAI = false, analysis = $('#stylist-analysis-consent').checked;
     const values = Object.fromEntries(new FormData(form));
     const preferences = Object.fromEntries(['gender','style','category','currency','destination'].map(name=>[name,values[name]])); preferences.budget=values.budget===''?null:Number(values.budget);
     if(!isMore&&preferences.budget!==null&&(!Number.isFinite(preferences.budget)||preferences.budget<=0||preferences.budget>100000000)){status('예산은 0보다 큰 금액으로 입력하거나 비워두세요.',true);const details=form.elements.budget.closest?.('details');if(details)details.open=true;form.elements.budget.focus();return;}
     const request = {message,language:I.language,preferences,intent:values.intent,history:conversations.slice(-4).map(item=>({...item,content:item.content.slice(0,1200)})),consents:{externalAI,analysis}};
-    if(local){request.previewPreviousNeeds=previewNeeds?{...previewNeeds}:null;request.previewControlEdits=[...previewControlEdits];}
+    if(local){request.previewPreviousNeeds=previewNeeds?{...previewNeeds}:null;request.previewClarificationNeeds=awaiting?{...awaiting}:null;request.previewControlEdits=[...previewControlEdits];}
     if (analysis) {
       const shoulderHipRatio=Number(values.shoulderHipRatio),legTorsoRatio=Number(values.legTorsoRatio);
       if (!values.shoulderHipRatio || !values.legTorsoRatio || !Number.isFinite(shoulderHipRatio) || !Number.isFinite(legTorsoRatio) || shoulderHipRatio<0.45 || shoulderHipRatio>2.5 || legTorsoRatio<0.6 || legTorsoRatio>3.5) { status('체형 참고 수치를 사용하려면 별도 동의와 두 비율을 확인해주세요.',true);const details=form.elements.shoulderHipRatio.closest?.('details');if(details)details.open=true;form.elements.shoulderHipRatio.focus();return; }
@@ -663,7 +679,7 @@
       protectResponse(result);
       $('#stylist-welcome')?.remove();
       const question=node('article',undefined,'stylist-message is-user');question.dataset.i18nIgnore='';question.append(node('h3',t('나의 질문')),node('p',message));chat.append(question);
-      if (local){previewAnswer={request,question:message};if(result.catalogRequested&&result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};if(!result.moreProducts)for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
+      if (local){clarificationNeeds=result.clarificationNeeds?{...result.clarificationNeeds}:null;previewAnswer={request,question:message};if(result.catalogRequested&&result.clothingConditions&&!result.needsClarification){previewNeeds={...result.clothingConditions};if(!result.moreProducts)for(const key of request.previewControlEdits)if(String(form.elements[key].value)===String(request.preferences[key]))previewControlEdits.delete(key);}}
       renderAnswer(result,request.intent,request); conversations.push({role:'user',content:message},{role:'assistant',content:typeof result.reply==='string'?result.reply.slice(0,1200):''});while(conversations.length>8)conversations.shift();
       if(!result.needsClarification&&followUp===undefined)$('#stylist-message').value='';
       status(result.needsClarification?'조건을 확인한 뒤 다시 보내주세요. 상품 추천과 판매처 검색은 준비하지 않았습니다.':'무료 스타일 안내를 준비했습니다. 실제 GPT를 호출하지 않았습니다.',result.needsClarification===true);

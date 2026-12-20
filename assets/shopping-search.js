@@ -152,6 +152,11 @@
  for(const id of ['shopping-category','shopping-purpose','shopping-season','shopping-budget','shopping-size'])$('#'+id).addEventListener('input',()=>conversationFilters.delete(id));
  const conversation=window.A1ShoppingConversation?.create($('#shopping-conversation'),{
   getConditions:activeConditions,getProfile:()=>proportionControl?.current(),
+  onClarification:filters=>{
+   if(requested)return;
+   conditions=filters?{...filters}:null;
+   if(!filters){restoreConversationFilters();submittedQuery='';$('#shopping-query').value='';}
+  },
   resultId:result=>result.approved?'shopping-products':'shopping-discovery',
   async search(filters,{more=false}={}){
    if(disposed)return {state:'cleared',count:0};
@@ -180,6 +185,7 @@
    tx('#shopping-query-status','');
    $('#shopping-style-advice').replaceChildren();
    render();if(requested&&catalogState==='idle')loadCatalog();else renderCatalog();
+   if(!requested)return {state:'awaiting_conditions',count:0};
    await catalogUpdate;
    await discoveryUpdate;
    if(disposed||conditions!==filters)return {state:'cleared',count:0};
@@ -396,7 +402,7 @@
   $('#shopping-style-advice').replaceChildren();tx('#shopping-query-status','');
   try{
    conditions=readConditions(query);requested=hasConditions(conditions);invalidQuery=false;
-   if(!requested){conditions=null;render();renderCatalog();tx('#shopping-query-status','찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠');return false;}
+   if(!requested){if(!query.trim())conditions=null;render();renderCatalog();tx('#shopping-query-status','찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠');return false;}
    render();if(catalogState==='idle')loadCatalog();else renderCatalog();return true;
   }catch(error){
    conditions=null;requested=false;invalidQuery=true;render();renderCatalog();
@@ -461,13 +467,13 @@
  moreSearch.addEventListener('click',()=>requestConversation('다른 상품 보기'));
  function refinedSearchPhrase(message){
   const chat=window.A1ShoppingConversation;
-  if(!requested||!conditions||!chat?.refine)return null;
+  if(!conditions||!chat?.refine)return null;
   try{
    let parsed;
    try{parsed=Q.parse(message);}catch(error){if(!['unsupported_exclusion','unsupported_sleeve','unsupported_season'].includes(error.message))return null;}
-   // A named garment/category starts a new search; a modifier-only reply
-   // changes the existing request, using the same bounded parser as chat.
-   if(parsed&&(parsed.type!=='clothing'||parsed.category!=='all'))return null;
+   // Once results were requested, a named garment starts a new search. Before
+   // that, the clothing answer completes the validated clarification criteria.
+   if(requested&&parsed&&(parsed.type!=='clothing'||parsed.category!=='all'))return null;
    const next=chat.refine(message,conditions);
    return searchPhrase(next);
   }catch{return null;}
