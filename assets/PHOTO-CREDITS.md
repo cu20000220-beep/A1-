@@ -9,7 +9,7 @@
 | [GlobeTeeBlack.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg) | Daniel Furon, Wikimedia Foundation 의뢰 · 2013 | 402×388 · `fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6` | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | [GlobeTeeRoyal.jpg](https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg) | Daniel Furon, Wikimedia Foundation 의뢰 · 2012 | 366×402 · `95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7` | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 
-원본 파일에는 변형을 가하지 않았습니다. 사진의 촬영 사이즈·등판·현재 생산분의 재단과 실측은 미확인입니다. 연결된 사이즈는 판매 옵션이며 사진 속 옷의 사이즈를 뜻하지 않습니다. 로열 블루는 의류 가장자리를 직접 선택하는 로컬 2D 참고 경로를 사용합니다.
+원본 파일에는 변형을 가하지 않았습니다. 사진의 촬영 사이즈·등판·현재 생산분의 재단과 실측은 미확인입니다. 연결된 사이즈는 판매 옵션이며 사진 속 옷의 사이즈를 뜻하지 않습니다. 로열 블루 Medium과 X-Large는 366×402 원본에서 따로 확인한 옷의 윤곽을 표시합니다. 이용자가 해당 윤곽을 적용하거나 직접 그리면 기기 안에서만 2D 미리보기용으로 자릅니다.
 
 Globe 도안 크레디트: Nohat, 원안 Paullusmagnus, CC BY-SA 3.0. 원본과 변경 결과를 공유할 때 사진가·도안·출처·라이선스 및 변경 내용을 표시하고 해당 동일조건변경허락 의무를 적용합니다. Wikimedia의 상표 사용권 또는 A1에 대한 보증, 개인 사진의 외부 처리나 모델 학습 승인으로 해석하지 않습니다. [Wikimedia 상표 정책](https://foundation.wikimedia.org/wiki/Policy:Trademark_policy).
 

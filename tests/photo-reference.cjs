@@ -45,6 +45,7 @@ function fixture({ webgl = false, Pose, fetchPhoto } = {}) {
     const element = new Element(id.includes('canvas') ? 'canvas' : 'div'); element.id = id;
   }
   nodes.get('#ai-result').hidden = true;
+  nodes.get('#ai-clear').disabled = true; // Matches the initial HTML before a photo has been chosen.
   nodes.set('#ai-result .eyebrow', new Element('p'));
   nodes.set('#ai-result .ai-result-copy', new Element('div'));
   const document = {
@@ -367,6 +368,27 @@ test('the opt-in public example preserves an existing photo until explicitly req
   assert.equal(f.get('ai-preview-canvas').width, 1);
   assert.equal(f.get('ai-reference-canvas').width, 1);
   assert.equal(f.get('ai-analyze').disabled, true);
+});
+
+test('lab reset reaches the photo owner even when the photo-only control is disabled', async () => {
+  const f = fixture();
+  assert.ok(f.get('ai-clear').disabled);
+  await f.get('ai-form').emit('a1:clear-all');
+  assert.equal(f.events.at(-1).detail.reason, 'all');
+  await f.get('ai-sample-manual').emit('click');
+  assert.equal(f.get('ai-reference-crop').value, '26');
+  assert.equal(f.get('ai-reference-crop').min, '26');
+  assert.ok(f.get('ai-reference-apply').disabled);
+  await f.confirm('26');
+  assert.equal(f.get('ai-clean-canvas').publicSample, true);
+  await f.get('ai-form').emit('a1:clear-all');
+  assert.equal(f.get('ai-clean-canvas').width, 1);
+  assert.equal(f.get('ai-clean-canvas').publicSample, undefined);
+  await f.choose({...jpg, name: 'public-example.jpg'});
+  assert.equal(f.get('ai-reference-crop').value, '22');
+  assert.equal(f.get('ai-reference-crop').min, '5');
+  await f.confirm('26');
+  assert.equal(f.get('ai-clean-canvas').publicSample, false);
 });
 
 test('missing requestSubmit keeps the prepared photo ready for manual analysis', async () => {

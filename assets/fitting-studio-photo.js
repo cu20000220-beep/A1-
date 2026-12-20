@@ -77,6 +77,7 @@
     const fitting = lab.querySelector('#lab-fitting');
     const preferences = lab.querySelector('#lab-preferences')?.closest('section');
     const catalog = lab.querySelector('#lab-catalog');
+    const clearSection = lab.querySelector('#lab-clear')?.closest('section');
     const personal = lab.querySelector('#studio-personal-workbench');
     // The shared template also contains internal diagram/research screens.
     // Keep their DOM for existing cleanup handlers, but never expose them in
@@ -92,7 +93,7 @@
       }
       const section = child === analysis ? 'analysis' : child === fitting ? 'fitting'
         : child === preferences || child === catalog ? 'recommendations' : null;
-      const visible = section === target;
+      const visible = section === target || child === clearSection;
       child.hidden = !visible;
       if (visible) child.style.removeProperty('display');
       else child.style.setProperty('display', 'none', 'important');
