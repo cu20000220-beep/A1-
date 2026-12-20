@@ -511,15 +511,16 @@ async function verifyRealPoseAnalysis(browser) {
     if (process.env.A1_PHOTO_FLOW_DISCLOSURE_ONLY === '1') {
       report.scope = 'studio-avatar-disclosure'; report.cases.push(await verifyStudioAvatarDisclosure(browser)); report.passed = true; return;
     }
-    if (!cancelOnly && !profileOnly) report.cases.push(await verifyBodyReplacement(browser));
-    if (!cancelOnly && !replacementOnly) report.cases.push(await verifyStudioProportions(browser));
-    if (!cancelOnly && !replacementOnly && !profileOnly) report.cases.push(await verifyStudioAvatarDisclosure(browser));
+    const studioOnly = process.env.A1_PHOTO_FLOW_STUDIO_PROFILE_ONLY === '1';
+    if (!cancelOnly && !profileOnly && !studioOnly) report.cases.push(await verifyBodyReplacement(browser));
+    if (!cancelOnly && !replacementOnly && !studioOnly) report.cases.push(await verifyStudioProportions(browser));
+    if (!cancelOnly && !replacementOnly && !profileOnly && !studioOnly) report.cases.push(await verifyStudioAvatarDisclosure(browser));
     for (const profile of cancelOnly || replacementOnly || profileOnly ? [] : [
       { width: 1280, height: 900, touch: false, lang: 'ko' },
       { width: 820, height: 1180, touch: true, lang: 'ko' },
       { width: 1180, height: 820, touch: true, lang: 'en' },
       { width: 390, height: 1180, touch: true, lang: 'en', studio: true }
-    ]) {
+    ].filter(profile => !studioOnly || profile.studio)) {
       const trial = await prepare(browser, profile), { page } = trial;
       const prefix = (profile.studio ? 'studio-' : 'index-') + profile.lang + '-' + profile.width;
       let stockFrame;
@@ -527,6 +528,9 @@ async function verifyRealPoseAnalysis(browser) {
         // The pre-existing style viewer still has a legacy comparison choice.
         // Entering the photo flow must change the *rendered* actor, not merely
         // change the label of that choice.
+        // The legacy style viewer is inside a collapsed section; a user opens it first.
+        assert.equal(await page.locator('#studio-modes').evaluate(node => node.closest('details').open), false);
+        await page.locator('details:has(#studio-modes) > summary').click();
         await page.locator('[data-studio-mode=three]').click(); await readyAvatar(page);
         assert.equal(await page.locator('#gltf-nova-credit').isVisible(), true);
         await page.locator('#gltf-look').selectOption('reference');
@@ -550,7 +554,10 @@ async function verifyRealPoseAnalysis(browser) {
       const personalizeOnAnalysis = !profile.touch;
       await analyze(page, { personalize: personalizeOnAnalysis });
       assert.equal(await page.locator('#avatar-reference-consent').isChecked(), personalizeOnAnalysis);
-      await readyRecommendations(page);
+      // The style studio intentionally hides the clothing-request controls (showFlowSection);
+      // explicit requests are made on HOME, which the other profiles cover.
+      if (!profile.studio) await readyRecommendations(page);
+      else assert.equal(await page.locator('#avatar-conversation').isVisible(), false, 'the studio shows no clothing request surface');
       if (!personalizeOnAnalysis) await page.locator('#avatar-reference-consent').check();
       await page.locator('#lab-open-avatar').click();
       const initial = await readyAvatar(page, { bodyFitted: true });
@@ -596,8 +603,12 @@ async function verifyRealPoseAnalysis(browser) {
       const shopping = await verifyShopping(page, trial, { activate: true });
       // Reopen the existing singleton to verify the direct photo-fitting CTA
       // after the shopping CTA, without replacing any analyzed body pixels.
+      // On the style studio the shopping step moved to the recommendations section, which hides the
+      // analysis form that holds this button; a user returns with the visible analysis button.
+      if (profile.studio) await page.locator('#studio-open-analysis').click();
       await page.locator('#avatar-open-default').click(); await readyAvatar(page);
       const fit = await verifyPhotoFitting(page, prefix);
+      if (profile.studio) await page.locator('#studio-open-analysis').click(); // the clear control lives in the analysis section
       await verifyClear(page);
       assert.deepEqual(trial.errors, []); assert.deepEqual(trial.violations, []);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'integrated controls fit the mobile viewport');
@@ -609,7 +620,7 @@ async function verifyRealPoseAnalysis(browser) {
       console.log(prefix + ': personalized Nova 3D, wearable styles, actual 3D/2D pixels, transforms/compare, privacy/delete passed.');
       await trial.context.close();
     }
-    for (const [name, delayedPath, revoke] of replacementOnly || profileOnly ? [] : [['delete-during-template-load', '/assets/fitting-studio-view', false],
+    for (const [name, delayedPath, revoke] of replacementOnly || profileOnly || studioOnly ? [] : [['delete-during-template-load', '/assets/fitting-studio-view', false],
       ['revoke-during-template-load', '/assets/fitting-studio-view', true], ['delete-during-glb-load', '/assets/nova-avatar/avatar.glb', false]]) {
       const delayed = await prepare(browser, { width: 820, height: 1180, touch: true, lang: 'ko' }, { delayedPath });
       await analyze(delayed.page); await delayed.page.locator('#avatar-reference-consent').check();
