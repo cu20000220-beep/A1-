@@ -224,11 +224,13 @@
  function wearPreferences(){
   return {...wardrobeControl?.current(),size:$('#shopping-size').value.trim(),measurements:measurements()};
  }
- function clearWearPreferences(){
+ function clearWearPreferences({preserveSize=false}={}){
   wardrobeControl?.clear();
-  conversationFilters.delete('shopping-size');
-  $('#shopping-size').value='';
-  if(conditions)conditions={...conditions,size:''};
+  if(!preserveSize){
+   conversationFilters.delete('shopping-size');
+   $('#shopping-size').value='';
+   if(conditions)conditions={...conditions,size:''};
+  }
   for(const key of measurementNames)$('#shopping-measure-'+key).value='';
  }
  const money=p=>p.price===null?I.t('가격 미확인'):p.price.toLocaleString(I.locale)+' '+p.currency;
@@ -493,7 +495,11 @@
   const result=document.querySelector('#ai-result .ai-result-copy');
   if(result&&!$('#shopping-return')){const link=node('a');link.id='shopping-return';link.href='#shopping-analysis-consent';I.setText(link,'체형 분석을 참고해 옷 찾기');result.append(link);}
  });
- const clear=()=>{metrics=null;proportionControl?.clear();$('#shopping-analysis-consent').checked=false;$('#shopping-analysis-consent').disabled=true;$('#shopping-style-advice').replaceChildren();comparison.clear();offerSelection=null;clearWearPreferences();restoreBodyQuery();if(!disposed)renderCatalog();};
+ const clear=event=>{
+  // A different photo invalidates body data, not the person's explicit clothing size.
+  const preserveSize=['photo-replacement','sample-photo'].includes(event?.detail?.reason);
+  metrics=null;proportionControl?.clear();$('#shopping-analysis-consent').checked=false;$('#shopping-analysis-consent').disabled=true;$('#shopping-style-advice').replaceChildren();comparison.clear();offerSelection=null;clearWearPreferences({preserveSize});restoreBodyQuery();if(!disposed)renderCatalog();
+ };
  document.addEventListener('a1:analysis-cleared',clear);
  $('#shopping-analysis-consent').addEventListener('change',()=>{
   $('#shopping-style-advice').replaceChildren();

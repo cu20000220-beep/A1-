@@ -56,9 +56,15 @@
     '이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.': 'Waiting for the previous AI runtime to finish. If this takes too long, reload the page and retry.',
     'AI 모델과 기기 실행기를 준비하고 있습니다.': 'Preparing the AI model and on-device runtime.',
     '공개 예시 사진으로 AI 작동 확인': 'Check AI using a public example photo',
+    '공개 예시 사진으로 시작하기': 'Start with a public example photo',
     '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.': 'Check AI on this device without your own photo. The button replaces the current photo and analysis with a public example. Results describe the example person.',
     '공개 예시 사진으로 분석하기': 'Analyze the public example photo',
     '예시 사진으로 바꾸고 분석하기': 'Replace with the example photo and analyze',
+    '공개 예시 사진으로 2D 시작하기': 'Start 2D with the public example photo',
+    '예시 사진으로 바꾸고 2D 시작하기': 'Replace with the example photo and start 2D',
+    'AI 분석 없이 같은 공개 예시 사진으로 2D 미리보기를 준비합니다. 현재 사진이 있으면 예시로 대체됩니다. 얼굴 제외 확인과 2D 사용 동의는 직접 해야 하며, 체형 수치는 만들어지지 않습니다.': 'Prepare a 2D preview from the same public example photo without AI. Any current photo is replaced by the example. You confirm the face is excluded and agree to the 2D use yourself, and no body measurements are created.',
+    '공개 예시 사진을 불러왔습니다. 얼굴이 제외된 것을 확인한 뒤 2D 미리보기에 사용하세요. AI 분석은 실행하지 않았습니다.': 'The public example photo is loaded. Confirm the face is excluded, then use it for the 2D preview. No AI analysis was run.',
+    '공개 예시 사진 · AI 분석 없는 2D 시작용': 'Public example photo · for a 2D start without AI analysis',
     '사진 출처 보기': 'View photo credits',
     '공개 예시 사진을 불러오고 있습니다.': 'Loading the public example photo.',
     '공개 예시 사진을 불러오지 못했습니다. 인터넷 연결을 확인하거나 직접 사진을 선택해주세요.': 'The public example photo could not load. Check your connection or choose a photo yourself.',
@@ -172,7 +178,7 @@
   const samplePanel = document.createElement('details');
   samplePanel.id = 'ai-sample-check'; samplePanel.className = 'ai-guide';
   const sampleSummary = document.createElement('summary');
-  text(sampleSummary, '공개 예시 사진으로 AI 작동 확인');
+  text(sampleSummary, '공개 예시 사진으로 시작하기');
   sampleSummary.style.cursor = 'pointer'; sampleSummary.style.minHeight = '44px';
   const sampleDescription = document.createElement('p');
   text(sampleDescription, '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.');
@@ -182,9 +188,17 @@
   const sampleCredits = document.createElement('a');
   sampleCredits.href = new URL('../credits.html', assets).href;
   text(sampleCredits, '사진 출처 보기');
-  samplePanel.append(sampleSummary, sampleDescription, sampleButton, sampleCredits);
+  const manualDescription = document.createElement('p');
+  text(manualDescription, 'AI 분석 없이 같은 공개 예시 사진으로 2D 미리보기를 준비합니다. 현재 사진이 있으면 예시로 대체됩니다. 얼굴 제외 확인과 2D 사용 동의는 직접 해야 하며, 체형 수치는 만들어지지 않습니다.');
+  const manualButton = document.createElement('button');
+  manualButton.id = 'ai-sample-manual'; manualButton.type = 'button'; manualButton.className = 'dark-button';
+  text(manualButton, '공개 예시 사진으로 2D 시작하기');
+  samplePanel.append(sampleSummary, sampleDescription, sampleButton, manualDescription, manualButton, sampleCredits);
   $('#ai-status').after(samplePanel);
-  sampleButton.addEventListener('click', async () => {
+  // Both buttons load the same local public photo only when pressed. `manual` skips every
+  // AI step: no form submit, no model/Pose load, no analysis event; the existing face-exclusion
+  // panel opens and the person confirms and consents there.
+  async function startSample(manual) {
     if (sampleButton.disabled) return;
     // Example-person measurements must not inherit consent for the user's
     // photo or automatically open personalized recommendations.
@@ -205,7 +219,7 @@
       if (token !== revision) return;
       if (pendingPhoto === load) pendingPhoto = null;
       const file = new File([blob], 'public-example.jpg', { type: blob.type || 'image/jpeg' });
-      await preparePhoto(file, token, { sample: true });
+      await preparePhoto(file, token, { sample: true, manual });
     } catch {
       if (token === revision) status(failure, true);
     } finally {
@@ -213,7 +227,9 @@
       if (pendingPhoto === load) pendingPhoto = null;
       controls();
     }
-  });
+  }
+  sampleButton.addEventListener('click', () => startSample(false));
+  manualButton.addEventListener('click', () => startSample(true));
 
   function controls() {
     cancelAnalysis.hidden = !busy;
@@ -224,8 +240,11 @@
     if (referencePanel) referencePanel.hidden = !photograph;
     if (referenceApply) referenceApply.disabled = !photograph || !referencePanel.open || !referenceConsent.checked;
     sampleButton.disabled = Boolean(pendingPhoto);
+    manualButton.disabled = sampleButton.disabled;
     text(sampleButton, photograph || analysis || photoReference || busy
       ? '예시 사진으로 바꾸고 분석하기' : '공개 예시 사진으로 분석하기');
+    text(manualButton, photograph || analysis || photoReference || busy
+      ? '예시 사진으로 바꾸고 2D 시작하기' : '공개 예시 사진으로 2D 시작하기');
     $('#ai-clear').disabled = !photograph && !analysis && !photoReference && !busy && !pendingPhoto;
     $('#ai-output').setAttribute('aria-busy', String(busy));
   }
@@ -773,7 +792,7 @@
     });
   }
 
-  async function preparePhoto(file, token, { sample = false } = {}) {
+  async function preparePhoto(file, token, { sample = false, manual = false } = {}) {
     status('사진을 기기 안에서 준비하고 있습니다.');
     try {
       const decoded = await readPhoto(file);
@@ -786,8 +805,17 @@
       preview.getContext('2d').drawImage(decoded, 0, 0);
       $('#ai-photo-preview').hidden = false;
       $('#ai-placeholder').hidden = true;
-      if (sample) fileInfo('공개 예시 사진 · AI 작동 확인용');
+      if (manual) fileInfo('공개 예시 사진 · AI 분석 없는 2D 시작용');
+      else if (sample) fileInfo('공개 예시 사진 · AI 작동 확인용');
       else fileInfo('{name} · 사진 준비 완료', { name: file.name });
+      if (manual) {
+        setReferenceMode(false);
+        referencePanel.hidden = false; referencePanel.open = true;
+        renderReferenceCrop();
+        status('공개 예시 사진을 불러왔습니다. 얼굴이 제외된 것을 확인한 뒤 2D 미리보기에 사용하세요. AI 분석은 실행하지 않았습니다.');
+        controls();
+        return;
+      }
       status('사진이 준비됐습니다. 무료 분석 버튼을 눌러주세요.');
       controls();
       // Older Safari has no requestSubmit. Leave the prepared photo and

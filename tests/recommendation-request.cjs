@@ -198,6 +198,60 @@ test('homepage free-text size reaches discovery and conflicting size controls st
   assert.match(h.nodes.get('shopping-query-status').textContent, /사이즈는 하나만/);
 });
 
+test('replacing a photo preserves an explicitly requested size while clearing body data and consent', async () => {
+  const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');
+  const productIds = node => [...(node.dataset.discoveryId ? [node.dataset.discoveryId] : []), ...node.children.flatMap(productIds)];
+  for (const reason of ['photo-replacement', 'sample-photo']) for (const sizeSource of ['query', 'filter']) {
+    const h = harness(), preferences = [], advice = [];
+    let profileCleared = 0;
+    Object.assign(h.window.A1ProductDiscovery, D, {validateSnapshot: () => D.validateSnapshot(snapshot),
+      search: (_data, filters, options) => {
+        h.searches.push(structuredClone(filters)); preferences.push(structuredClone(options.preferences));
+        return D.search(snapshot, filters, {...options, now: snapshot.observedAt});
+      }});
+    h.window.A1ProportionControls = {create: () => ({current: () => null, setPhoto() {}, clear() { profileCleared++; }})};
+    h.window.A1Preview.validMetrics = () => true;
+    h.window.A1Preview.consult = request => { advice.push(request); return {advice: []}; };
+    h.run('shopping-search.js');
+    await h.document.emit('a1:analysis-ready', {detail: {metrics: {shoulderHipRatio: 1.2, legTorsoRatio: 1.3}}});
+    const consent = h.nodes.get('shopping-analysis-consent'), chest = h.nodes.get('shopping-measure-chest');
+    Object.defineProperty(chest, 'valueAsNumber', {get: () => chest.value === '' ? NaN : Number(chest.value)});
+    consent.checked = true; chest.value = '92';
+    const query = '검정 반팔 티셔츠' + (sizeSource === 'query' ? ' XL' : '');
+    h.nodes.get('shopping-query').value = query;
+    h.nodes.get('shopping-size').value = sizeSource === 'filter' ? 'XL' : '';
+    await h.nodes.get('shopping-search-form').emit('submit'); await h.tick();
+    assert.equal(h.searches.at(-1).size, 'XL');
+    assert.equal(h.nodes.get('shopping-discovery').dataset.count, '1', 'only the verified XL option is shown');
+    assert.deepEqual(productIds(h.nodes.get('shopping-discovery')), ['wikimedia-144573623-330289201']);
+    assert.equal(preferences.at(-1).measurements.chest, 92);
+    const accepted = h.searches.at(-1);
+
+    await h.document.emit('a1:analysis-cleared', {detail: {reason}}); await h.tick();
+    assert.deepEqual(h.searches.at(-1), accepted, reason + ' / ' + sizeSource);
+    assert.equal(h.nodes.get('shopping-discovery').dataset.count, '1', 'photo changes must not add size-unconfirmed garments');
+    assert.deepEqual(productIds(h.nodes.get('shopping-discovery')), ['wikimedia-144573623-330289201']);
+    assert.equal(h.nodes.get('shopping-query').value, query);
+    assert.equal(h.nodes.get('shopping-size').value, sizeSource === 'filter' ? 'XL' : '');
+    assert.match(h.nodes.get('shopping-interpreted').textContent, /원하는 사이즈.*XL/);
+    assert.equal(profileCleared, 1);
+    assert.equal(consent.checked, false); assert.equal(consent.disabled, true);
+    assert.equal(chest.value, ''); assert.deepEqual(preferences.at(-1).measurements, {});
+    await h.nodes.get('shopping-style-button').emit('click');
+    assert.equal(advice.at(-1).consents.analysis, false);
+    assert.equal(Object.hasOwn(advice.at(-1), 'metrics'), false);
+
+    await h.document.emit('a1:analysis-cleared', {detail: {reason: 'user'}}); await h.tick();
+    assert.equal(h.searches.at(-1).size, '', 'an explicit photo clear keeps the existing size-reset behavior');
+    assert.equal(h.nodes.get('shopping-size').value, '');
+    const reset = h.nodes.get('shopping-search-form').children.find(child => child.id === 'shopping-search-reset');
+    await reset.emit('click'); await h.tick();
+    assert.equal(h.nodes.get('shopping-query').value, '');
+    assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+    assert.equal(h.nodes.get('shopping-interpreted').hidden, true);
+  }
+});
+
 async function submitHome(h, message) {
   h.nodes.get('shopping-query').value = message;
   await h.nodes.get('shopping-search-form').emit('submit');

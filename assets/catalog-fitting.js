@@ -209,9 +209,12 @@
   }catch(error){if(token===revision)failure(error);}
   finally{clearTimeout(deadline);}
  }
- // A file replacement fires the existing analysis-clear event before its new
- // analysis. Keep only the public item selection; all fitting pixels are erased.
- document.addEventListener('a1:analysis-cleared',event=>{if(event.detail?.reason!=='photo-replacement')clear();});
+ // Personal and public-example photo replacements both reset analysis first.
+ // Keep only the public item choice; photo/consent owners still receive the reset.
+ document.addEventListener('a1:analysis-cleared',event=>{
+  const reason=event.detail?.reason;
+  if(reason!=='photo-replacement'&&reason!=='sample-photo')clear();
+ });
  window.addEventListener('pagehide',()=>{forgetHandoff({strip:false});resetSelection();});
  window.A1CatalogFitting=Object.freeze({open,openObserved,openOutfit,current,currentOutfit,clear,sameListing,resumeHandoff});
  if(readHandoff()&&!window.A1StudioPhotoFitting){
