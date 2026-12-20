@@ -119,11 +119,19 @@
     if(/(?:^|[^가-힣])편(?:한|하게|안한)(?=$|[^가-힣])|\b(?:comfortable|comfort)\b/i.test(text))return 'general';
     return null;
   }
-  function resolvePreviewNeeds(request) {
+  function resolvePreviewNeeds(request, { refinement = false } = {}) {
     const parsed=Query.parse(request.message),prefs=request.preferences||{},changed=new Set(request.previewControlEdits||[]);
-    const conditions={...(request.previewPreviousNeeds||Query.parse('의류'))};
-    const initial=!request.previewPreviousNeeds;
-    for(const key of ['gender','style','category','currency','budget'])if(initial||changed.has(key)){
+    // As on the home form, a named garment starts its own request. Only
+    // modifier-only replies and same-garment replacements inherit spoken filters.
+    // Form preferences remain deliberate settings even after their edit flag
+    // has been consumed by a previous successful recommendation.
+    const previous=request.previewPreviousNeeds;
+    const namedGarment=parsed.type!=='clothing'||parsed.category!=='all';
+    const differentGarment=parsed.type!=='clothing'&&parsed.type!==previous?.type
+      ||parsed.category!=='all'&&parsed.category!==previous?.category;
+    const fresh=!previous||namedGarment&&(!refinement||differentGarment);
+    const conditions={...(fresh?Query.parse('의류'):previous)};
+    for(const key of ['gender','style','category','currency','budget'])if(fresh||changed.has(key)){
       const value=prefs[key];if(value!==undefined)conditions[key]=value;
     }
     if(changed.has('category')&&conditions.type!=='clothing'&&Query.parse(Query.term(conditions,'ko')).category!==conditions.category){
@@ -231,7 +239,7 @@
     const compound=!change&&!/[?？]\s*$/u.test(text)&&compoundColorTerm(target);
     if(compound){
       if(!request.previewPreviousNeeds||request.previewPreviousNeeds.type==='clothing')throw Error('color_needs_garment');
-      const conditions=resolvePreviewNeeds({...request,message:compound});
+      const conditions=resolvePreviewNeeds({...request,message:compound},{refinement:true});
       if(conditions.type==='clothing')throw Error('color_needs_garment');
       return conditions;
     }
@@ -249,7 +257,7 @@
     if ((!request.previewPreviousNeeds || request.previewPreviousNeeds.type === 'clothing') && !action) {
       throw Error(bareColor ? 'color_needs_garment' : 'unsupported_exclusion');
     }
-    const conditions = resolvePreviewNeeds({...request,message:requestText});
+    const conditions = resolvePreviewNeeds({...request,message:requestText},{refinement:true});
     if (conditions.type === 'clothing') throw Error('color_needs_garment');
     return conditions;
   }
