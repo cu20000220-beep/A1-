@@ -56,6 +56,7 @@
     '이전 AI 실행기를 정리하고 있습니다. 오래 걸리면 페이지를 새로고침한 뒤 다시 분석해주세요.': 'Waiting for the previous AI runtime to finish. If this takes too long, reload the page and retry.',
     'AI 모델과 기기 실행기를 준비하고 있습니다.': 'Preparing the AI model and on-device runtime.',
     '공개 예시 사진으로 AI 작동 확인': 'Check AI using a public example photo',
+    '공개 예시 사진으로 시작하기': 'Start with a public example photo',
     '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.': 'Check AI on this device without your own photo. The button replaces the current photo and analysis with a public example. Results describe the example person.',
     '공개 예시 사진으로 분석하기': 'Analyze the public example photo',
     '예시 사진으로 바꾸고 분석하기': 'Replace with the example photo and analyze',
@@ -177,7 +178,7 @@
   const samplePanel = document.createElement('details');
   samplePanel.id = 'ai-sample-check'; samplePanel.className = 'ai-guide';
   const sampleSummary = document.createElement('summary');
-  text(sampleSummary, '공개 예시 사진으로 AI 작동 확인');
+  text(sampleSummary, '공개 예시 사진으로 시작하기');
   sampleSummary.style.cursor = 'pointer'; sampleSummary.style.minHeight = '44px';
   const sampleDescription = document.createElement('p');
   text(sampleDescription, '내 사진 없이 이 기기의 AI 분석을 확인할 수 있습니다. 버튼을 누르면 현재 사진과 분석을 공개 예시로 바꿉니다. 예시 인물의 분석 결과입니다.');

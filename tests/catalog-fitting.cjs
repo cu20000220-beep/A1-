@@ -102,7 +102,8 @@ const listingFields=['id','approvalId','sourceProductId','variantId','color','of
 function handoffFixture({ studio=false, mismatch=false, missing=false, blockRetry=false }={}) {
  const origin='https://example.test', pathname=studio?'/fitting-studio.html':'/';
  const observations=JSON.parse(read('observed-products.json')), manifest=JSON.parse(read('product-images.json'));
- const now=Math.max(observations.observedAt,...manifest.products.map(row=>row.checkedAt))+1000, variant='330289201';
+ let now=Math.max(observations.observedAt,...manifest.products.map(row=>row.checkedAt))+1000;
+ const variant='330289201';
  const id=observations.products.find(row=>row.variantId===variant).id;
  const alternate=observations.products.find(row=>row.variantId==='330289195').id;
  const exact=images.fittingProduct(manifest,observations,id,{now});
@@ -144,7 +145,7 @@ function handoffFixture({ studio=false, mismatch=false, missing=false, blockRetr
  });
  const controller=window.A1CatalogFitting;
  if(studio)controller.resumeHandoff(); // Studio adapter delegates to this after mounting the shared UI.
- return {controller,location,query:selector=>sections.get(selector),calls:()=>calls,release:()=>release?.(),selected,id,alternate,exact};
+ return {controller,document,window,location,query:selector=>sections.get(selector),calls:()=>calls,release:()=>release?.(),selected,id,alternate,exact,setNow:value=>{now=value;}};
 }
 
 async function waitUntil(wanted){
@@ -197,4 +198,61 @@ test('a newer explicit choice wins when the old handoff retry has not finished',
  assert.equal(f.query('#catalog-fitting-retry').hidden,true);
  assert.deepEqual(f.selected,[f.alternate]);
  f.controller.clear();
+});
+
+for(const studio of [false,true]){
+ test(`same-item ${studio?'studio':'home'} selection survives personal and public-example photo replacement without swallowing the privacy reset`,async(t)=>{
+  const f=handoffFixture({studio});t.after(()=>f.controller.clear());
+  await waitUntil(()=>f.query('#catalog-fitting-retry')?.hidden===false);
+  f.query('#catalog-fitting-retry').dispatchEvent(new Event('click'));
+  await waitUntil(()=>f.controller.current()?.id===f.id);
+  const expected=listingFields.map(key=>f.exact[key]??null);
+  let productClears=0;
+  const delivered=[];
+  f.document.addEventListener('a1:catalog-fitting-clear',()=>{productClears++;});
+  // Photo and consent owners consume this same event independently. The public
+  // selection exception must not suppress their existing reset notification.
+  f.document.addEventListener('a1:analysis-cleared',event=>delivered.push(event.detail.reason));
+  for(const reason of ['photo-replacement','sample-photo','photo-replacement']){
+   f.document.dispatchEvent(new CustomEvent('a1:analysis-cleared',{detail:{reason}}));
+   const product=f.controller.current();
+   assert.ok(product,`${reason} must retain the explicitly chosen public product`);
+   assert.deepEqual(listingFields.map(key=>product[key]??null),expected,'variant, source and approved fitting image stay linked');
+   assert.equal(product.variantId,'330289201');
+   assert.equal(product.offerSize,'X-Large');
+   assert.equal(productClears,0,'photo replacement does not emit a public-product reset');
+  }
+  assert.deepEqual(delivered,['photo-replacement','sample-photo','photo-replacement']);
+  assert.equal(f.calls(),2,'changing photos does not replace or fetch a different product');
+ });
+}
+
+test('ordinary analysis clears and page exit still discard the public product selection',async(t)=>{
+ const f=handoffFixture({studio:true});t.after(()=>f.controller.clear());
+ await waitUntil(()=>f.query('#catalog-fitting-retry')?.hidden===false);
+ f.query('#catalog-fitting-retry').dispatchEvent(new Event('click'));
+ await waitUntil(()=>f.controller.current()?.id===f.id);
+ for(const reason of ['user','pagehide','unknown',undefined]){
+  const detail=reason===undefined?undefined:{reason};
+  f.document.dispatchEvent(new CustomEvent('a1:analysis-cleared',{detail}));
+  assert.equal(f.controller.current(),null,`${String(reason)} must clear the product`);
+  await f.controller.openObserved(f.id);
+  assert.equal(f.controller.current()?.id,f.id);
+ }
+ f.window.dispatchEvent(new Event('pagehide'));
+ assert.equal(f.controller.current(),null,'page exit clears the selection even without an analysis event');
+});
+
+test('neither photo replacement mode makes an expired selected product usable',async(t)=>{
+ const f=handoffFixture({studio:true});t.after(()=>f.controller.clear());
+ await waitUntil(()=>f.query('#catalog-fitting-retry')?.hidden===false);
+ f.query('#catalog-fitting-retry').dispatchEvent(new Event('click'));
+ await waitUntil(()=>f.controller.current()?.id===f.id);
+ const expiresAt=f.controller.current().expiresAt;
+ assert.ok(Number.isFinite(expiresAt));
+ f.setNow(expiresAt);
+ for(const reason of ['sample-photo','photo-replacement']){
+  f.document.dispatchEvent(new CustomEvent('a1:analysis-cleared',{detail:{reason}}));
+  assert.equal(f.controller.current(),null,`${reason} must not bypass the product expiry guard`);
+ }
 });
