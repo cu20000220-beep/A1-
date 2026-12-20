@@ -90,7 +90,7 @@
     return proposed;
   }
 
-  function create(target, { prefix = 'shopping', getConditions, getProfile, search, resultId = 'shopping-discovery' } = {}) {
+  function create(target, { prefix = 'shopping', getConditions, getProfile, search, onClarification, resultId = 'shopping-discovery' } = {}) {
     const i18n = root.A1I18n;
     if (!target || !i18n || typeof search !== 'function') return null;
     const { document } = root;
@@ -193,6 +193,7 @@
     }
     function clear() {
       revision++;
+      onClarification?.(null);
       input.value = '';
       replies.replaceChildren();
       erase.hidden = true;
@@ -251,6 +252,7 @@
         }
         conditions = intent === 'more' ? moreConditions(message, getConditions?.()) : refine(message, getConditions?.());
       } catch (error) {
+        onClarification?.(null);
         const errors = {
           different_conditions: '기존 조건으로 다른 상품을 찾습니다. 새 색상이나 품목을 원하면 새 검색을 요청해 주세요.',
           private_query: '연락처, 이메일, 사진, 링크 대신 의류 조건만 입력해 주세요.',
@@ -276,6 +278,8 @@
         return true;
       }
       if (!root.A1ProductDiscoveryView?.hasRequestedConditions(conditions)) {
+        // The page owns incomplete criteria; the chat keeps no separate draft.
+        onClarification?.(conditions);
         panel.append(element('p', '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠'));
         return false;
       }
@@ -292,6 +296,10 @@
         result = null;
       }
       if (revision !== token) { pending.remove(); return false; }
+      if (result?.state === 'awaiting_conditions') {
+        i18n.setText(pending, '찾는 옷의 종류나 용도를 알려주세요. 예: 검정 슬랙스, 출근용 셔츠');
+        return false;
+      }
       if (result?.state === 'unsupported') {
         i18n.setText(pending, '상품 자료는 원화 기준입니다. 원화로 다시 검색해 주세요.');
         return false;

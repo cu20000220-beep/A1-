@@ -258,6 +258,86 @@ async function submitHome(h, message) {
   await h.tick();
 }
 
+async function submitSide(h, message) {
+  const find = (node, match) => match(node) ? node : node.children.map(child => find(child, match)).find(Boolean);
+  const form = find(h.nodes.get('shopping-conversation'), node => node.className === 'shopping-conversation-form');
+  find(form, node => node.tagName === 'INPUT').value = message;
+  await form.emit('submit'); await h.tick();
+}
+
+test('home and side chat retain a requested color and size until the clothing question is answered', async () => {
+  const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');
+  const blueOption = snapshot.products.find(product => product.variantId === '217722766');
+  const flatten = node => [node, ...node.children.flatMap(flatten)];
+  for (const first of [submitHome, submitSide]) for (const finish of [submitHome, submitSide]) {
+    const h = harness();
+    Object.assign(h.window.A1ProductDiscovery, D, {validateSnapshot: () => D.validateSnapshot(snapshot),
+      search: (_data, filters, options) => {
+        h.searches.push(structuredClone(filters));
+        return D.search(snapshot, filters, {...options, now: snapshot.observedAt});
+      }});
+    h.run('shopping-conversation.js'); h.run('shopping-search.js');
+    await first(h, '파랑으로');
+    await finish(h, '사이즈 XL');
+    assert.deepEqual(h.requests, [], 'clarification must not read a product feed');
+    assert.deepEqual(h.searches, []);
+    assert.equal(h.nodes.get('shopping-discovery').hidden, true);
+    if (first === submitSide || finish === submitSide) {
+      assert.match(h.nodes.get('shopping-conversation').textContent, /찾는 옷의 종류나 용도를 알려주세요/);
+      assert.doesNotMatch(h.nodes.get('shopping-conversation').textContent, /상품 자료를 확인할 수 없습니다/);
+    }
+    await finish(h, '반팔 티셔츠');
+    const accepted = h.searches.at(-1), shown = flatten(h.nodes.get('shopping-discovery'));
+    assert.deepEqual(accepted, Q.parse('파랑 반팔 티셔츠 XL'));
+    assert.deepEqual(shown.filter(node => node.dataset.discoveryId).map(node => node.dataset.discoveryId), [blueOption.id]);
+    const query = Q.parse(h.nodes.get('shopping-query').value);
+    assert.equal(query.color, 'blue'); assert.equal(query.size, 'XL'); assert.equal(query.sleeve, 'short');
+    assert.match(h.nodes.get('shopping-interpreted').textContent, /색상 파랑/);
+    assert.match(h.nodes.get('shopping-interpreted').textContent, /원하는 사이즈 XL/);
+    const links = shown.filter(node => node.tagName === 'A').map(node => node.href);
+    assert.ok(links.includes(blueOption.productUrl));
+    assert.ok(links.every(link => !link?.includes('330289201')));
+  }
+});
+
+test('an explicit replacement color wins and a completed request does not color a new named garment', async () => {
+  const h = harness(); h.run('shopping-conversation.js'); h.run('shopping-search.js');
+  await submitHome(h, 'make it blue');
+  await submitHome(h, 'black short sleeve t-shirt XL');
+  assert.deepEqual(h.searches.at(-1), Q.parse('검정 반팔 티셔츠 XL'));
+  await submitHome(h, '청바지');
+  assert.deepEqual(h.searches.at(-1), Q.parse('청바지'));
+});
+
+test('empty, reset, invalid, conversation-clear and page-exit actions discard an incomplete clothing request', async () => {
+  const clearChat = async h => {
+    const find = node => node.id === 'shopping-conversation-clear' ? node : node.children.map(find).find(Boolean);
+    await find(h.nodes.get('shopping-conversation')).emit('click'); await h.tick();
+  };
+  for (const cancel of [
+    h => submitHome(h, ''), h => submitSide(h, ''),
+    h => submitHome(h, '조건 초기화'), h => submitSide(h, '조건 초기화'),
+    h => submitHome(h, '초록 셔츠'), h => submitSide(h, '초록 셔츠'),
+    h => submitHome(h, 'tester@example.test'), h => submitSide(h, 'tester@example.test'),
+    clearChat, async h => { await h.window.emit('pagehide'); await h.window.emit('pageshow', {persisted: true}); }
+  ]) {
+    const h = harness(); h.run('shopping-conversation.js'); h.run('shopping-search.js');
+    await submitHome(h, '파랑으로'); await submitSide(h, '사이즈 XL'); await cancel(h);
+    assert.deepEqual(h.requests, []); assert.deepEqual(h.searches, []);
+    await submitHome(h, '반팔 티셔츠 M');
+    assert.equal(h.searches.at(-1).color, 'any');
+    assert.equal(h.searches.at(-1).size, 'M');
+  }
+});
+
+test('size-only side-chat clarification stores parsed criteria in the search owner without fetching', async () => {
+  const h = harness(); h.run('shopping-conversation.js'); h.run('shopping-search.js');
+  await submitSide(h, '사이즈 XL');
+  assert.deepEqual(h.requests, []); assert.deepEqual(h.searches, []);
+  await submitHome(h, '반팔 티셔츠');
+  assert.equal(h.searches.at(-1).size, 'XL');
+});
+
 test('the primary home form preserves the exact garment and size through color, explanation, more and sleeve replies', async () => {
   const h = harness(); h.run('shopping-conversation.js'); h.run('shopping-search.js');
   const D = require('../assets/product-discovery.js'), snapshot = require('../assets/observed-products.json');

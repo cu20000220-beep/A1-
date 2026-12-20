@@ -278,6 +278,98 @@ test('color-only replacement refines one known garment, or asks for one without 
  }
 });
 
+test('a garment answer completes the earlier explicit color clarification before searching real products',async()=>{
+ const data=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+ const f=setup({results:(conditions,flags)=>D.search(data,conditions,{now:data.observedAt+1000}).candidates
+  .map(row=>row.product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+ const incomplete=await f.send('파랑으로');
+ assert.match(incomplete.textContent,/옷의 종류/);
+ assert.equal(f.searches.length,0);
+ assert.equal(incomplete.querySelector('[data-stylist-discovery]'),null);
+ const answer=await f.send('반팔 티셔츠 XL');
+ const conditions=f.searches.at(-1).conditions;
+ assert.deepEqual([conditions.color,conditions.sleeve,conditions.type,conditions.size],['blue','short','tshirt','XL']);
+ assert.match(answer.textContent,/파랑 반팔 티셔츠.*사이즈: XL/);
+ assert.deepEqual(f.views.at(-1).summary().productUrls,[data.products.find(product=>product.variantId==='217722766').productUrl]);
+ assert.equal(f.requests.length,0);
+});
+
+for(const color of ['파랑','blue'])test(`standalone color ${color} waits for a garment and retains the exact requested option`,async()=>{
+ const data=require('../assets/observed-products.json'),D=require('../assets/product-discovery.js');
+  const f=setup({results:(conditions,flags)=>D.search(data,conditions,{now:data.observedAt+1000}).candidates
+   .map(row=>row.product.productUrl).filter(url=>!flags.excludeProductUrls.includes(url)).slice(0,2)});
+  const question=await f.send(color);
+  assert.equal(f.searches.length,0,color);
+  assert.equal(question.querySelector('[data-stylist-discovery]'),null,color);
+  await f.send('반팔 티셔츠 XL');
+  const current=f.searches.at(-1).conditions;
+  assert.deepEqual([current.color,current.sleeve,current.type,current.size],['blue','short','tshirt','XL'],color);
+  assert.deepEqual(f.views.at(-1).summary().productUrls,[data.products.find(product=>product.variantId==='217722766').productUrl]);
+  await f.send('검정');
+  const changed=f.searches.at(-1).conditions;
+  assert.deepEqual([changed.color,changed.sleeve,changed.type,changed.size],['black','short','tshirt','XL']);
+  assert.equal(f.requests.length,0);
+});
+
+test('only verified color and explicit size complete a missing-garment clarification',async()=>{
+ for(const [messages,color,size]of [
+  [['XL'],'any','XL'],[['사이즈 XL'],'any','XL'],
+  [['파랑 XL'],'blue','XL'],[['파랑으로','XL'],'blue','XL'],
+  [['사이즈 XL','파랑으로'],'blue','XL'],[['blue instead of black','size XL'],'blue','XL']
+ ]){
+  const f=setup();
+  for(const message of messages){
+   const question=await f.send(message);
+   assert.match(question.textContent,/옷의 종류/,message);
+   assert.equal(question.querySelector('[data-stylist-discovery]'),null,message);
+   assert.equal(f.searches.length,0,message);
+  }
+  await f.send('반팔 티셔츠');
+  const current=f.searches.at(-1).conditions;
+  assert.deepEqual([current.color,current.size,current.type,current.sleeve],
+   [color,size,'tshirt','short'],messages.join(' -> '));
+  assert.equal(f.requests.length,0);
+ }
+});
+
+test('new explicit color and size override clarification values and a completed search consumes them',async()=>{
+ const direct=setup();
+ await direct.send('파랑 XL');await direct.send('검정 반팔 티셔츠 M');
+ assert.deepEqual([direct.searches.at(-1).conditions.color,direct.searches.at(-1).conditions.size],['black','M']);
+ const staged=setup();
+ for(const message of ['파랑 XL','검정으로','사이즈 M'])await staged.send(message);
+ assert.equal(staged.searches.length,0);
+ await staged.send('반팔 티셔츠');
+ assert.deepEqual([staged.searches.at(-1).conditions.color,staged.searches.at(-1).conditions.size],['black','M']);
+ await staged.send('셔츠');
+ assert.deepEqual([staged.searches.at(-1).conditions.color,staged.searches.at(-1).conditions.size||''],['any','']);
+});
+
+test('clearing, rejected requests and unrelated advice discard unfinished color and size',async()=>{
+ for(const interruption of [
+  '조건 초기화','처음부터 다시','clear-button',
+  '검정 티셔츠를 추천하지 말아주세요','초록 반팔 티셔츠 XL',
+  '나이키 검정 티셔츠 추천해주세요','파랑 또는 검정','티셔츠 세탁 방법을 설명해주세요'
+ ]){
+  const f=setup();await f.send('파랑 XL');
+  if(interruption==='clear-button')await f.document.querySelector('#stylist-clear').dispatchEvent({type:'click'});
+  else await f.send(interruption);
+  assert.equal(f.searches.length,0,interruption);
+  await f.send('반팔 티셔츠');
+  const current=f.searches.at(-1).conditions;
+  assert.deepEqual([current.color,current.size||''],['any',''],interruption);
+  assert.equal(f.requests.length,0);
+ }
+});
+
+test('form validation failure cannot restore an unfinished clarification on a later request',async()=>{
+ const f=setup();await f.send('파랑 XL');
+ await f.change('budget','-1');await f.send('반팔 티셔츠');
+ assert.equal(f.searches.length,0);
+ await f.change('budget','');await f.send('반팔 티셔츠');
+ assert.deepEqual([f.searches.at(-1).conditions.color,f.searches.at(-1).conditions.size||''],['any','']);
+});
+
 
 test('natural Korean and English color replacements search the requested color, never the rejected one', async()=>{
  const phrases=['검정 대신 베이지 티셔츠 추천해줘','검정 말고 베이지 티셔츠 추천해줘',

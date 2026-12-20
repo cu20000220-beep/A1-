@@ -91,6 +91,8 @@
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
  const seenAvatarUrls = new Set();
  let avatarConditions = clothingConditions, avatarRequested = false;
+ const hasClothingRequest = filters => window.A1ProductDiscoveryView.hasRequestedConditions(filters)
+  && !(filters.type==='clothing'&&filters.category==='all'&&filters.color!=='any'&&filters.fit==='any'&&filters.purpose==='any'&&filters.season==='any'&&filters.style==='all'&&['all','unisex'].includes(filters.gender));
  const valid = value => value && Object.keys(value).sort().join(',') === 'legTorsoRatio,shoulderHipRatio'
   && Number.isFinite(value.shoulderHipRatio) && value.shoulderHipRatio >= .45 && value.shoulderHipRatio <= 2.5
   && Number.isFinite(value.legTorsoRatio) && value.legTorsoRatio >= .6 && value.legTorsoRatio <= 3.5;
@@ -161,8 +163,8 @@
   if(options.more){
    for(const url of recommendations.summary()?.productUrls||[])seenAvatarUrls.add(url);
   }else if(options.requested&&Object.keys(filters).some(key=>avatarConditions[key]!==filters[key]))seenAvatarUrls.clear();
-  if(options.requested){avatarConditions=filters;avatarRequested=Boolean(window.A1ProductDiscoveryView.hasRequestedConditions(filters));}
-  if(!avatarRequested){recommendations.clear();return {state:'idle',count:0,unconfirmed:0};}
+  if(options.requested){avatarConditions=filters;avatarRequested=hasClothingRequest(filters);}
+  if(!avatarRequested){recommendations.clear();return {state:options.requested?'awaiting_conditions':'idle',count:0,unconfirmed:0};}
   avatarConditions=filters;
   await recommendations.search(filters,{profile,preferences:wardrobePreferences?.current(),requested:true,excludeProductUrls:[...seenAvatarUrls]});
   return recommendations.summary();
@@ -313,6 +315,13 @@
    chatTarget=document.createElement('section');chatTarget.id='avatar-conversation';chatTarget.hidden=true;
    conversation=window.A1ShoppingConversation?.create(chatTarget,{
     prefix:'avatar',getConditions:()=>avatarConditions,getProfile:()=>studioMeasurements?.current(),
+    onClarification:filters=>{
+     if(avatarRequested)return;
+     // Keep only parsed clothing preferences while asking for a garment.
+     // Clear, rejected input and the existing photo lifecycle discard them.
+     avatarConditions=filters?Object.fromEntries(Object.keys(clothingConditions).map(key=>[key,filters[key]??clothingConditions[key]])):clothingConditions;
+     seenAvatarUrls.clear();
+    },
     search:(filters,{more=false}={})=>recommend(filters,{requested:true,more}),resultId:target.id
    });
    recommendedButton = document.createElement('button'); recommendedButton.type = 'button'; recommendedButton.id = 'avatar-recommended-clothes'; recommendedButton.hidden = true;
