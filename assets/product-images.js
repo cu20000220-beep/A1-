@@ -181,16 +181,45 @@
   return variant?.familyId==='wikimedia-144573623'&&variant.id===product?.id&&product.authorizationBasis==='cc-by-sa-3.0'&&
    product.sha256==='fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6';
  }
+ function exactFittingPhoto(product,variant){
+  if(!variant)return null;
+  const photo=reviewedPublicPhoto(product,variant);
+  return photo&&product.authorizationBasis==='cc-by-sa-3.0'&&product.delivery==='local-copy'&&
+   product.imageUrl==='/assets/catalog-images/'+variant.id+'.jpg'&&product.fittingImageUrl===product.imageUrl&&
+   ['id','variantId','color','offerSize'].every(key=>product[key]===variant[key])&&
+   ['sha256','width','height','bytes'].every(key=>product[key]===photo[key])?photo:null;
+ }
  // Royal has a separate hand-traced suggestion. It must be confirmed by
  // the visitor, and is available only on the two reviewed local originals.
  function hasSuggestedOutline(product){
   const variant=D.wikimediaVariant(product?.productUrl);
-  if(variant?.familyId!=='wikimedia-93069306'||!['217722762','217722766'].includes(variant.variantId))return false;
-  const photo=reviewedPublicPhoto(product,variant);
-  return Boolean(photo&&product.authorizationBasis==='cc-by-sa-3.0'&&product.delivery==='local-copy'&&
-   product.imageUrl==='/assets/catalog-images/'+variant.id+'.jpg'&&product.fittingImageUrl===product.imageUrl&&
-   ['id','variantId','color','offerSize'].every(key=>product[key]===variant[key])&&
-   ['sha256','width','height','bytes'].every(key=>product[key]===photo[key]));
+  return variant?.familyId==='wikimedia-93069306'&&['217722762','217722766'].includes(variant.variantId)&&
+   Boolean(exactFittingPhoto(product,variant));
+ }
+ // A frame illustrates a design, not a measured retail size. Resolve it
+ // only through a still-current fitting option, never a color or SKU alone.
+ const studioHashes={
+  black:{
+   female:'6e8bb3cadff3f25089a939cdb6f7b56a312e4a44bde1de70a79254231da5b56d',
+   male:'3cb65b036b0b4d6a12860630cd0ae4539736b4ce74f70a6a2301967ccdfaa2e2'
+  },
+  royal:{
+   female:'05aeefab816711ea4ccb7c841f7abddff905312292d95ef9745fb027c93dfd0a',
+   male:'129200420e8e6c548b631c935be64695b9f3b267ae8176433f15e83242ec2af6'
+  }
+ };
+ function studioExample(product,model,{now=Date.now()}={}){
+  if(!['male','female'].includes(model)||product?.sourceKind!=='operator-authorized-observation'||
+   !Number.isSafeInteger(now)||!Number.isSafeInteger(product.checkedAt)||product.checkedAt<=0||
+   product.checkedAt>now||!after(product.expiresAt,now)||product.imageKind!=='unverified')return null;
+  const variant=D.wikimediaVariant(product.productUrl),photo=exactFittingPhoto(product,variant);
+  if(!photo||product.sourceUrl!==variant.url||!product.credit||
+   !Object.keys(photo).every(key=>product.credit[key]===photo[key])||
+   product.credit.offerColor!==variant.offerColor||product.credit.offerSize!==variant.offerSize)return null;
+  const pattern=hasReviewedOutline(product)?'black':hasSuggestedOutline(product)?'royal':null;
+  if(!pattern)return null;
+  return Object.freeze({url:'/assets/tryon-examples/'+model+'-'+pattern+'.webp',
+   sha256:studioHashes[pattern][model],width:464,height:1024,pattern});
  }
  function requiresManualOutline(product){
   return product?.sourceKind==='operator-authorized-observation'&&product.imageKind!=='isolated-garment'&&!hasReviewedOutline(product);
@@ -213,5 +242,5 @@
  }
  // Structural inspection is available to the Node packager. The browser
  // receives only image validators that also enforce current authorization.
- return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,hasReviewedOutline,hasSuggestedOutline,requiresManualOutline,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
+ return Object.freeze({validateManifest,displayProduct,fittingProduct,safeRemoteImageUrl,appendCredit,hasReviewedOutline,hasSuggestedOutline,studioExample,requiresManualOutline,...(server?{wikimediaPhoto,wikimediaPhotos}:{}),...(server?{inspectManifest,publicManifest,intakeProduct}:{})});
 });

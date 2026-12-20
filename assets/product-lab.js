@@ -581,6 +581,99 @@ function initializeProductLab(){
  detailButton.setAttribute('aria-controls',viewport.id);detailButton.hidden=true;
  localPhotoCanvas.before(viewport);viewport.append(localPhotoCanvas);
  viewport.after(detailButton,placementBar,dragHint,beforeLabel);
+ const generatedAction=node('button'),generatedCanvas=node('canvas'),generatedNote=node('p');
+ const generatedLabel='AI 착용 예시 보기',generatedReturn='원본 사진 2D로 돌아가기';
+ const generatedBusy='AI 착용 예시를 불러오는 중입니다.';
+ const generatedFail='AI 착용 예시를 불러오지 못했습니다. 원본 사진 2D를 계속 보거나 다시 시도하세요.';
+ const generatedTitle='미리 생성한 AI 착용 예시';
+ const personalizedTitle='내 체형 비율을 적용한 AI 착용 예시';
+ const generatedInfo='공개 모델과 상품 사진으로 미리 만든 이미지에 원본 프린트를 적용했습니다. 실제 색감과 핏은 다를 수 있습니다.';
+ const generatedCredit='도안 Nohat · 원안 Paullusmagnus · CC BY-SA 3.0';
+ I.register({
+  [generatedLabel]:'See AI try-on example',[generatedReturn]:'Return to the 2D product photo',
+  [generatedBusy]:'Loading the AI try-on example.',
+  [generatedFail]:'The AI example could not load. Keep using the 2D photo or try again.',
+  [generatedTitle]:'Pre-generated AI try-on example',
+  [personalizedTitle]:'AI try-on example adjusted to my proportions',
+  [generatedInfo]:'Made in advance from a public model and product photo, with the original print applied. Actual color and fit may vary.',
+  [generatedCredit]:'Design by Nohat · Original by Paullusmagnus · CC BY-SA 3.0'
+ });
+ generatedCanvas.id='lab-generated-canvas';generatedCanvas.setAttribute('role','img');
+ generatedCanvas.width=generatedCanvas.height=1;
+ generatedAction.id='lab-generated-fit';generatedAction.type='button';
+ generatedAction.setAttribute('aria-controls',viewport.id);
+ generatedAction.setAttribute('aria-pressed','false');I.setText(generatedAction,generatedLabel);
+ generatedNote.id='lab-generated-note';generatedNote.setAttribute('role','status');
+ generatedAction.hidden=generatedNote.hidden=generatedCanvas.hidden=true;
+ viewport.before(generatedAction);viewport.append(generatedCanvas);beforeLabel.after(generatedNote);
+ let generatedRequest=null,generatedCaption=null;
+ function resetGenerated(){
+  generatedRequest?.abort();generatedRequest=null;generatedCaption=null;
+  generatedCanvas.width=generatedCanvas.height=1;
+  generatedCanvas.hidden=true;localPhotoCanvas.hidden=false;
+  generatedAction.hidden=generatedNote.hidden=true;generatedAction.disabled=false;
+  generatedAction.setAttribute('aria-pressed','false');I.setText(generatedAction,generatedLabel);
+  singleControls.hidden=Boolean(localOutfit);
+ }
+ function selectedFrame(){
+  if(!poseFit?.shirt||fitTarget.value==='photo'||!photoConsent.checked||!photoRights.checked||
+    !localCatalogProduct||!isCurrentCatalogProduct(localCatalogProduct)||!studioPortrait())return null;
+  const model=$('#studio-personal-model-select')?.value;
+  const frame=window.A1ProductImages?.studioExample?.(localCatalogProduct,model);
+  return frame?{frame,model}:null;
+ }
+ function syncGenerated(){
+  const available=selectedFrame();
+  if(!available){if(generatedCaption||generatedRequest)resetGenerated();generatedAction.hidden=true;return;}
+  const active=Boolean(generatedCaption),visible=active&&!before.checked;
+  generatedAction.hidden=false;
+  generatedAction.disabled=Boolean(generatedRequest)||before.checked;
+  generatedAction.setAttribute('aria-pressed',String(active));
+  I.setText(generatedAction,generatedRequest?generatedBusy:active?generatedReturn:generatedLabel);
+  generatedCanvas.hidden=!visible;
+  localPhotoCanvas.hidden=visible;
+  singleControls.hidden=active;
+  if(active){placementBar.hidden=true;setMoving(false);}
+  const caption=visible?generatedCaption:drapedText;
+  I.setText($('#lab-local-photo-result figcaption'),caption);
+  if(visible)generatedCanvas.setAttribute('aria-label',generatedCaption);
+ }
+ generatedAction.addEventListener('click',async()=>{
+  if(generatedRequest||before.checked||$('#lab-local-photo-result').hidden)return;
+  if(generatedCaption){resetGenerated();updatePlacement();localMessage(drapedText);return;}
+  const selection=selectedFrame();if(!selection)return;
+  const {model,frame}=selection,portrait=studioPortrait(),product=localCatalogProduct;
+  const controller=new AbortController();generatedRequest=controller;
+  const current=()=>generatedRequest===controller&&!controller.signal.aborted&&photoConsent.checked&&
+   product===localCatalogProduct&&portrait===studioPortrait()&&selectedFrame()?.frame.sha256===frame.sha256;
+  let url,image;
+  try{
+   syncGenerated();generatedNote.hidden=true;
+   const renderer=await import('./studio-generated-fit.js');
+   if(!current())return;
+   url=await readVerifiedImage(new URL(frame.url,location.origin).href,frame.sha256,controller.signal);
+   if(!current())return;
+   image=await catalogImage(url,controller.signal);
+   if(!current())return;
+   const personalized=renderer.renderGeneratedFit(generatedCanvas,portrait,localGarment,product,image,model,portraitCropTop(portrait));
+   generatedCaption=personalized?personalizedTitle:generatedTitle;
+   I.setText(generatedNote,generatedInfo);generatedNote.hidden=false;
+   localMessage(generatedCaption);
+  }catch{
+   if(current()){
+    resetGenerated();updatePlacement();
+    I.setText(generatedNote,generatedFail);generatedNote.hidden=false;
+    localMessage(generatedFail);
+   }
+  }finally{
+   image?.removeAttribute('src');if(url)URL.revokeObjectURL(url);
+   if(generatedRequest===controller){
+    generatedRequest=null;
+    if(!generatedCaption)resetGenerated();
+    syncGenerated();
+   }
+  }
+ });
  let initialPlacement=null,drag=null;
  function setDetail(enabled){
   drag=null;
@@ -602,6 +695,7 @@ function initializeProductLab(){
   if(!initialPlacement&&!localOutfit)initialPlacement=sliders.map(input=>input.value);
   shrink.disabled=Number(scaleInput.value)<=Number(scaleInput.min);
   grow.disabled=Number(scaleInput.value)>=Number(scaleInput.max);
+  syncGenerated();
  }
  setMoving(false);
  moveButton.addEventListener('click',()=>setMoving(dragHint.hidden));
@@ -743,6 +837,7 @@ function initializeProductLab(){
   if(lastTarget!=='photo'||lastTarget!==fitTarget.value)resetFitTarget();
  });
  function eraseLocalResult(){
+  resetGenerated();
   initialPlacement=null;setMoving(false);
   setDetail(false);detailButton.hidden=true;
   const result=$('#lab-local-photo-result');delete result.dataset.productId;delete result.dataset.outfitIds;delete result.dataset.fitTarget;delete result.dataset.poseAlignment;
@@ -1131,7 +1226,10 @@ function initializeProductLab(){
    }
    resultProduct.replaceChildren(node('p',product.name));appendCatalogOption(resultProduct,product);
    appendCatalogLink(resultProduct,product,allowed,'result');
-   if(product.credit){const credit=node('p');window.A1ProductImages.appendCredit(credit,product.credit,I,true);resultProduct.append(credit);}
+   if(product.credit){
+    const credit=node('p'),design=node('span');window.A1ProductImages.appendCredit(credit,product.credit,I,true);
+    I.setText(design,generatedCredit);credit.append(node('br'),design);resultProduct.append(credit);
+   }
    resultProduct.hidden=false;
    photoFitButton.disabled=false;updateImageState('ready');
    // Prefer the model only after the visitor enabled both proportion steps.
@@ -1282,7 +1380,7 @@ function initializeProductLab(){
     localCatalogProduct?.imageKind==='isolated-garment'?'이 상품은 자세 맞춤을 적용할 수 없어 기본 사진 겹치기로 표시합니다.':null;
    $('#lab-local-photo-result').dataset.poseAlignment=poseFit?'mesh':'overlay';
    updatePlacement();
-   $('#lab-local-photo-result').hidden=false;localMessage(alignment||(portrait?portraitResultText:poseFit?'자세를 반영한 2D 피팅 · 소매와 몸통을 맞췄습니다.':photoResultText));if(showResult)reveal('#lab-local-photo-result');
+   $('#lab-local-photo-result').hidden=false;localMessage(generatedCaption||alignment||(portrait?portraitResultText:poseFit?'자세를 반영한 2D 피팅 · 소매와 몸통을 맞췄습니다.':photoResultText));if(showResult)reveal('#lab-local-photo-result');
   }catch{eraseLocalResult();localMessage('의류 미리보기를 그리지 못했습니다. 사진을 다시 선택해주세요.');}
  }
  $('#lab-garment-photo').addEventListener('change',async()=>{

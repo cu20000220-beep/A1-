@@ -65,6 +65,12 @@
 /assets/studio-personal-model.js
   Cache-Control: no-cache
 
+/assets/studio-generated-fit.js
+  Cache-Control: no-cache
+
+/assets/tryon-examples/*
+  Cache-Control: no-store
+
 /assets/estimated-body-avatar.*
   Cache-Control: no-cache
 

@@ -160,6 +160,37 @@ async function run(browser) {
         }
         return covered;
       });
+      // Follow each projected sleeve opening through the elbow to the hand.
+      // Compare only these two studio fixtures to their own hand colors.
+      // MODEL B's old cream sleeves have less than half the hand's R−B.
+      const arms = base.fittingContour.cuffs.map((wrist, side) => {
+        const elbow = base.fittingLandmarks[9 - side];
+        const pit = base.fittingContour.armpits[side], edge = base.fittingContour.sleeveEnds[side];
+        const start = { x: (pit.x + edge.x) / 2, y: Math.max(pit.y, edge.y) + 5 };
+        const warmth = (x, y) => {
+          const i = (Math.round(y) * w + Math.round(x)) * 4;
+          return fitted[i] - fitted[i + 2];
+        };
+        const hand = [];
+        for (let dy = 6; dy <= 12; dy++) for (let dx = -3; dx <= 3; dx++) {
+          hand.push(warmth(wrist.x + dx, wrist.y + dy));
+        }
+        const reference = hand.sort((a, b) => a - b)[Math.floor(hand.length / 2)];
+        let total = 0, covered = 0, run = 0, gap = 0;
+        for (let y = Math.ceil(start.y); y <= wrist.y + 5; y++) {
+          const [from, to] = y < elbow.y ? [start, elbow] : [elbow, wrist];
+          const t = Math.min(1, (y - from.y) / (to.y - from.y));
+          const x = from.x + (to.x - from.x) * t;
+          let count = 0;
+          for (let dx = -4; dx <= 4; dx++) {
+            if (warmth(x + dx, y) >= reference * .55) count++;
+          }
+          total++;
+          if (count >= 5) { covered++; run = 0; }
+          else gap = Math.max(gap, ++run);
+        }
+        return { reference, total, covered, gap };
+      });
       for (let y = 0; y < h * .9; y++) for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 4;
         if (original[i] !== hidden[i] || original[i+1] !== hidden[i+1] || original[i+2] !== hidden[i+2]) wrongBase++;
@@ -174,7 +205,7 @@ async function run(browser) {
           if (x > w * .46 && x < w * .59 && y < h * .32 && Math.min(r, g, b) > 160) print++;
         }
       }
-      return { changed, head, legs, wrongBase, blue, dark, print, sleeves, area: w * h };
+      return { changed, head, legs, wrongBase, blue, dark, print, sleeves, arms, area: w * h };
     }, fitted);
     console.log(name, stats.changed, 'changed pixels on the torso');
     assert.equal(stats.wrongBase, 0, 'hidden product restores the personalized portrait');
@@ -183,6 +214,12 @@ async function run(browser) {
     assert.ok((item.id === royal ? stats.blue : stats.dark) > .01 * stats.area, 'requested color is visible');
     assert.ok(stats.print > 100, 'the light globe print stays visible on the chest');
     if (item.id === royal) assert.ok(stats.sleeves.every(count => count >= 25), 'blue covers both shoulders');
+    for (const [side, arm] of stats.arms.entries()) {
+      const label = name + ' arm ' + side + ' ' + JSON.stringify(arm);
+      assert.ok(arm.reference > 34 && arm.total > 50, label + ' needs a visible hand and forearm');
+      assert.ok(arm.covered >= .94 * arm.total, label + ' still shows the long-sleeve base');
+      assert.ok(arm.gap <= 3, label + ' should be continuous from the shirt to the hand');
+    }
     await hide.uncheck();
     if (zoom) {
       assert.equal(await detail.getAttribute('aria-pressed'), 'true');

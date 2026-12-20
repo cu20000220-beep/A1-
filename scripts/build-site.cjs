@@ -24,10 +24,12 @@ require('./lib/recommendation-source-review.cjs').validateSourceReview(
   file => fs.existsSync(path.join(root, file))
 );
 const {readBoundedFile,validateLocalCopies} = require('./lib/product-image-store.cjs');
+const {inspectProductImage} = require('./lib/product-image-file.cjs');
+const imagePolicy = require('../assets/product-images.js');
 const imageManifestBytes = readBoundedFile(path.join(root,'assets/product-images.json'), 1000000);
 const imageManifest = JSON.parse(imageManifestBytes);
 const now = Date.now();
-const productImages = require('../assets/product-images.js').publicManifest(imageManifest,observations,{now});
+const productImages = imagePolicy.publicManifest(imageManifest,observations,{now});
 const productImageBytes = productImages===imageManifest ? imageManifestBytes : Buffer.from(JSON.stringify(productImages) + '\n');
 // Validate archived legacy copies as before. A v2 copy outside its review or
 // cache period may have been removed and must not be read for publication.
@@ -101,6 +103,7 @@ const publicEntries = [
   'assets/fitting-studio-photo.css',
   'assets/studio',
   'assets/studio-personal-model.js',
+  'assets/studio-generated-fit.js',
   'assets/estimated-body-avatar.js',
   'assets/estimated-body-avatar.css',
   'assets/gltf-proof.js',
@@ -162,6 +165,25 @@ const publicEntries = [
 ];
 for (const entry of publicEntries) collect(entry);
 const reviewedImageCopies = new Map(localImageCopies.filter(({relative})=>publishableImagePaths.has(relative)).map(({relative,bytes})=>[relative,bytes]));
+// The two model frames are shared by sizes of one licensed design. Publish
+// them once, only while at least one matching option is authorized for fitting.
+for (const entry of productImages.products) {
+  if (!entry.publicLicense) continue;
+  const product = imagePolicy.fittingProduct(productImages, observations, entry.id, {now});
+  for (const model of ['male','female']) {
+    const frame = imagePolicy.studioExample(product, model, {now});
+    if (!frame) continue;
+    const relative = frame.url.slice(1);
+    if (reviewedImageCopies.has(relative)) continue;
+    const bytes = readBoundedFile(path.join(root, relative));
+    const info = inspectProductImage(bytes);
+    if (info.mime !== 'image/webp' || info.orientation !== 1 ||
+        info.sha256 !== frame.sha256 || info.width !== frame.width || info.height !== frame.height) {
+      throw new Error('Studio example does not match its reviewed image: ' + relative);
+    }
+    reviewedImageCopies.set(relative, bytes);
+  }
+}
 // Never publish an entire intake directory: unrelated/private files in it are
 // not deployment assets. Copy only the exact validated manifest-bound bytes.
 for(const relative of reviewedImageCopies.keys())files.push(relative);

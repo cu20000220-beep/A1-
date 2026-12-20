@@ -249,7 +249,8 @@
     const lighting=source.getContext('2d').getImageData(left,top,w,h).data;
     const lightBase=Boolean(source.fittingContour.hair);
     const belt=midpoint(...source.fittingContour.hem).y;
-    const chest=midpoint(...source.fittingContour.chest).y;
+    const {x:chestX,y:chest}=midpoint(...source.fittingContour.chest);
+    const halfChest=chestX-source.fittingContour.chest[0].x;
     for(let i=0;i<pixels.length;i+=4) {
       if(!pixels[i+3])continue;
       const x=left+(i/4)%w, y=top+Math.floor(i/4/w), g=lighting[i+1];
@@ -258,7 +259,10 @@
         : clamp((g-33)/72,-.25,.15)*(1-smoothstep(53,81,g));
       const clearOfLogo=smoothstep(print.radius,print.radius+5,Math.hypot(x-print.x,y-print.y));
       const torso=(1-smoothstep(belt-12,belt-3,y))*(lightBase?smoothstep(chest-7,chest+5,y):1);
-      const strength=clearOfLogo*torso;
+      // On B the short-sleeved base exposes skin above the product cuff.
+      // Keep the resulting skin/cloth transition out of the sleeve shading.
+      const across=lightBase?1-smoothstep(halfChest-7,halfChest+1,Math.abs(x-chestX)):1;
+      const strength=clearOfLogo*torso*across;
       const scale=1+shade*strength;
       for(let c=0;c<3;c++)pixels[i+c]*=scale;
     }
