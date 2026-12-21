@@ -36,3 +36,15 @@
 #lab-local-photo-product { border-top:1px solid #c6d2c0; padding-top:10px; overflow-wrap:anywhere; }
 #lab-local-photo-product p { margin:4px 0; }
 #lab-local-photo-product p:last-child:not(:first-child) { font-size:13px; line-height:1.55; }
+
+#lab-root #lab-direct-fit:not([hidden]), #lab-root #lab-regenerate-fit:not([hidden]) {
+  display:block; margin:8px auto; padding:11px 16px; min-height:46px;
+  background:#294b3c; color:white; border:1px solid #294b3c; border-radius:10px;
+  font-size:15px; font-weight:650; line-height:1.4;
+}
+#lab-root #lab-direct-fit:disabled { opacity:.56; }
+#lab-root #lab-direct-fit:not([hidden]) + #lab-local-photo-fit {
+  background:white; color:#294b3c; border:1px solid #788a71; border-radius:10px;
+}
+#lab-root #lab-regenerate-fit:not([hidden]) { font-weight:600; font-size:14px; }
+#lab-root #lab-direct-fit[hidden], #lab-root #lab-regenerate-fit[hidden] { display:none; }

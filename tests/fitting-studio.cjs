@@ -76,6 +76,8 @@ test('portrait refresh preserves the chosen target but clears pixels and require
   const photo = {current: true}, portrait = {state: 'ready', canvas: {width: 100, height: 200}};
   const c = {
     localOutfit: null, localGarment: {}, localCatalogProduct: {id: 'wikimedia-144573623-330289201'}, preparedGarment: {},
+    userSelectedTarget: false, consentedProfile: () => false,
+    reviewedFlatLay: () => true, suggestedFlatLay: () => false,
     isCurrentCatalogProduct: () => true, isCurrentOutfit: () => true,
     hasAnalyzedPhoto: () => photo.current, studioPortrait: () => portrait.state === 'ready' ? portrait.canvas : null,
     window: {A1StudioPortrait: {fittingTargetPending: () => portrait.state === 'loading'}},
@@ -108,6 +110,9 @@ test('portrait refresh preserves the chosen target but clears pixels and require
     assert.equal(c.poseRuns, runs + 1);
     assert.equal(c.localCatalogProduct.id, 'wikimedia-144573623-330289201');
   }
+  c.consentedProfile = () => photo.current;
+  c.fitTarget.value = 'photo'; notify();
+  assert.equal(c.fitTarget.value, 'portrait', 'an eligible product uses the confirmed model by default');
   portrait.state = 'loading'; notify();
   c.fitTarget.value = 'photo'; callbacks.get('change')();
   portrait.state = 'ready'; notify(); assert.equal(c.fitTarget.value, 'photo');

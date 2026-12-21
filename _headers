@@ -53,6 +53,9 @@
 /assets/ai-studio.js
   Cache-Control: no-cache
 
+/assets/public-beta-bootstrap.js
+  Cache-Control: no-cache
+
 /assets/avatar-photo-bridge.js
   Cache-Control: no-cache
 
@@ -63,6 +66,9 @@
   Cache-Control: no-cache
 
 /assets/studio-personal-model.js
+  Cache-Control: no-cache
+
+/assets/fabric-*.js
   Cache-Control: no-cache
 
 /assets/studio-generated-fit.js
