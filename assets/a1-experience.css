@@ -40,6 +40,11 @@ body.a1-harmonized .a1-journey a { padding: 22px 26px; display: grid; gap: 6px; 
 body.a1-harmonized .a1-journey a + a { border-left: 1px solid var(--line); }
 body.a1-harmonized .a1-journey strong { font-size: 1rem; }
 body.a1-harmonized .a1-journey span { font-size: .875rem; line-height: 1.7; color: var(--muted); }
+body.a1-harmonized :is(.a1-journey, .a1-section-heading, .main-fitting-heading, #ai-title, .ai-intro, .upload-zone, #public-local-recovery) { word-break: keep-all; overflow-wrap: anywhere; }
+body.a1-harmonized :is(.a1-section-heading h2, #main-fitting-title, #ai-title) { text-wrap: balance; }
+body.a1-harmonized #public-local-recovery { max-width: 1300px; margin: 18px auto; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; background: #edf3e9; }
+body.a1-harmonized #public-local-recovery p { margin: 0; color: var(--ink); }
+body.a1-harmonized #public-local-recovery .dark-button { margin-top: 12px; min-height: 44px; }
 body.a1-harmonized #shopping-search { max-width: 1300px; padding: 54px 0; margin-inline: auto; border-bottom: 0; }
 body.a1-harmonized .a1-section-heading h2 { font-size: clamp(28px, 3.3vw, 42px); font-weight: 750; line-height: 1.3; letter-spacing: -.045em; margin: 0 0 14px; }
 body.a1-harmonized #shopping-search .a1-section-heading p { margin: 0 0 12px; font-size: 1rem; color: var(--muted); }
@@ -92,6 +97,7 @@ body.a1-harmonized footer { padding: 36px max(24px, calc((100vw - 1300px) / 2));
 body.a1-harmonized footer :is(p, a:not(.logo), strong) { font-size: .875rem; line-height: 1.8; }
 body.a1-harmonized .footer-bottom { font-size: .75rem; letter-spacing: .03em; }
 @media (max-width: 1360px) {
+  body.a1-harmonized #public-local-recovery { margin-inline: 24px; }
   body.a1-harmonized :is(.a1-editorial-hero, .a1-journey, #shopping-search, #main-fitting-studio, .a1-extra-services) { margin-inline: 24px; }
 }
 @media (max-width: 850px) {
@@ -107,7 +113,8 @@ body.a1-harmonized .footer-bottom { font-size: .75rem; letter-spacing: .03em; }
   body.a1-harmonized .a1-site-header .logo { font-size: 27px; gap: 7px; }
   body.a1-harmonized .a1-site-header .logo span { font-size: 10px; letter-spacing: 1px; padding-left: 8px; }
   body.a1-harmonized .header-actions { gap: 10px; }
-  body.a1-harmonized .header-actions > .text-button { max-width: 80px; font-size: .8125rem; line-height: 1.45; }
+  body.a1-harmonized .header-actions > .text-button { max-width: 112px; text-wrap: balance; font-size: .8125rem; line-height: 1.45; }
+  body.a1-harmonized #public-local-recovery { margin-inline: 16px; }
   body.a1-harmonized .language-control select { width: 88px; min-height: 44px; padding-inline: 8px; font-size: .8125rem; }
   body.a1-harmonized :is(.a1-editorial-hero, .a1-journey, #shopping-search, #main-fitting-studio, .a1-extra-services) { margin-inline: 16px; }
   body.a1-harmonized .a1-editorial-hero { grid-template-columns: 1fr; border-radius: 20px; margin-top: 16px; }

@@ -70,12 +70,17 @@ test('reviewed beige M keeps its option, base price and size chart without inher
  assert.equal(product.productUrl,'https://www.29cm.co.kr/products/3239399');
  assert.deepEqual(product.sizeChart,{unit:'cm',kind:'garment',rows:[{size:'M',shoulders:43.5,length:61.5}]});
  const conditions={type:'tshirt',color:'beige',sleeve:'short',size:'M',currency:'KRW',budget:46800};
- const matching=D.search(facts,conditions,{now});
+ // Refreshing other sellers advances the catalog timestamp independently of this option.
+ const asObserved={...facts,observedAt:product.checkedAt,products:facts.products.filter(row=>row.checkedAt<=product.checkedAt)};
+ const matching=D.search(asObserved,conditions,{now:product.checkedAt});
  assert.deepEqual(matching.candidates.map(row=>row.product.id),[product.id]);
- for(const size of ['S','XL'])assert.equal(D.search(facts,{...conditions,size},{now}).candidates.length,0,size);
- const couponBudget=D.search(facts,{...conditions,budget:39780},{now});
+ for(const size of ['S','XL'])assert.equal(D.search(asObserved,{...conditions,size},{now:product.checkedAt}).candidates.length,0,size);
+ const couponBudget=D.search(asObserved,{...conditions,budget:39780},{now:product.checkedAt});
  assert.equal(couponBudget.candidates.length,0,'a conditional coupon price is not the default base price');
  assert.ok(couponBudget.excluded.some(row=>row.product.id===product.id&&row.reason==='over_observed_budget'));
+ const stale=D.search(facts,conditions,{now:Math.max(now,product.checkedAt+86400000)});
+ assert.ok(!stale.candidates.some(row=>row.product.id===product.id));
+ assert.ok(stale.budgetUnconfirmed.some(row=>row.product.id===product.id&&row.warnings.includes('budget_price_stale')));
  assert.equal(M.displayProduct(images,facts,product.id,{now}),null);
  assert.equal(M.fittingProduct(images,facts,product.id,{now}),null);
  assert.equal(M.fittingProduct(images,facts,'wikimedia-461161968-1321432896',{now}),null);

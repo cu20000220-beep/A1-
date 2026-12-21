@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "observedAt": 1797760527000,
+  "observedAt": 1797853082217,
   "products": [
     {
       "id": "musinsa-996498",
@@ -455,7 +455,7 @@
     {
       "id": "wikimedia-144573623-330289195",
       "name": "Globe black t-shirt (Unisex)",
-      "brand": "Wikimedia",
+      "brand": "Canvas",
       "retailerName": "Wikimedia Store",
       "type": "tshirt",
       "category": "tops",
@@ -465,22 +465,23 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "priceNote": "2026-12-21 공식 판매처 조회 당시 M 26.00 USD(2600센트). 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "Medium"
       ],
       "productUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289195",
       "sourceUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289195",
-      "checkedAt": 1796295521386,
+      "checkedAt": 1797852815348,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 144573623 · Black / Medium 옵션. 사진은 2013년 공개된 공통 디자인 참고이며 해당 사이즈의 실측 사진이 아닙니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
+      "sourceNote": "2026-12-21 Wikimedia Store 상품 정보와 옵션 페이지에서 330289195 · SKU 76647-21-M · Medium 판매 가능, 브랜드 표기 Canvas, 면 100% 확인. 총장 73 cm는 판매처가 연결한 Anvil Unisex 980(2019) 사이즈표의 참고값입니다. 현재 생산분의 실측은 확인되지 않았습니다. 2013년 Commons 원본은 전면 디자인 참고용이며 촬영 사이즈와 등판은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
-        "전면 중앙 흰 Wikipedia globe"
+        "전면 중앙 흰 Wikipedia globe",
+        "면 100%"
       ],
       "variantId": "330289195",
       "offerSize": "Medium",
@@ -489,9 +490,13 @@
         "kind": "garment",
         "reference": "anvil-980-2019",
         "rows": [
-          { "size": "Medium", "length": 73 }
+          {
+            "size": "Medium",
+            "length": 73
+          }
         ]
-      }
+      },
+      "material": "면 100%"
     },
     {
       "id": "wikimedia-144573623-330289197",
@@ -537,7 +542,7 @@
     {
       "id": "wikimedia-144573623-330289201",
       "name": "Globe black t-shirt (Unisex)",
-      "brand": "Wikimedia",
+      "brand": "Canvas",
       "retailerName": "Wikimedia Store",
       "type": "tshirt",
       "category": "tops",
@@ -547,18 +552,18 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "2026-12-20 공식 판매처 옵션 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 지역에 따라 원화 환산가가 표시될 수 있으며 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
+      "priceNote": "2026-12-21 공식 판매처 조회 당시 XL 26.00 USD(2600센트). 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "X-Large"
       ],
       "productUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
       "sourceUrl": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
-      "checkedAt": 1797760502316,
+      "checkedAt": 1797852829232,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "2026-12-20 공식 판매처 상품 도구에서 옵션 330289201 · SKU 76647-21-XL · X-Large 판매 가능, 면 100% 표기 확인. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2013년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
+      "sourceNote": "2026-12-21 Wikimedia Store 상품 정보와 옵션 페이지에서 330289201 · SKU 76647-21-XL · X-Large 판매 가능, 브랜드 표기 Canvas, 면 100% 확인. 총장 77 cm는 판매처가 연결한 Anvil Unisex 980(2019) 사이즈표의 참고값입니다. 현재 생산분의 실측은 확인되지 않았습니다. 2013년 Commons 원본은 전면 디자인 참고용이며 촬영 사이즈와 등판은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
@@ -698,7 +703,7 @@
     {
       "id": "wikimedia-93069306-217722762",
       "name": "Globe royal t-shirt (unisex)",
-      "brand": "Wikimedia",
+      "brand": "Canvas",
       "retailerName": "Wikimedia Store",
       "type": "tshirt",
       "category": "tops",
@@ -708,22 +713,23 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "판매처 조회 시점의 USD 가격과 판매 가능 여부입니다. 현재 가격·재고·배송은 판매처에서 확인하세요.",
+      "priceNote": "2026-12-21 공식 판매처 조회 당시 M 26.00 USD(2600센트). 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "Medium"
       ],
       "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762",
       "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762",
-      "checkedAt": 1796295468000,
+      "checkedAt": 1797852836059,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "Wikimedia Store 공식 상품 JSON에서 확인한 상품 93069306 · Royal blue / Medium · SKU 76647-30-M. 2012년 사진은 같은 전면 디자인의 참고 사진으로 촬영 사이즈와 현재 실측·재단은 확인하지 않았습니다. 총장은 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며, 촬영 의류의 실측이나 현재 생산분의 보장은 아닙니다.",
+      "sourceNote": "2026-12-21 Wikimedia Store 상품 정보와 옵션 페이지에서 217722762 · SKU 76647-30-M · Medium 판매 가능, 브랜드 표기 Canvas, 면 100% 확인. 총장 73 cm는 판매처가 연결한 Anvil Unisex 980(2019) 사이즈표의 참고값입니다. 현재 생산분의 실측은 확인되지 않았습니다. 2012년 Commons 원본은 전면 디자인 참고용이며 촬영 사이즈와 등판은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",
-        "전면 중앙 흰 Wikipedia globe"
+        "전면 중앙 흰 Wikipedia globe",
+        "면 100%"
       ],
       "variantId": "217722762",
       "offerSize": "Medium",
@@ -732,9 +738,13 @@
         "kind": "garment",
         "reference": "anvil-980-2019",
         "rows": [
-          { "size": "Medium", "length": 73 }
+          {
+            "size": "Medium",
+            "length": 73
+          }
         ]
-      }
+      },
+      "material": "면 100%"
     },
     {
       "id": "wikimedia-93069306-217722760",
@@ -821,7 +831,7 @@
     {
       "id": "wikimedia-93069306-217722766",
       "name": "Globe royal t-shirt (unisex)",
-      "brand": "Wikimedia",
+      "brand": "Canvas",
       "retailerName": "Wikimedia Store",
       "type": "tshirt",
       "category": "tops",
@@ -831,18 +841,18 @@
       "price": 2600,
       "currency": "USD",
       "priceKind": "page-observation",
-      "priceNote": "2026-12-20 공식 판매처 옵션 조회 당시 XL 26.00 USD(2600센트), 비교가격 없음. 지역에 따라 원화 환산가가 표시될 수 있으며 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
+      "priceNote": "2026-12-21 공식 판매처 조회 당시 XL 26.00 USD(2600센트). 최종 통화·가격·재고·한국 배송비·관부가세는 판매처에서 확인하세요.",
       "sizes": [
         "X-Large"
       ],
       "productUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
       "sourceUrl": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
-      "checkedAt": 1797760502316,
+      "checkedAt": 1797852848967,
       "stock": "in_stock",
       "imageUrl": null,
       "imageRights": "unverified",
       "fittingRights": "unverified",
-      "sourceNote": "2026-12-20 공식 판매처 상품 도구에서 옵션 217722766 · SKU 76647-30-XL · X-Large 판매 가능, 면 100% 표기 확인. 총장 77 cm는 판매처 연결 Anvil Unisex 980(2019) 사이즈표의 의류 기준 참고값이며 현재 생산분의 보장은 아닙니다. 2012년 Commons 원본은 같은 전면 디자인의 참고 사진이며 촬영 사이즈·등판·사진 속 의류 실측은 미확인입니다.",
+      "sourceNote": "2026-12-21 Wikimedia Store 상품 정보와 옵션 페이지에서 217722766 · SKU 76647-30-XL · X-Large 판매 가능, 브랜드 표기 Canvas, 면 100% 확인. 총장 77 cm는 판매처가 연결한 Anvil Unisex 980(2019) 사이즈표의 참고값입니다. 현재 생산분의 실측은 확인되지 않았습니다. 2012년 Commons 원본은 전면 디자인 참고용이며 촬영 사이즈와 등판은 미확인입니다.",
       "observedFeatures": [
         "크루넥",
         "반소매",

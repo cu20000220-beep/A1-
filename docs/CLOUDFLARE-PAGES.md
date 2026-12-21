@@ -1,6 +1,6 @@
-# Cloudflare Pages 배포와 구독 기능 연결
+# A1 FASHION Cloudflare Pages 배포
 
-공개 주소는 **https://a1fashion.pages.dev**입니다. 사용자 배포 완료 화면과 연결된 GitHub의 Cloudflare Pages 성공 체크에서 `a1fashion` 프로젝트를 확인했습니다. 이 작업 환경은 `pages.dev` 직접 접속을 정책으로 차단하므로 원격 화면 테스트와 로컬 배포 파일 검증은 구분합니다.
+공개 주소는 **https://a1fashion.pages.dev**입니다. GitHub의 Cloudflare Pages 검사에서 `a1fashion` 프로젝트와 해당 커밋의 Preview 주소를 확인합니다. 별도 Workers 프로젝트 `a1`의 빌드 결과는 Pages 배포 상태와 구분합니다.
 
 ## 현재 Git 자동 업데이트
 
@@ -19,9 +19,9 @@
 
 ## 무료 분석과 보호된 API
 
-정적 화면과 실제 기기 내 사진 분석은 인증·결제 없이 동작합니다. 추천과 외부몰 검색 연결은 유료 구독 전용이며 기간형 무료 체험은 없습니다. 회원가입·로그인은 Firebase를 사용하며 소유자가 프로젝트·인증 설정과 운영 변수 저장을 진행했습니다. 소유자가 실제 가입·로그인 성공을 확인했습니다. 가격·구독 결제는 준비 중이므로 유료 가입·자동 청구는 실행하지 않습니다. Firebase 회원가입 설정 후에도 결제 기록이 없으면 추천은 잠깁니다.
+정적 화면과 기기 내 사진 분석은 인증·결제 없이 동작합니다. 운영 사이트가 `/api/policy`에서 `localFashionEnabled: true` 등 [공개 기능의 정책 조건](PUBLIC-BETA-PRODUCTION-READINESS.md)을 확인하면 로그인 없이 상품 검색, 체형 기반 추천, 허용된 상품의 2D 피팅과 판매처 링크를 사용할 수 있습니다. 이 경로에서 결제·자동 청구나 유료 AI 호출을 시작하지 않습니다. 계정 저장과 보호 API는 각 서버의 권한 검사를 따릅니다.
 
-정적 빌드에는 `index.html`, `account.html`, `global.html`, `credits.html`, `privacy.html`과 명시적으로 허용한 공개 JS/CSS·사진·기기 내 분석 모델·라이선스만 넣습니다. 회원 화면은 공개 파일이지만 회원 기록·카탈로그 원본·추천 규칙·API 구현·테스트·개발 문서·비밀값은 `dist/`에 복사하지 않습니다. 기존 출력은 이 빌드가 만든 표시를 확인한 뒤에만 교체합니다.
+정적 빌드에는 공개 HTML, JS, CSS, 상품 자료, 허용된 사진, 기기 내 모델 및 라이선스를 넣습니다. 회원 기록, 비공개 카탈로그 원본, 서버 API 구현, 테스트, 개발 문서와 비밀값은 `dist/`에 복사하지 않습니다. 기존 출력은 이 빌드가 만든 표시를 확인한 뒤에만 교체합니다.
 
 루트의 `functions/api/`는 Cloudflare Pages Functions로 빌드됩니다. 서버 모듈은 함수 의존성으로 묶이며 정적 자산이 아닙니다. 브라우저는 같은 출처의 `/api/auth/*`, `/api/membership`, `/api/recommendations`, `/api/global/*`를 호출합니다. Firebase 설정이 없으면 회원가입·로그인이 잠깁니다. 회원가입은 Firebase 설정만으로 연결할 수 있지만, 유료 추천과 글로벌 저장 기능에는 별도의 D1·유효한 구독 기록이 필요하며 설정이 없으면 해당 기능은 잠깁니다. 회원가입이 유료 가입이나 결제를 뜻하지 않습니다.
 
