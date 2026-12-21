@@ -12,6 +12,8 @@
   // Preview has no policy API: its on-device flow is the free beta. This
   // changes presentation only; Production still follows server policy below.
   let freeBeta = Boolean(window.A1Preview);
+  const analysisComplete = '무료 체형 분석을 완료했습니다. 사진과 체형 비율은 이 기기에만 남습니다.';
+  const localFeatures = '무료 체형 분석을 완료했습니다. 같은 화면에서 가상 피팅과 맞춤 의류 추천을 이용할 수 있습니다.';
   let photograph = null;
   let pendingPhoto = null;
   let analysis = null;
@@ -52,6 +54,7 @@
     quality: '한 사람이 밝은 곳에서 정면으로 서고, 어깨와 양쪽 발목이 프레임 안에 여유 있게 들어오도록 다시 찍어주세요. 신체 기준점 없이 수동 2D 미리보기도 사용할 수 있습니다.'
   });
   window.A1I18n?.register({
+    [analysisComplete]: 'Your free analysis is complete. Your photo and proportions stay on this device.',
     [analysisStages.cleanup]: 'The previous AI analysis has not finished closing. Reload the page or use the manual 2D preview.',
     [analysisStages.library]: 'The AI analysis script could not be loaded. Retry or use the photo-only 2D preview.',
     [analysisStages.runtime]: 'The AI model or WebAssembly runtime could not start. Retry or use the photo-only 2D preview.',
@@ -142,8 +145,10 @@
       $('#ai-metrics').append(dt, dd);
     }
     // Retain the original analysis data; only its visible copy changes language.
-    $('#ai-notes').textContent = analysis.notes.map(note => t(window.A1PublicLocal && note === '의류 추천과 판매처 연결은 구독 이용권 확인 후 별도로 제공합니다.'
-      ? '3D 아바타와 의류 추천에 사진상 체형 비율을 사용할 수 있습니다.' : note)).concat(
+    const localReady = window.A1PublicLocal || window.A1Preview;
+    const accountNote = '의류 추천과 판매처 연결은 구독 이용권 확인 후 별도로 제공합니다.';
+    $('#ai-notes').textContent = analysis.notes.filter(note => localReady || note !== accountNote)
+      .map(note => t(note === accountNote ? '3D 아바타와 의류 추천에 사진상 체형 비율을 사용할 수 있습니다.' : note)).concat(
       analysis.withoutOutline ? [t('옷 윤곽은 적용하지 않았습니다. 확인된 신체 기준점으로 사진상 비율을 계산했습니다.')] : []
     ).join(' ');
   }
@@ -151,9 +156,9 @@
   function status(message, error = false) {
     statusSource = message;
     statusError = error;
-    const completed = message === '무료 분석을 완료했습니다. 결과는 구독 없이 볼 수 있으며, 스타일 추천은 구독 확인 후 이용합니다.';
+    const completed = message === analysisComplete;
     const completion = window.A1PublicLocal
-      ? '무료 체형 분석을 완료했습니다. 같은 화면에서 가상 피팅과 맞춤 의류 추천을 이용할 수 있습니다.'
+      ? localFeatures
       : freeBeta ? '무료 분석을 완료했습니다. 무료 베타 스타일 예시도 이용할 수 있습니다.' : message;
     text($('#ai-status'), completed ? completion : message);
     $('#ai-status').classList.toggle('is-error', error);
@@ -679,7 +684,7 @@
     document.dispatchEvent(new CustomEvent('a1:analysis-ready', {
       detail: Object.freeze({ metrics: Object.freeze({ shoulderHipRatio, legTorsoRatio }) })
     }));
-    status('무료 분석을 완료했습니다. 결과는 구독 없이 볼 수 있으며, 스타일 추천은 구독 확인 후 이용합니다.');
+    status(analysisComplete);
   }
 
   function renderReferenceCrop() {
@@ -961,6 +966,11 @@
   });
 
   document.addEventListener('a1:policy-ready', event => { freeBeta = event.detail.freeBetaMode === true; });
+  document.addEventListener('a1:public-local-ready', () => {
+    if (!window.A1PublicLocal || !analysis || $('#ai-result').hidden || statusSource !== analysisComplete) return;
+    status(analysisComplete);
+    renderAnalysisCopy();
+  });
   document.addEventListener('a1:language-changed', () => {
     // Language selection never re-runs inference, clears a photo, or sends data.
     status(statusSource, statusError);
