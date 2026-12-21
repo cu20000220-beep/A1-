@@ -48,6 +48,7 @@
   '기본 2D 모델을 준비하고 있습니다.': 'Preparing the default 2D model.',
   '기본 2D 모델을 표시했습니다.': 'The default 2D model is ready.',
   '2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.': 'The 2D model could not load. Clothing recommendations and fitting on your photo are available.',
+  'MODEL B의 반팔 기본 이미지를 불러오지 못했습니다. 다시 불러오거나 MODEL A를 선택하세요.': 'Could not load the short-sleeve image for MODEL B. Reload or choose MODEL A.',
   '맞춤 2D 모델 다시 불러오기': 'Reload personalized 2D model',
   '추정 체형 아바타를 열 수 없습니다. 사진 분석과 상품 피팅은 계속 사용할 수 있습니다.': 'Estimated body avatar could not load. Photo analysis and product fitting are still available.',
   '사진상 비율을 사용하려면 사진 분석 화면에서 동의해 주세요. 현재는 상품 조건으로 추천합니다.': 'Allow proportion use in the photo analysis form to get tailored recommendations. These results use clothing preferences.',
@@ -121,9 +122,13 @@
   const title=personalized?'맞춤형 실사 스타일 모델 · 2D':'기본 실사 스타일 모델 · 2D';
   I.setText(portraitTitle,title);
   const model=portraitSelect.value,proportions=personalized?profile:{};
-  const frontWaistRatio=consent.checked&&studioConsent?.checked&&valid(metrics)
-   ? estimatedView?.frontWaistRatio()??null : null;
-  const key=JSON.stringify([model,proportions,frontWaistRatio]);
+  const useFront=personalized&&consent.checked&&studioConsent?.checked&&valid(metrics)&&
+   document.querySelector('#ai-clean-canvas')?.dataset.referenceMode==='ai';
+  // On first render the optional estimated-avatar view may still be loading.
+  // Read the confirmed outline synchronously, independent of that view.
+  const frontOutline=useFront?window.A1PhotoProportions?.silhouette?.():null;
+  const frontCorrections=useFront?estimatedView?.enteredFrontRatios?.():null;
+  const key=JSON.stringify([model,proportions,frontOutline,frontCorrections??{}]);
   if(key===portraitKey)return;
   resetPortrait({signalChange:false}); portraitKey=key;
   const request=new AbortController();portraitAbort=request;
@@ -132,16 +137,18 @@
   try{
    const renderer=portraitModule??=await import('./studio-personal-model.js');
    if(request.signal.aborted)return;
-   const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal,frontWaistRatio});
+   const rendered=await renderer.renderStudioModel(model,proportions,{signal:request.signal,frontOutline,frontCorrections});
    if(request.signal.aborted){renderer.releaseStudioModel(rendered);return;}
    rendered.canvas.setAttribute('role','img');
    rendered.canvas.setAttribute('aria-label',I.t(title));
    portraitResult=rendered;portraitOutput.replaceChildren(rendered.canvas);portrait.dataset.state='ready';
    I.setText(portraitStatus,personalized?'맞춤 2D 모델을 표시했습니다.':'기본 2D 모델을 표시했습니다.');portraitChanged();
-  }catch{
+  }catch(error){
    if(request.signal.aborted)return;
    portraitKey=null;portrait.dataset.state='error';portraitRetry.hidden=false;
-   I.setText(portraitStatus,'2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.');portraitChanged();
+   I.setText(portraitStatus,error?.message==='studio_short_sleeve_unavailable'
+    ?'MODEL B의 반팔 기본 이미지를 불러오지 못했습니다. 다시 불러오거나 MODEL A를 선택하세요.'
+    :'2D 모델을 표시하지 못했습니다. 상품 추천과 내 사진 피팅을 이용할 수 있습니다.');portraitChanged();
   }finally{if(portraitAbort===request)portraitAbort=null;}
  }
  function clearReference() {
@@ -185,7 +192,7 @@
    if(!estimatedView){
     estimatedMount.replaceChildren();
     estimatedView=module.mountEstimatedAvatar(estimatedMount,I,{
-     onWaistChange:()=>{if(!personal.hidden)void updatePortrait(studioMeasurements?.current());}
+     onCorrections:()=>{if(!personal.hidden)void updatePortrait(studioMeasurements?.current());}
     });
    }
    estimatedView.show(source,window.A1PhotoProportions?.silhouette?.());

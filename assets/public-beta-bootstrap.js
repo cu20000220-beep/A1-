@@ -12,7 +12,7 @@
     A1PublicLocal:{get:()=>publishedLocal,configurable:false},
     A1PublicBeta:{get:()=>publishedBeta,configurable:false}
   });}catch{console.warn('[A1-PUBLIC-BETA] Local fashion names could not be reserved.');return;}
-  const controller=new AbortController(),policyUrl='https://a1fashion.pages.dev/api/policy';
+  const policyUrl='https://a1fashion.pages.dev/api/policy';
   const core=factory.create({I,scope:'public-beta'});
   let domReady=document.readyState==='complete';
   const domLoaded=()=>{domReady=true;};
@@ -34,30 +34,94 @@
   document.addEventListener('a1:analysis-ready',remember);
   for(const name of ['a1:analysis-cleared','a1:analysis-revoked','a1:auth-changed'])document.addEventListener(name,discard);
   window.addEventListener('storage',event=>{if(event.key==='a1-fashion:auth-event')discard();});
-  window.addEventListener('pagehide',()=>{ended=true;publishedLocal=publishedBeta=undefined;discard();stopRemembering();controller.abort();clearTimeout(deadline);});
+  // Leave the real shopping and fitting controls closed until a valid response.
+  // A retry must not reload the page and erase a completed local analysis.
+  const shopping=document.querySelector('#shopping-search'),notices=[];
+  const checking='상품 검색과 피팅을 준비하고 있습니다.';
+  const unavailable='상품 검색과 피팅을 열지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
+  const retryLabel='검색과 피팅 다시 열기';
+  I.register({
+    [checking]:'Preparing product search and fitting.',
+    [unavailable]:'Product search and fitting could not load. Check your connection and try again.',
+    [retryLabel]:'Retry search and fitting'
+  });
+  function showNotice(busy){
+    const anchor=shopping||document.querySelector('#studio-photo-flow')||document.querySelector('main');
+    if(!anchor)return;
+    if(!notices.length){
+      const mount=(id,place)=>{
+        const box=document.createElement('div'),message=document.createElement('p'),retry=document.createElement('button');
+        box.id=id;box.className='ai-guide';message.setAttribute('role','status');
+        retry.type='button';retry.className='dark-button';I.setText(retry,retryLabel);
+        retry.addEventListener('click',checkPolicy);
+        box.append(message,retry);place(box);notices.push({box,message,retry});
+      };
+      mount('public-local-recovery',box=>anchor.before(box));
+      const analysis=document.querySelector('#ai-result .ai-result-copy');
+      if(analysis)mount('analysis-local-recovery',box=>analysis.append(box));
+    }
+    for(const {message,retry} of notices){
+      I.setText(message,busy?checking:unavailable);
+      retry.disabled=busy;retry.hidden=busy;
+    }
+  }
+  function revealNotice(event){
+    if(!shopping?.hidden||!event.target.closest?.('a[href="#shopping-search"]'))return;
+    event.preventDefault();
+    showNotice(Boolean(active));
+    notices[0].box.scrollIntoView({block:'center'});
+  }
+  if(shopping)document.addEventListener('click',revealNotice);
+  function finish(){
+    document.removeEventListener('click',revealNotice);
+    document.removeEventListener('DOMContentLoaded',domLoaded);
+    for(const {box,retry} of notices){
+      retry.removeEventListener('click',checkPolicy);
+      box.remove();
+    }
+    notices.length=0;
+    discard();stopRemembering();
+  }
+  let active=null,controller,deadline,loading;
+  function stopTimers(){clearTimeout(deadline);clearTimeout(loading);}
+  window.addEventListener('pagehide',()=>{
+    ended=true;publishedLocal=publishedBeta=undefined;active=null;
+    stopTimers();controller?.abort();finish();
+  });
   // A restored document must receive fresh server policy. Photos and ratios
   // have already been cleared by the existing pagehide handlers.
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
-  const deadline=setTimeout(()=>{ended=true;discard();stopRemembering();controller.abort();},5000);
-  (async()=>{
+  async function checkPolicy(){
+    if(ended||active||publishedLocal)return;
+    const request=new AbortController();
+    active=controller=request;
+    const current=()=>!ended&&active===request;
+    function failed(){
+      if(!current())return;
+      stopTimers();active=null;request.abort();showNotice(false);
+    }
+    deadline=setTimeout(failed,5000);
+    if(notices.length)showNotice(true);
+    else loading=setTimeout(()=>{if(current())showNotice(true);},1200);
     try{
-      const response=await fetch('/api/policy',{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin',headers:{Accept:'application/json'},signal:controller.signal});
-      if(ended||controller.signal.aborted||response.status!==200||!response.ok||response.redirected||response.url!==policyUrl
+      const response=await fetch('/api/policy',{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin',headers:{Accept:'application/json'},signal:request.signal});
+      if(!current()||response.status!==200||!response.ok||response.redirected||response.url!==policyUrl
         ||(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return;
       const policy=await response.json();
-      if(ended||controller.signal.aborted||!policy||Array.isArray(policy)
+      if(!current()||!policy||Array.isArray(policy)
         ||Object.keys(policy).sort().join(',')!=='accountRequiredForSaving,billingEnabled,freeBetaMode,localFashionEnabled'
         ||policy.localFashionEnabled!==true||typeof policy.freeBetaMode!=='boolean'
         ||policy.billingEnabled!==false||policy.accountRequiredForSaving!==true)return;
-      // Even a cached-fast policy response must wait for all deferred
-      // consumers to finish registering their readiness listeners.
+      // The five-second budget covers the complete policy response. Slow
+      // deferred scripts must not invalidate a response that arrived in time.
+      clearTimeout(deadline);
       if(!domReady)await new Promise(resolve=>{
-        const done=()=>{document.removeEventListener('DOMContentLoaded',done);controller.signal.removeEventListener('abort',done);resolve();};
+        const done=()=>{document.removeEventListener('DOMContentLoaded',done);request.signal.removeEventListener('abort',done);resolve();};
         document.addEventListener('DOMContentLoaded',done,{once:true});
-        controller.signal.addEventListener('abort',done,{once:true});
-        if(controller.signal.aborted)done();
+        request.signal.addEventListener('abort',done,{once:true});
+        if(request.signal.aborted)done();
       });
-      if(ended||controller.signal.aborted)return;
+      if(!current())return;
       pending=false;
       publishedLocal=Object.freeze({...core,mode:'server-public-local'});
       if(policy.freeBetaMode)publishedBeta=Object.freeze({...core,mode:'server-free-beta-local'});
@@ -72,6 +136,13 @@
       // these two validated numbers are replayed; no photo or stored payload.
       document.dispatchEvent(new CustomEvent('a1:analysis-ready',{detail:Object.freeze({metrics:value.metrics})}));
     }catch{/* Missing, invalid or unavailable policy keeps the local experience closed. */}
-    finally{clearTimeout(deadline);document.removeEventListener('DOMContentLoaded',domLoaded);stopRemembering();discard();}
-  })();
+    finally{
+      // A timed-out response must not affect the new attempt or its metrics.
+      if(current()){
+        if(publishedLocal){stopTimers();active=null;finish();}
+        else failed();
+      }
+    }
+  }
+  checkPolicy();
 })();

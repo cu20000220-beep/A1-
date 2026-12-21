@@ -229,7 +229,7 @@ test('correction errors focus the relevant field and reset restores observations
   } finally { view?.destroy();global.document = previousDocument; }
 });
 
-test('2D portrait receives only an applied front waist width relative to entered height', async () => {
+test('front corrections reach the portrait only after apply and are erased on reset, replacement or clear', async () => {
   const { mountEstimatedAvatar } = await avatar;
   const previousDocument = global.document;
   const { doc, target, byId, byText, I } = documentFixture();
@@ -243,13 +243,23 @@ test('2D portrait receives only an applied front waist width relative to entered
     view = mountEstimatedAvatar(target, I, { onWaistChange: () => applied.push(view.frontWaistRatio()) });
     view.show(source, { waist: .21 });
     assert.equal(view.frontWaistRatio(), null, 'observed width is not an entered correction');
+    assert.deepEqual(view.enteredFrontRatios(), {});
     byId('avatar-correction-height').value = '170';
     byId('avatar-correction-waist').value = '30';
+    byId('avatar-correction-chest').value = '40';
+    byId('avatar-correction-legs').value = '84';
     assert.equal(view.frontWaistRatio(), null, 'typing does not apply a correction');
+    assert.deepEqual(view.enteredFrontRatios(), {});
     byText('button', '치수 적용').dispatch('click');
     assert.deepEqual(applied, [30 / 170]);
+    assert.deepEqual(view.enteredFrontRatios(), {chest:40 / 170, waist:30 / 170, legs:84 / 170});
+    assert.ok(Object.isFrozen(view.enteredFrontRatios()));
+    byId('avatar-correction-chest').value = '82';
+    byText('button', '치수 적용').dispatch('click');
+    assert.equal(view.enteredFrontRatios().chest, 40 / 170, 'invalid entry cannot replace the last valid ratio');
     byText('button', '치수 지우기').dispatch('click');
     assert.deepEqual(applied, [30 / 170, null]);
+    assert.deepEqual(view.enteredFrontRatios(), {});
     byId('avatar-correction-height').value = '170';
     byId('avatar-correction-waist').value = '31';
     byText('button', '치수 적용').dispatch('click');
@@ -257,6 +267,13 @@ test('2D portrait receives only an applied front waist width relative to entered
     source.fittingLandmarks = landmarks();
     view.show(source, { waist: .22 });
     assert.equal(view.frontWaistRatio(), null, 'replacement invalidates the prior width');
+    assert.deepEqual(view.enteredFrontRatios(), {});
+    byId('avatar-correction-height').value = '178';
+    byId('avatar-correction-arms').value = '61';
+    byText('button', '치수 적용').dispatch('click');
+    assert.deepEqual(view.enteredFrontRatios(), {arms:61 / 178});
+    view.clear();
+    assert.deepEqual(view.enteredFrontRatios(), {});
   } finally { view?.destroy();global.document = previousDocument; }
 });
 
@@ -312,6 +329,7 @@ test('both studio portraits keep clothing contours registered to body pixels and
     assert.equal(front.hair?.length, model === 'female' ? 11 : undefined);
     assert.equal(studioMappingFor(stock.canvas).model, model);
     assert.equal(studioMappingFor(stock.canvas).personalized, false);
+    assert.deepEqual(studioMappingFor(stock.canvas).frontRatios, {});
     if (model === 'male') {
       assert.deepEqual(stock.canvas.pixels, data);
       assert.deepEqual(requested, ['male-sheet.png']);
@@ -326,6 +344,38 @@ test('both studio portraits keep clothing contours registered to body pixels and
     const corrected = await renderStudioModel(model, {}, {frontWaistRatio: .18});
     assert.ok(width(corrected.canvas.fittingContour.waist) > width(front.waist));
     assert.equal(studioMappingFor(corrected.canvas).personalized, true);
+    const frontOutline = { shoulders:.25, chest:.23, waist:.19, hips:.22, thigh:.11, calf:.075 };
+    const observed = await renderStudioModel(model, {}, {frontOutline});
+    const measured = studioMappingFor(observed.canvas);
+    assert.ok(measured.personalized && Object.isFrozen(measured.frontRatios));
+    assert.deepEqual(measured.frontRatios, frontOutline);
+    assert.notEqual(measured.frontRatios, frontOutline);
+    for (const part of ['shoulders','chest','waist','hips']) {
+      assert.ok(width(observed.canvas.fittingContour[part]) > width(front[part]), part + ' responds to the observed outline');
+    }
+    const amended = await renderStudioModel(model, {}, {
+      frontOutline,
+      frontCorrections: { chest:.14, arm:.046, thigh:.056, calf:.043, torso:.22, legs:.52, arms:.39 }
+    });
+    const change = studioMappingFor(amended.canvas);
+    assert.deepEqual(change.frontRatios, {
+      ...frontOutline, chest:.14, arm:.046, thigh:.056, calf:.043, torso:.22, legs:.52, arms:.39
+    });
+    assert.ok(width(amended.canvas.fittingContour.chest) < width(front.chest), 'entered chest width takes priority');
+    assert.ok(amended.landmarks[2].y < observed.landmarks[2].y, 'longer legs raise the hip line');
+    for (const y of [288,397]) assert.ok(change.mapping.project([210,y]).x < measured.mapping.project([210,y]).x,
+      'thigh and calf widths affect their own rows');
+    const priorities = await renderStudioModel(model, profile.build({}, {
+      shoulderWidthCm:40, hipWidthCm:40, waistCircumferenceCm:77, hipCircumferenceCm:98
+    }),{frontOutline});
+    assert.deepEqual(studioMappingFor(priorities.canvas).frontRatios, {chest:.23, thigh:.11, calf:.075},
+      'manual proportion controls supersede overlapping photo estimates');
+    const invalid = await renderStudioModel(model, {}, {
+      frontOutline:{chest:NaN, waist:.36, arms:.33, torso:.26, depth:.2, height:170}, frontCorrections:{calf:Infinity, chest:0}
+    });
+    assert.deepEqual(studioMappingFor(invalid.canvas).frontRatios, {});
+    assert.equal(studioMappingFor(invalid.canvas).personalized, false);
+    assert.deepEqual(invalid.canvas.pixels, stock.canvas.pixels);
     const extended = await renderStudioModel(model, profile.build({armLegRatio: .85}));
     assert.ok(extended.landmarks[10].y > stock.landmarks[10].y + 10);
     assert.deepEqual(extended.landmarks.slice(0,4), stock.landmarks.slice(0,4));
@@ -355,7 +405,7 @@ test('both studio portraits keep clothing contours registered to body pixels and
         assert.ok(Math.abs(pixels[i + 1] * 2 - origin.y) <= 2, key + ' y');
       });
     }
-    for (const result of [fit, stock, extended, corrected]) {
+    for (const result of [fit, stock, extended, corrected, observed, amended, priorities, invalid]) {
       releaseStudioModel(result);
       assert.equal(studioMappingFor(result.canvas), null);
       assert.equal(result.canvas.fittingContour, undefined);
@@ -367,7 +417,39 @@ test('both studio portraits keep clothing contours registered to body pixels and
   assert.deepEqual(requested, ['male-sheet.png', 'female-sheet.png', 'female-front.webp']);
   missingFront = true;
   const fallback = await import('../assets/studio-personal-model.js?missing-front');
-  const original = await fallback.renderStudioModel('female');
-  assert.deepEqual(original.canvas.pixels, data, 'an unavailable short sleeve frame keeps the original portrait usable');
-  fallback.releaseStudioModel(original);
+  await assert.rejects(fallback.renderStudioModel('female'), /studio_short_sleeve_unavailable/);
+  missingFront = false;
+  const retry = await fallback.renderStudioModel('female');
+  assert.equal(retry.canvas.pixels[(190 * 341 + 136) * 4 + 2], 144, 'retry must fetch the short-sleeve body again');
+  assert.deepEqual(requested.slice(-2), ['female-sheet.png', 'female-front.webp']);
+  fallback.releaseStudioModel(retry);
+});
+
+test('fabric decoder uses both avatar proportions and new latent samples and protects the print, head and trousers', async () => {
+  const { createFabric } = await import('../assets/fabric-synthesis.js');
+  const bytes = new Uint8ClampedArray(464*1024*4);
+  const swatch = new Uint8ClampedArray(48*56*4);
+  for (const buffer of [bytes, swatch]) {
+    for (let i = 0; i < buffer.length; i+=4) buffer.set([12,65,145,255], i);
+  }
+  const garment = {getContext: () => ({getImageData: () => ({data:swatch})})};
+  const pair = (x,y) => [{x:-x,y},{x,y}];
+  function run(waist) {
+    let seed = 427;
+    const contour = {shoulders:pair(55,110),chest:pair(42,145),waist:pair(waist,185),hem:pair(40,216)};
+    const draw = createFabric({pixels:bytes, garment, contour, model:'female', pattern:'royal', print:[240,291,51]},
+      () => ((seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296));
+    const first = draw().slice(), second = draw();
+    assert.deepEqual(first.subarray(0, 464*200*4),second.subarray(0,464*200*4));
+    assert.deepEqual(first.subarray(464*490*4),second.subarray(464*490*4));
+    const center = (291*464+240)*4;
+    assert.deepEqual(first.subarray(center-40,center+40),bytes.subarray(center-40,center+40));
+    let changed = 0;
+    for(let i=2;i<bytes.length;i+=4) if(Math.abs(first[i]-second[i])>3) changed++;
+    assert.ok(changed>1500);
+    return first;
+  }
+  const narrow = run(32), broad = run(45);
+  assert.deepEqual(narrow,run(32));
+  assert.notDeepEqual(narrow,broad,'same latent draw must respond to a change in waist width');
 });

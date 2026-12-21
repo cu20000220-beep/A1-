@@ -91,7 +91,7 @@ function restorePrint(ctx,garment,original,center,radius) {
   }
 }
 
-export function renderGeneratedFit(canvas,portrait,garment,product,image,model,cropTop) {
+export function renderGeneratedFit(canvas,portrait,garment,product,image,model,cropTop,createFabric=null) {
   const active=studioMappingFor(portrait);
   const example=globalThis.A1ProductImages.studioExample(product,model);
   const panel=panels[model], original=originals[example?.pattern];
@@ -102,6 +102,13 @@ export function renderGeneratedFit(canvas,portrait,garment,product,image,model,c
   const {mapping}=active;
   const pixels=clothPixels(image,panel);
   const {width,height}=example;
+  const generate=createFabric&&active.personalized&&cropTop===0
+    ?createFabric({pixels,garment,model,pattern:example.pattern,contour:portrait.fittingContour,print:panel.print}):null;
+  const source=generate?generate():pixels;
+  // Save only the lookup for pixels of cloth that can change. This lets
+  // another sample reuse the projection without a download or a full render.
+  const changed=generate?new Float32Array(4*portrait.width*portrait.height):null;
+  let used=0;
   canvas.width=portrait.width*2;
   canvas.height=(portrait.height-cropTop)*2;
   const ctx=canvas.getContext('2d');
@@ -122,8 +129,14 @@ export function renderGeneratedFit(canvas,portrait,garment,product,image,model,c
       const v=clamp(imageY(panel.rows,point[1]),0,height-1.001);
       const l=Math.floor(u),t=Math.floor(v);
       const a=(width*t+l)*4,b=a+width*4;
+      const tx=Math.fround(u-l),ty=Math.fround(v-t);
+      if(changed&&v>=196&&v<=493&&u>=80&&u<=382){
+        if(used+4>changed.length)throw Error('studio_projection_bounds');
+        changed[used++]=offset; changed[used++]=a;
+        changed[used++]=tx; changed[used++]=ty;
+      }
       for(let c=0;c<3;c++){
-        result[offset++]=mix(mix(pixels[a+c],pixels[a+c+4],u-l),mix(pixels[b+c],pixels[b+c+4],u-l),v-t);
+        result[offset++]=mix(mix(source[a+c],source[a+c+4],tx),mix(source[b+c],source[b+c+4],tx),ty);
       }
       result[offset++]=255;
     }
@@ -132,6 +145,18 @@ export function renderGeneratedFit(canvas,portrait,garment,product,image,model,c
   const chest=mapping.project([panel.center,panel.chestY]);
   const [left,right]=portrait.fittingContour.chest;
   const radius=clamp((right.x-left.x)*.39,26,45);
-  restorePrint(ctx,garment,original,{x:2*chest.x,y:2*(chest.y-cropTop)},radius);
-  return active.personalized;
+  const printCenter={x:2*chest.x,y:2*(chest.y-cropTop)};
+  restorePrint(ctx,garment,original,printCenter,radius);
+  if(!generate)return active.personalized;
+  return function regenerate(){
+    if(studioMappingFor(portrait)!==active||canvas.width!==frame.width||canvas.height!==frame.height||
+       globalThis.A1ProductImages.studioExample(product,model)?.sha256!==example.sha256)throw Error('expired_studio_frame');
+    const next=generate();
+    for(let i=0;i<used;i+=4){
+      const pos=changed[i],a=changed[i+1],b=a+width*4,tx=changed[i+2],ty=changed[i+3];
+      for(let c=0;c<3;c++)result[pos+c]=mix(mix(next[a+c],next[a+c+4],tx),mix(next[b+c],next[b+c+4],tx),ty);
+    }
+    ctx.putImageData(frame,0,0);
+    restorePrint(ctx,garment,original,printCenter,radius);
+  };
 }

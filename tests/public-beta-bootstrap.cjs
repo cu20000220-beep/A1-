@@ -11,6 +11,15 @@ class Events{
  removeEventListener(type,handler){this.listeners.set(type,(this.listeners.get(type)||[]).filter(row=>row.handler!==handler));}
  dispatchEvent(event){this.events.push(event);for(const row of [...(this.listeners.get(event.type)||[])]){if(!(this.listeners.get(event.type)||[]).includes(row))continue;if(row.once)this.removeEventListener(event.type,row.handler);row.handler(event);}return true;}
 }
+class Element extends Events{
+ constructor(tag){super();this.tagName=tag;this.children=[];this.hidden=false;}
+ append(...nodes){this.children.push(...nodes);}
+ before(node){this.previous=node;}
+ setAttribute(key,value){this[key]=value;}
+ remove(){this.removed=true;}
+ scrollIntoView(){this.scrolled=true;}
+ click(){this.dispatchEvent({type:'click'});}
+}
 function response(policy=validPolicy,overrides={}){
  return {status:200,ok:true,redirected:false,url:'https://a1fashion.pages.dev/api/policy',headers:{get:()=> 'application/json; charset=utf-8'},json:async()=>policy,...overrides};
 }
@@ -18,8 +27,10 @@ function load({host='a1fashion.pages.dev',origin='https://'+host,fetchImpl=async
  const window=Object.assign(new Events(),globals),document=new Events(),calls=[],timers=new Map(),warnings=[];
  let timerId=0,reloads=0;
  const result={hidden:false,isConnected:true,parentHidden:false,rects:1,closest(){return this.parentHidden?{}:null;},getClientRects(){return Array(this.rects).fill({});}};
- document.result=result;document.readyState=readyState;document.querySelector=selector=>selector==='#ai-result'?document.result:null;
- document.createElement=tag=>({tagName:tag});
+ const shopping=new Element('section'),analysis=new Element('div');shopping.hidden=true;
+ document.result=result;document.readyState=readyState;
+ document.querySelector=selector=>selector==='#ai-result'?document.result:selector==='#shopping-search'?shopping:selector==='#ai-result .ai-result-copy'?analysis:null;
+ document.createElement=tag=>new Element(tag);
  window.A1I18n={language:'ko',register(){},t:value=>value,setText(element,value){element.textContent=value;}};
  const noStorage=new Proxy({},{get(){throw Error('No browser storage may be read');},set(){throw Error('No browser storage may be written');}});
  Object.defineProperty(document,'cookie',{get(){throw Error('No cookies may be read');},set(){throw Error('No cookies may be written');}});
@@ -30,7 +41,7 @@ function load({host='a1fashion.pages.dev',origin='https://'+host,fetchImpl=async
   fetch(url,options){calls.push({url,options});return fetchImpl(url,options);}};
  if(withCore)vm.runInNewContext(coreSource,context);
  vm.runInNewContext(bootstrapSource,context);
- return {window,document,calls,timers,warnings,result,get reloads(){return reloads;},runAgain:()=>vm.runInNewContext(bootstrapSource,context),
+ return {window,document,calls,timers,warnings,result,shopping,analysis,get reloads(){return reloads;},runAgain:()=>vm.runInNewContext(bootstrapSource,context),
   emit:(type,detail)=>document.dispatchEvent({type,detail}),page:(type,fields={})=>window.dispatchEvent({type,...fields})};
 }
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
@@ -117,6 +128,65 @@ test('policy timeout aborts and ignores late success',async()=>{
  assert.equal(f.calls[0].options.signal.aborted,true);pending.resolve(response());await flush();
  assert.equal(f.window.A1PublicBeta,undefined);assert.equal(f.window.A1PublicLocal,undefined);
  assert.equal(f.document.events.filter(event=>['a1:public-local-ready','a1:public-beta-ready'].includes(event.type)).length,0);assert.equal(f.timers.size,0);
+});
+test('an unavailable policy shows recovery without publishing. Only a newly verified retry restores the current local analysis',async()=>{
+ const responses=[async()=>{throw Error('offline');},async()=>response({...validPolicy,billingEnabled:true}),async()=>response({...validPolicy,freeBetaMode:false})];
+ const f=load({fetchImpl:()=>responses.shift()()}),received=[];
+ f.document.addEventListener('a1:public-local-ready',()=>f.document.addEventListener('a1:analysis-ready',event=>received.push(event.detail)));
+ await flush();
+ const notice=f.shopping.previous,inline=f.analysis.children[0];
+ const [message,retry]=notice.children;
+ assert.equal(message.role,'status');assert.match(message.textContent,/다시 시도/);
+ assert.equal(retry.type,'button');assert.equal(retry.disabled,false);assert.equal(inline.children[1].disabled,false);
+ assert.equal(f.window.A1PublicLocal,undefined);assert.equal(f.calls.length,1);
+ retry.click();inline.children[1].click();
+ assert.equal(retry.disabled,true);assert.equal(f.calls.length,2);
+ await flush();
+ assert.equal(f.window.A1PublicLocal,undefined);assert.equal(retry.disabled,false);assert.equal(f.analysis.children.length,1);
+ f.emit('a1:analysis-ready',{metrics,photo:'PRIVATE-PHOTO'});
+ inline.children[1].click();await flush();
+ assert.equal(f.window.A1PublicLocal.mode,'server-public-local');assert.equal(f.window.A1PublicBeta,undefined);
+ assert.equal(notice.removed,true);assert.equal(inline.removed,true);assert.equal(f.reloads,0);
+ assert.equal(JSON.stringify(received),JSON.stringify([{metrics}]));
+ retry.click();assert.equal(f.calls.length,3);assert.equal(f.timers.size,0);
+ for(const {url,options} of f.calls){
+   assert.equal(url,'/api/policy');assert.equal(options.method,'GET');assert.equal(options.credentials,'omit');
+   assert.equal(options.cache,'no-store');assert.equal(options.body,undefined);
+ }
+});
+test('a timed-out response cannot publish or cancel a retry, and a revoked analysis cannot reappear',async()=>{
+ const a=deferred(),b=deferred(),queue=[a,b];
+ const f=load({fetchImpl:()=>queue.shift().promise});
+ f.document.dispatchEvent({type:'click',target:{closest:()=>true},preventDefault(){}});
+ const box=f.shopping.previous,[message,retry]=box.children;
+ assert.ok(box.scrolled);assert.equal(retry.hidden,true);assert.match(message.textContent,/준비/);
+ [...f.timers.values()].find(t=>t.delay===5000).callback();
+ assert.equal(retry.hidden,false);assert.ok(f.calls[0].options.signal.aborted);
+ f.emit('a1:analysis-ready',{metrics});retry.click();
+ a.resolve(response());await flush();
+ assert.equal(f.window.A1PublicLocal,undefined);assert.equal(f.calls[1].options.signal.aborted,false);
+ assert.equal(f.timers.size,1);assert.ok(retry.disabled);f.emit('a1:analysis-revoked');
+ b.resolve(response());await flush();
+ assert.equal(f.window.A1PublicLocal.mode,'server-public-local');assert.equal(f.timers.size,0);
+ assert.equal(f.document.events.filter(event=>event.type==='a1:analysis-ready').length,1);
+ assert.equal(f.document.events.filter(event=>event.type==='a1:public-local-ready').length,1);
+});
+test('the network budget includes JSON decoding and excludes deferred consumer initialization',async()=>{
+ const slow=deferred(),f=load({readyState:'interactive',fetchImpl:async()=>response(validPolicy,{json:()=>slow.promise})});
+ await flush();assert.ok([...f.timers.values()].some(t=>t.delay===5000));
+ slow.resolve(validPolicy);await flush();
+ assert.equal(f.window.A1PublicLocal,undefined);assert.ok(![...f.timers.values()].some(t=>t.delay===5000));
+ f.emit('DOMContentLoaded');await flush();
+ assert.equal(f.window.A1PublicLocal.mode,'server-public-local');assert.equal(f.timers.size,0);
+});
+test('leaving during a retry aborts it, removes both notices and blocks late policy publication',async()=>{
+ const pending=deferred();let first=true;
+ const f=load({fetchImpl:()=>{if(first){first=false;return response(validPolicy,{status:503});}return pending.promise;}});
+ await flush();const box=f.shopping.previous,button=box.children[1];
+ button.click();f.page('pagehide');button.click();pending.resolve(response());await flush();
+ assert.equal(f.calls.length,2);assert.ok(f.calls[1].options.signal.aborted);
+ assert.ok(box.removed&&f.analysis.children[0].removed);assert.equal(f.window.A1PublicLocal,undefined);
+ assert.equal(f.timers.size,0);assert.equal(f.document.listeners.get('a1:analysis-ready').length,0);
 });
 test('current early metrics replay after ready listeners initialize, with no other event data',async()=>{
  const pending=deferred(),f=load({fetchImpl:()=>pending.promise}),received=[],order=[];

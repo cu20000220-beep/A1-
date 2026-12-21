@@ -79,7 +79,7 @@ function loadTile(file, imageWidth, imageHeight, draw) {
   });
 }
 
-// Register the optional short-sleeve frame to B's existing shoulder, waist,
+// Register the short-sleeve frame to B's existing shoulder, waist,
 // wrist and ankle rows before any personal proportions are applied.
 function drawShortSleeves(context, image) {
   const rows = [[93,177],[111,205],[145,270],[183,346],[216,409],
@@ -92,7 +92,6 @@ function drawShortSleeves(context, image) {
 }
 
 function combineFront([sheet, front]) {
-  if (!front) return sheet;
   const {center, faceEnd} = templates.female;
   for (let y = faceEnd + 1; y < height; y++) {
     const rowWeight = ramp(faceEnd, faceEnd + 7, y);
@@ -109,8 +108,11 @@ function loadFrame(model) {
   if (frames.has(model)) return frames.get(model);
   const sheet = loadTile(model + '-sheet.png', 1024, 1536,
     (context, image) => context.drawImage(image, 0, 0, width, height, 0, 0, width, height));
+  // Never cache the obsolete long-sleeve body when the front fails. Retrying
+  // must reload the missing image before a shirt can be fitted on MODEL B.
   const task = model === 'female'
-    ? Promise.all([sheet, loadTile('female-front.webp', 464, 1024, drawShortSleeves).catch(() => null)]).then(combineFront)
+    ? Promise.all([sheet, loadTile('female-front.webp', 464, 1024, drawShortSleeves)
+      .catch(() => { throw new Error('studio_short_sleeve_unavailable'); })]).then(combineFront)
     : sheet;
   frames.set(model, task);
   task.catch(() => frames.delete(model));
@@ -140,26 +142,63 @@ function at(samples, index) {
   return mix(samples[low], samples[Math.min(low + 1, samples.length - 1)], position - low);
 }
 
-function deformation(template, profile, frontWaistRatio) {
+// Only six widths can come from AI segmentation. A front-facing silhouette
+// is a clothed outline, not a body circumference. Explicit corrections may
+// additionally control arm width and lengths, never side depth or pixels.
+const photoRegions = ['shoulders','chest','waist','hips','thigh','calf'];
+const studioRanges = {
+  shoulders:[.12,.36], chest:[.10,.34], waist:[.08,.34], hips:[.10,.36],
+  arm:[.02,.085], thigh:[.045,.16], calf:[.025,.12],
+  torso:[.17,.43], legs:[.32,.62], arms:[.22,.47]
+};
+function studioFront(profile, outline, corrections) {
+  const front = {}, entered = new Set();
+  for (const [key, [low, high]] of Object.entries(studioRanges)) {
+    const valid = value => Number.isFinite(value) && value >= low && value <= high;
+    if (valid(corrections?.[key])) {
+      front[key] = corrections[key];
+      entered.add(key);
+      continue;
+    }
+    if (!photoRegions.includes(key) || !valid(outline?.[key])) continue;
+    if (profile.shoulderHip?.basis === 'manual' && (key === 'shoulders' || key === 'hips')) continue;
+    if (profile.waistHip?.basis === 'manual' && key === 'waist') continue;
+    front[key] = outline[key];
+  }
+  return {front:Object.freeze(front), entered};
+}
+
+function deformation(template, profile, {front, entered}) {
   const { center, faceEnd, shoulder, waist, hip, crotch, knee, ankle, wrist, figureHeight, armBand, landmarks } = template;
   const value = axis => profile[axis]?.value;
+  // Blend observed fabric widths with the existing landmark fit to limit
+  // changes due to loose clothes. A confirmed correction takes full priority.
+  const adjust = (key, neutral, base) => {
+    if (!front[key]) return base;
+    const scale = clamp(front[key] / neutral, .80, 1.22);
+    return entered.has(key) ? scale : mix(base, scale, .48);
+  };
   const shoulderHip = (landmarks[0][0] - landmarks[1][0]) / (landmarks[2][0] - landmarks[3][0]);
   const breadth = value('shoulderHip') ? clamp(Math.log(value('shoulderHip') / shoulderHip), -.57, .57) : 0;
-  const upperWidth = clamp(Math.exp(breadth * .54), .81, 1.22);
-  const hipWidth = clamp(Math.exp(-breadth * .46), .80, 1.22);
-  const requestedWaist = frontWaistRatio!==null
-    ? clamp(frontWaistRatio/.16, .80, 1.22)
-    : value('waistHip')
+  const upperWidth = adjust('shoulders', .23, clamp(Math.exp(breadth * .54), .81, 1.22));
+  const hipWidth = adjust('hips', .20, clamp(Math.exp(-breadth * .46), .80, 1.22));
+  const requestedWaist = adjust('waist', .16, value('waistHip')
       ? clamp(hipWidth * Math.pow(value('waistHip') / template.waistHip, .39), .80, 1.22)
-      : mix(upperWidth, hipWidth, .65);
+      : mix(upperWidth, hipWidth, .65));
   // These frames have little clearance between the arms and hips. Ease out
   // large local width changes without reversing the direction of an edit.
   const waistDelta = requestedWaist - hipWidth;
   const waistWidth = hipWidth + .20 * Math.tanh(waistDelta / .20);
   const desiredHip = [];
-  if (value('legTorso')) desiredHip.push(shoulder + (ankle - shoulder) / (1 + value('legTorso')));
-  if (value('torsoHeight')) desiredHip.push(shoulder + value('torsoHeight') * figureHeight);
-  if (value('legHeight')) desiredHip.push(ankle - value('legHeight') * figureHeight);
+  if (front.torso && front.legs) {
+    desiredHip.push(shoulder + (ankle - shoulder) * front.torso / (front.legs + front.torso));
+  } else if (front.torso) desiredHip.push(shoulder + front.torso * figureHeight);
+  else if (front.legs) desiredHip.push(ankle - front.legs * figureHeight);
+  else {
+    if (value('legTorso')) desiredHip.push(shoulder + (ankle - shoulder) / (1 + value('legTorso')));
+    if (value('torsoHeight')) desiredHip.push(shoulder + value('torsoHeight') * figureHeight);
+    if (value('legHeight')) desiredHip.push(ankle - value('legHeight') * figureHeight);
+  }
   const hipShift = desiredHip.length
     ? clamp(desiredHip.reduce((total, point) => total + point, 0) / desiredHip.length - hip, -31, 36)
     : 0;
@@ -170,10 +209,26 @@ function deformation(template, profile, frontWaistRatio) {
   const breadthByRow = lookupTable([[0,1],[faceEnd,1],[shoulder,upperWidth],[waist,waistWidth],
     [hip,hipWidth],[crotch,mix(1,hipWidth,.82)],[knee,mix(1,hipWidth,.39)],
     [ankle,mix(1,hipWidth,.10)],[height-1,1]], height, true);
+  // Localized smooth corrections keep the endpoints (e.g. shoulder and
+  // waist, or knee and ankle) anchored to their own observations.
+  function band(key, neutral, from, peak, to, limit) {
+    if (!front[key]) return;
+    const delta = adjust(key, neutral, breadthByRow[peak]) - breadthByRow[peak];
+    const amount = limit * Math.tanh(delta / limit);
+    for (let y = from; y <= to; y++) {
+      breadthByRow[y] += amount * ramp(from,peak,y) * (1-ramp(peak,to,y));
+    }
+  }
+  band('chest', .19, shoulder, template.contour.chest[0][1], waist, .14);
+  band('thigh', .095, hip, crotch, knee, .12);
+  band('calf', .065, knee, Math.round(mix(knee,ankle,.38)), ankle, .11);
 
   const desiredArm = [];
-  if (value('armLeg')) desiredArm.push(value('armLeg') * (ankle - hip - hipShift));
-  if (value('armHeight')) desiredArm.push(value('armHeight') * figureHeight);
+  if (front.arms) desiredArm.push(front.arms * figureHeight);
+  else {
+    if (value('armLeg')) desiredArm.push(value('armLeg') * (ankle - hip - hipShift));
+    if (value('armHeight')) desiredArm.push(value('armHeight') * figureHeight);
+  }
   const armShift = desiredArm.length
     ? clamp(desiredArm.reduce((total, length) => total + length, 0) / desiredArm.length - (toY[wrist] - shoulder), -14, 16)
     : 0;
@@ -195,9 +250,10 @@ function deformation(template, profile, frontWaistRatio) {
   // trunk and the outer arm move on separate curves, with a bounded stretch
   // between them. A single scale across each row bent the forearms at the belt.
   const armBreadth = lookupTable([[0,1],[faceEnd,1],[shoulder,upperWidth],[wrist,hipWidth]], height, true);
+  const armDelta = (adjust('arm', .04, 1) - 1) * (outer - inner);
   const armEdge = Float64Array.from(breadthByRow, (scale, y) => {
     const follow = ramp(shoulder, shoulder + 35, y) * (1 - ramp(wrist + 36, wrist + 75, y));
-    const desired = outer + inner * (armBreadth[y] - 1);
+    const desired = outer + inner * (armBreadth[y] - 1) + armDelta * (1 - ramp(shoulder + 48, wrist - 38, y));
     const offset = clamp(desired - inner * scale, (outer-inner)*.82, (outer-inner)*1.20);
     return mix(outer * scale, inner * scale + offset, follow);
   });
@@ -266,24 +322,25 @@ function paint(context, frame, mapping, faceEnd) {
   context.putImageData(output, 0, 0);
 }
 
-export async function renderStudioModel(model, profile = {}, {signal, frontWaistRatio=null} = {}) {
+export async function renderStudioModel(model, profile = {}, {signal, frontWaistRatio=null, frontOutline, frontCorrections} = {}) {
   if (!Object.hasOwn(templates, model)) throw new TypeError('studio_model_unknown');
   const proportions = globalThis.A1ProportionProfile.validate(profile);
-  // This renderer accepts only a direct front width divided by entered height.
-  // It never interprets that value as girth, a size or a 3D body depth.
+  // The older waist-only input remains a front width, not girth or depth.
   if(frontWaistRatio!==null&&(!Number.isFinite(frontWaistRatio)||frontWaistRatio<.08||frontWaistRatio>.34)){
     throw new TypeError('studio_waist_ratio_invalid');
   }
   if (signal?.aborted) throw new DOMException('Model rendering cancelled.', 'AbortError');
   const frame = await loadFrame(model);
   if (signal?.aborted) throw new DOMException('Model rendering cancelled.', 'AbortError');
-  const template = templates[model], mapping = deformation(template, proportions, frontWaistRatio);
+  const inputs = studioFront(proportions, frontOutline, frontWaistRatio === null
+    ? frontCorrections : {...frontCorrections, waist:frontWaistRatio});
+  const template = templates[model], mapping = deformation(template, proportions, inputs);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
   const applied = Object.keys(proportions);
-  if(frontWaistRatio!==null)applied.push('frontWaistRatio');
+  for (const key of Object.keys(inputs.front)) applied.push(key === 'waist' ? 'frontWaistRatio' : 'front.' + key);
   if (applied.length) paint(context, frame, mapping, template.faceEnd);
   else context.putImageData(frame, 0, 0);
   // MODEL A/B's front frames do not reveal real joint depth. Keep only the
@@ -299,7 +356,7 @@ export async function renderStudioModel(model, profile = {}, {signal, frontWaist
   contour.cuffs = [landmarks[11], landmarks[10]].map(({x, y}) => ({x, y}));
   canvas.fittingLandmarks = landmarks;
   canvas.fittingContour = contour;
-  studioMappings.set(canvas, {mapping, model, personalized: Boolean(applied.length)});
+  studioMappings.set(canvas, Object.freeze({mapping, model, personalized: Boolean(applied.length), frontRatios:inputs.front}));
   return {canvas, landmarks, applied, model};
 }
 
