@@ -127,7 +127,47 @@ test('policy timeout aborts and ignores late success',async()=>{
  const deadline=[...f.timers.values()][0];assert.equal(deadline.delay,5000);deadline.callback();
  assert.equal(f.calls[0].options.signal.aborted,true);pending.resolve(response());await flush();
  assert.equal(f.window.A1PublicBeta,undefined);assert.equal(f.window.A1PublicLocal,undefined);
- assert.equal(f.document.events.filter(event=>['a1:public-local-ready','a1:public-beta-ready'].includes(event.type)).length,0);assert.equal(f.timers.size,0);
+ assert.equal(f.document.events.filter(event=>['a1:public-local-ready','a1:public-beta-ready'].includes(event.type)).length,0);
+ assert.deepEqual([...f.timers.values()].map(t=>t.delay),[750]);
+ f.page('pagehide');assert.equal(f.timers.size,0);
+});
+test('a slow first request retries just once and only a fresh valid response may replay current metrics',async()=>{
+ const late=deferred(),next=deferred(),responses=[late,next];
+ const f=load({fetchImpl:()=>responses.shift().promise});
+ const tick=ms=>[...f.timers.values()].find(t=>t.delay===ms).callback();
+ tick(5000);assert.equal(f.calls[0].options.signal.aborted,true);
+ f.emit('a1:analysis-ready',{metrics,photo:'private'});
+ tick(750);assert.equal(f.calls.length,2);
+ assert.equal(f.calls[1].options.credentials,'omit');
+ assert.equal(f.calls[1].options.cache,'no-store');
+ assert.equal(f.calls[1].options.priority,'high');
+ assert.notEqual(f.calls[1].options.signal,f.calls[0].options.signal);
+ late.resolve(response());await flush();assert.equal(f.window.A1PublicLocal,undefined);
+ const replayed=[];
+ f.document.addEventListener('a1:public-local-ready',()=>f.document.addEventListener('a1:analysis-ready',e=>replayed.push(e.detail)));
+ next.resolve(response({...validPolicy,freeBetaMode:false}));await flush();
+ assert.equal(f.window.A1PublicLocal.mode,'server-public-local');
+ assert.equal(f.window.A1PublicBeta,undefined);assert.equal(f.timers.size,0);
+ assert.equal(JSON.stringify(replayed),JSON.stringify([{metrics}]));
+});
+test('transport retry is bounded, cancelled on exit, and never triggered by a policy refusal or malformed response',async()=>{
+ for(const cause of ['transport','leave','offline','deny','wrong-type','http']){
+  const f=load({
+   globals:{navigator:{onLine:cause!=='offline'}},
+   fetchImpl:async()=>{
+    if(cause==='deny')return response({...validPolicy,localFashionEnabled:false});
+    if(cause==='wrong-type')return response(validPolicy,{headers:{get:()=> 'text/html'}});
+    if(cause==='http')return response(validPolicy,{status:403});
+    throw Error('network');
+   }
+  });
+  await flush();
+  if(cause==='transport'){[...f.timers.values()].find(t=>t.delay===750).callback();await flush();}
+  if(cause==='leave')f.page('pagehide');
+  assert.equal(f.calls.length,cause==='transport'?2:1);
+  assert.equal(f.timers.size,0);
+  assert.equal(f.window.A1PublicLocal,undefined);
+ }
 });
 test('an unavailable policy shows recovery without publishing. Only a newly verified retry restores the current local analysis',async()=>{
  const responses=[async()=>{throw Error('offline');},async()=>response({...validPolicy,billingEnabled:true}),async()=>response({...validPolicy,freeBetaMode:false})];
@@ -136,7 +176,7 @@ test('an unavailable policy shows recovery without publishing. Only a newly veri
  await flush();
  const notice=f.shopping.previous,inline=f.analysis.children[0];
  const [message,retry]=notice.children;
- assert.equal(message.role,'status');assert.match(message.textContent,/다시 시도/);
+ assert.equal(message.role,'status');assert.match(message.textContent,/한 번 더/);
  assert.equal(retry.type,'button');assert.equal(retry.disabled,false);assert.equal(inline.children[1].disabled,false);
  assert.equal(f.window.A1PublicLocal,undefined);assert.equal(f.calls.length,1);
  retry.click();inline.children[1].click();

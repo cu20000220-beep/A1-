@@ -18,6 +18,8 @@
   '상품 사진 · 판매처 이용 범위 확인':'Product image · retailer usage scope reviewed',
   '이 상품 2D 피팅':'Try this product in 2D',
   '아바타 피팅 열기':'Open avatar fitting',
+  '상품 정보를 불러오지 못했습니다. 피팅 버튼을 다시 눌러주세요.':'Could not load the item. Tap the fitting button to retry.',
+  '피팅 다시 시도':'Retry fitting',
   '추천 상품 {count}개':'Recommended products ({count})',
   '이용 승인 상품':'Authorized product listings',
   '이용 승인 상품 · 체형 맞춤 추천':'Authorized listings for your proportions',
@@ -42,7 +44,7 @@
   '사이즈와 착용감은 판매처 자료로 확인하세요.':'Check the seller’s information for size and comfort.',
   '피팅 준비됨':'Ready for 2D fitting',
   '이미지 확인 중':'Checking image',
-  '피팅 준비 중':'Fitting not yet available',
+  '피팅 이용 불가':'Fitting unavailable',
   '이미지를 불러오지 못함':'Image unavailable',
   '상품 특징':'Product details',
   '슬랙스':'Slacks','데님':'Denim','셔츠':'Shirt','티셔츠':'T-shirt','니트·카디건':'Knitwear · cardigan','재킷':'Jacket','코트':'Coat','원피스':'Dress',
@@ -369,22 +371,23 @@
   target.replaceChildren(heading,notice,guide,status,sourceStatus,fallback,imageStatus,retry,excludedStatus,approvedGroup,comparison,officialGroup,outfitGroup,unknown);target.hidden=true;target.dataset.state='idle';
   const fitStatusText={
    waiting:'상품 원본 이미지 확인 중입니다.',
+   retry:'상품 정보를 불러오지 못했습니다. 피팅 버튼을 다시 눌러주세요.',
    available:'상품 원본으로 2D 피팅을 이용할 수 있습니다.',
    'manual-outline':'2D 미리보기 전 옷의 가장자리를 직접 선택해야 합니다.',
    'suggested-outline':'검토한 윤곽을 적용하거나 직접 그려서 2D로 입어 볼 수 있습니다.',
    'rights-unconfirmed':'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.',
    'image-unavailable':'상품사진을 불러오지 못했습니다. 판매처 링크는 계속 사용할 수 있습니다.'
   };
-  function setFitState(note,state){
+  function setFitState(note,state,message=fitStatusText[state]){
    note.dataset.discoveryFitState=state;
    if(compareObserved){
     const entry=[...comparisonCards.values()].find(record=>record.fitNote===note);
     if(entry?.comparedNote)entry.comparedNote.textContent=I.t(fitStatusText[state]);
    }
-   if(!harmonized){note.textContent=I.t(fitStatusText[state]);return;}
+   if(!harmonized){note.textContent=I.t(message);return;}
    note.classList.add('product-discovery-readiness');
-   const labels={waiting:'이미지 확인 중',available:'피팅 준비됨','manual-outline':'윤곽 직접 선택','suggested-outline':'윤곽 선택 가능','rights-unconfirmed':'피팅 준비 중','image-unavailable':'이미지를 불러오지 못함'};
-   note.replaceChildren(node('strong',I.t(labels[state])),node('span',I.t(fitStatusText[state])));
+   const labels={waiting:'이미지 확인 중',retry:'피팅 다시 시도',available:'피팅 준비됨','manual-outline':'윤곽 직접 선택','suggested-outline':'윤곽 선택 가능','rights-unconfirmed':'피팅 이용 불가','image-unavailable':'이미지를 불러오지 못함'};
+   note.replaceChildren(node('strong',I.t(labels[state])),node('span',I.t(message)));
   }
   function appendProductTags(content,product){
    if(!harmonized)return;
@@ -529,7 +532,7 @@
     content.append(details);
    }
    const actions=node('div');actions.className='product-discovery-actions';
-   const current=()=>!disposed&&token===revision&&target.isConnected;
+   const current=()=>!disposed&&token===revision&&article.isConnected;
    actions.append(approvedLink(product,data,token,'productUrl','판매처에서 상품 보기','discoveryApprovedBuy'));
    if(!cardOnly)actions.append(approvedLink(product,data,token,'sourceUrl','출처 상품 페이지','discoveryApprovedSource'));
    const feedback=node('p');feedback.setAttribute('role','status');
@@ -537,10 +540,17 @@
    if(expected){
     const fit=node('button',I.t('이 상품 2D 피팅'));fit.type='button';fit.dataset.discoveryApprovedFit=product.id;
     fit.addEventListener('click',async event=>{
-     if(!event.isTrusted||!current())return;
+     if(!event.isTrusted||!current()||fit.disabled)return;
      const fitting=window.A1CatalogFitting;
-     if(!C.fittingProduct(data,product.id)||!fitting){I.setText(feedback,'상품 정보 또는 이미지 이용 조건이 변경되었습니다. 상품 정보를 다시 불러오세요.');return;}
-     fit.disabled=true;try{await fitting.open(product.id,expected);}finally{if(current())fit.disabled=!C.fittingProduct(data,product.id);}
+     if(!C.fittingProduct(data,product.id)||!fitting){fit.disabled=true;I.setText(feedback,'상품 정보 또는 이미지 이용 조건이 변경되었습니다. 상품 정보를 다시 불러오세요.');return;}
+     fit.disabled=true;I.setText(feedback,'');
+     const failure=await fitting.open(product.id,expected,undefined,{isCurrent:current});
+     if(!current())return;
+     fit.disabled=failure?.retryable===false||!C.fittingProduct(data,product.id);
+     if(failure){
+      I.setText(feedback,failure.retryable?fitStatusText.retry:failure.message);
+      if(!failure.retryable&&approvedSnapshot===data)approvedSnapshot=null;
+     }
     });actions.append(fit);
    }else I.setText(feedback,'상품 원본 이미지의 2D 피팅 이용 권한을 확인하지 못했습니다.');
    content.append(actions,feedback);article.append(image,content);return article;
@@ -680,10 +690,21 @@
      const caption=node('p',product.credit?undefined:I.t(product.authorizationBasis==='supplier-reviewed'?'상품 사진 · 판매처 이용 범위 확인':'실제 상품사진 · 운영자 이용 승인'));caption.className='product-discovery-image-caption';
      if(product.credit)P.appendCredit(caption,product.credit,I);
      const action=node('button',I.t('이 상품 2D 피팅'));action.type='button';action.dataset.discoveryFit=id;action.disabled=true;
+     const current=()=>!disposed&&token===revision&&article.isConnected;
+     const availability=valid=>P.hasSuggestedOutline?.(valid)?'suggested-outline':P.requiresManualOutline(valid)?'manual-outline':'available';
+     function rejectCard(message){
+      action.disabled=true;
+      image.hidden=caption.hidden=true;
+      setFitState(note,'rights-unconfirmed',message);
+      // Do not let the next search resurrect the stale listing from cache.
+      if(snapshot===data)snapshot=null;
+      if(imageManifest===manifest)imageManifest=null;
+     }
      image.addEventListener('load',()=>{
-      if(disposed||token!==revision||!fitting||!image.naturalWidth)return;
+      if(!current()||!fitting||image.hidden||!image.naturalWidth)return;
       const valid=P.fittingProduct(manifest,data,id);
-      setFitState(note,!valid?'rights-unconfirmed':P.hasSuggestedOutline?.(valid)?'suggested-outline':P.requiresManualOutline(valid)?'manual-outline':'available');action.disabled=!valid;
+      if(!valid){rejectCard();return;}
+      setFitState(note,availability(valid));action.disabled=false;
      });
      image.addEventListener('error',()=>{
       if(disposed||token!==revision)return;
@@ -692,12 +713,20 @@
       if(fitting)setFitState(note,'image-unavailable');
      });
      action.addEventListener('click',async event=>{
-      if(!event.isTrusted||disposed||token!==revision)return;
-      if(!P.fittingProduct(manifest,data,id)){action.disabled=true;setFitState(note,'rights-unconfirmed');return;}
+      if(!event.isTrusted||!current()||action.disabled)return;
+      // Place errors next to the pressed button, including the avatar action
+      // above the image attribution. Keep one note per card and comparison.
+      note.setAttribute('role','status');
+      if(action.parentElement.classList.contains('avatar-fit-action'))action.parentElement.after(note);
+      if(!P.fittingProduct(manifest,data,id)){rejectCard();return;}
       if(!window.A1CatalogFitting?.openObserved){setFitState(note,'image-unavailable');return;}
-      action.disabled=true;
-      try{await window.A1CatalogFitting.openObserved(id,fitting,undefined,{preferPortrait:target.id==='avatar-recommendation-results'});}
-      finally{if(!disposed&&token===revision&&image.naturalWidth>0)action.disabled=!P.fittingProduct(manifest,data,id);}
+      action.disabled=true;setFitState(note,'waiting');
+      const failure=await window.A1CatalogFitting.openObserved(id,fitting,undefined,{preferPortrait:target.id==='avatar-recommendation-results',isCurrent:current});
+      if(!current()||image.hidden)return;
+      if(failure?.retryable===false){rejectCard(failure.message);return;}
+      const valid=P.fittingProduct(manifest,data,id);
+      if(!valid){rejectCard();return;}
+      action.disabled=false;setFitState(note,failure?'retry':availability(valid));
      });
      media.append(image,caption);image.src=product.imageUrl;article.prepend(media);
      if(fitting){

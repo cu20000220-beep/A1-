@@ -43,7 +43,6 @@ window.A1I18n.register({
   "전신 사진의 기준점 추정에는 Google MediaPipe의 실제 AI 모델을 사용합니다. 공식 npm 패키지 @mediapipe/pose 0.5.1675469404의 Lite 모델과 실행 파일을 사이트에 포함했습니다.": "Body landmarks in full-length photos are estimated using a real Google MediaPipe AI model. The Lite model and runtime from the official npm package @mediapipe/pose 0.5.1675469404 are included in this site.",
   "Apache-2.0 라이선스": "Apache-2.0 license",
   "출처 및 무결성 기록": "Provenance and integrity record",
-  "AI는 인체 기준점만 추정하며, 상품 추천은 그 결과와 취향·예산을 적용한 규칙 기반 제안입니다. 정확한 신체 치수·건강·옷 사이즈를 판정하지 않습니다.": "AI estimates body landmarks only. Product recommendations are rule-based suggestions using those results, preferences and budget. The service does not determine exact body measurements, health or clothing size.",
   "hero.jpg 원본 사진 ↗": "hero.jpg original photo ↗",
   "woman.jpg 원본 사진 ↗": "woman.jpg original photo ↗",
   "man.jpg 원본 사진 ↗": "man.jpg original photo ↗",
@@ -69,7 +68,6 @@ window.A1I18n.register({
 });
 window.A1I18n.register({
   "모델이 A1 FASHION을 추천하거나, 사진 속 실제 의류와 예시 상품이 동일하다는 의미가 아닙니다. 인물·상표에 관한 별도 권리를 사진 라이선스가 모두 보장하는 것은 아닙니다. A1은 의류를 직접 판매하지 않습니다. 사진 분석·규칙 기반 추천·공식 쇼핑몰 검색은 무료 베타 동안 구독료 없이 이용할 수 있습니다. 회원가입·로그인은": "The models do not endorse A1 FASHION, and clothing in a photo is not necessarily an example product. A photo licence does not guarantee all separate rights relating to people or trademarks. A1 does not sell clothing. Photo analysis, rule-based advice and official retailer searches have no subscription fee during the free beta. Registration and sign-in are available on the",
-  "사진의 AI 기준점 분석은 기기 안에서 실행하며 원본 사진·파일명·전체 기준점을 서버로 보내지 않습니다. Preview 연구실과 사진 피팅은 브라우저 메모리에서만 처리합니다. 분석 비율을 추천에 적용하려면 별도로 동의해야 합니다. 로컬 2D 배치는 AI 의류 합성이 아닙니다.": "AI landmark analysis runs on your device. Original photos, filenames and full landmarks are not sent to a server. The Preview lab and photo preview use browser memory only. Applying analysis ratios to recommendations requires separate consent. Local 2D placement is not AI garment synthesis.",
   "3D 인체 및 범용 얼굴 스캔": "3D body and generic scan head",
   "인체는 MakeHuman hm08 CC0 메시입니다. 범용 머리는": "The body is the MakeHuman hm08 CC0 mesh. The generic head is",
   "원문 라이선스": "Original licence",
@@ -86,4 +84,19 @@ window.A1I18n.register({
   "GlobeTeeBlack.jpg · 검정 티셔츠": "GlobeTeeBlack.jpg · black T-shirt",
   "GlobeTeeRoyal.jpg · 파란 티셔츠": "GlobeTeeRoyal.jpg · blue T-shirt",
   "원본 파일은 변경 없이 복사했습니다. 2D 미리보기에서 이용자가 조절한 윤곽·배치·크기 변화는 기기 안에서만 처리합니다. 사진 속 의류의 촬영 사이즈와 현재 판매 상품의 치수·재단 일치는 확인되지 않았습니다. 상품 카드에 표시된 사이즈는 구매 링크의 옵션이며 사진에서 측정한 값이 아닙니다.": "Original files were copied without changes. User adjustments to outline, placement and scale in the 2D preview are processed only on-device. The photographed size and its agreement with the current product dimensions or cut are unconfirmed. Card sizes identify purchase-link options; they are not measurements from a photograph."
+});
+
+window.A1I18n.register({
+  "스타일 참고 사진": "Style reference photos",
+  "직접 선택한 사진은 기기 안에서 분석합니다. 원본 사진, 파일명, 전체 인체 기준점을 서버로 보내지 않습니다. 추천에 체형 비율을 적용하려면 별도 동의가 필요합니다.": "Photo analysis runs on your device. A1 does not send the original photo, file name or full set of body landmarks to a server. Applying your proportions to recommendations requires separate consent.",
+  "상품 추천은 취향과 예산을 바탕으로 하며, 동의한 경우 사진에서 추정한 체형 비율도 참고합니다. 사진으로 건강 상태나 정확한 신체 치수, 의류 사이즈를 판정하지 않습니다.": "Recommendations use rules based on your preferences and budget. With your consent, they also consider proportions estimated from your photo. A1 does not assess health or determine exact measurements or clothing size from a photo.",
+  "가상 피팅 이미지와 원단 표현": "Virtual try-on images and fabric rendering",
+  "A1 FASHION은 스튜디오 모델 A·B와 위 두 상품 사진을 참고해 ChatGPT로 정면 착용 예시 네 장을 미리 만들었습니다. 지구본 도안은 Nohat이, 원안은 Paullusmagnus가 제작했습니다.": "A1 FASHION used ChatGPT to prepare four front views of studio models A and B wearing the two shirts shown above. Nohat created the globe design based on the original by Paullusmagnus.",
+  "내 사진으로 2D 피팅을 선택하면 얼굴을 제외한 사진에 상품 이미지를 겹쳐 표시합니다. 아바타 실시간 피팅에서는 미리 만든 착용 예시에 체형 비율과 상품 원본의 가슴 도안을 반영합니다. 기기 안에서 AI가 옷의 주름과 음영을 생성하며, 기본 인물과 자세는 유지됩니다. 실제 색감과 착용감은 다를 수 있습니다.": "The 2D photo preview overlays the product image on your cropped photo with your face excluded. Real-time avatar fitting applies your proportions and the original chest print to a prepared studio view. On-device AI generates folds and shading while keeping the studio model and pose. Actual color and fit may vary.",
+  "원단 생성 모델은 네 장의 착용 예시에서 인물과 도안을 제외한 옷감 부분의 밝기 분포를 학습했습니다. 이용자의 사진과 신체 정보는 학습에 사용하지 않습니다.": "The fabric model learned from brightness patterns in fabric areas of the four studio views, excluding people and prints. A1 does not train the model on your photos or body information.",
+  "상품 원본 사진과 도안, 착용 예시, 원단 표현 및 모델 계수": "Original product photos and design, try-on examples, fabric renderings and model weights",
+  "사진별 출처와 변경 내역 보기": "View sources and changes for each image (Korean)",
+  "기기 내 가상 피팅": "On-device virtual try-on",
+  "사진 속 어깨부터 발목까지의 기준점으로 체형 비율을 추정합니다. 얼굴은 체형 계산에 사용하지 않습니다. 미리보기에서 얼굴이 완전히 제외됐는지 확인해 주세요. 얼굴이 보이면 잘라낼 범위를 조절한 뒤 확인할 수 있습니다.": "A1 estimates your proportions from body landmarks between your shoulders and ankles. Your face is excluded from these calculations. Check that the preview excludes your entire face. If it is still visible, adjust the crop before confirming.",
+  "체형 비율 사용과 상품 피팅에 각각 동의하면 선택한 가상 인물에 비율을 적용해 옷을 입혀 볼 수 있습니다. 실시간 피팅의 원단 주름과 음영은 기기에서 생성합니다. 이 과정에서 사진이나 체형 정보를 외부로 보내거나 모델 학습에 사용하지 않습니다. ‘사진·분석 결과 지우기’를 누르면 현재 사진과 분석 결과, 피팅 미리보기가 삭제됩니다.": "After you consent to using your proportions and separately approve fitting the item, you can try it on a studio model adjusted to those proportions. Your device generates fabric folds and shading in real time. During fitting, A1 does not send your photos or body information off your device or use them for training. Clearing your photo and analysis also clears the fitting preview."
 });

@@ -18,6 +18,7 @@ async function run(browser) {
     isMobile: true, hasTouch: true, locale: 'ko-KR', serviceWorkers: 'block'
   });
   const errors = [], requests = [];
+  let catalogUnavailable = false;
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname;
     requests.push(p);
@@ -28,6 +29,9 @@ async function run(browser) {
     if (p === '/api/policy') return route.fulfill({ json: {
       localFashionEnabled: true, freeBetaMode: false, billingEnabled: false, accountRequiredForSaving: true
     } });
+    if (catalogUnavailable && ['/assets/observed-products.json', '/assets/approved-products.json'].includes(p)) {
+      return route.fulfill({status:503,body:'temporary failure'});
+    }
     if (p.endsWith('.html')) return route.fulfill({ status: 308, headers: { Location: p.slice(0, -5) } });
     const file = path.resolve(root, p === '/' ? 'index.html' : p.slice(1) + (path.extname(p) ? '' : '.html'));
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) {
@@ -87,6 +91,15 @@ async function run(browser) {
     assert.equal(await model.inputValue(), 'female');
     assert.equal(await studio.locator('[data-quick-model=female]').getAttribute('aria-pressed'), 'true');
     assert.ok(await thumb.evaluate(c => c.width > 1 && c.height > 1));
+    catalogUnavailable = true;
+    await studio.locator('[data-quick-color=black]').tap();
+    const failure = studio.getByText(/원하는 색상을 다시/);
+    await failure.waitFor();
+    assert.ok(await failure.evaluate(el => el.getBoundingClientRect().top < innerHeight));
+    catalogUnavailable = false;
+    await studio.locator('[data-quick-color=black]').tap();
+    await $('#avatar-recommendation-results [data-discovery-fit]:enabled').waitFor();
+    assert.ok(await failure.isHidden());
     await $('#shopping-query').fill('파랑 반팔 티셔츠 XL');
     await $('#shopping-search-form [type=submit]').click();
     await $('#shopping-discovery [data-discovery-fit="' + royal.id + '"]').click();
@@ -191,9 +204,24 @@ async function run(browser) {
       await $('#lab-generated-canvas[data-generation=local]').waitFor();
       assert.equal(await result.getAttribute('data-product-id'), id);
       assert.equal(await result.locator('[data-result-catalog-buy]').getAttribute('href'), item.productUrl);
-      if (color === 'black') await $('#lab-change-style').tap();
+      if (color === 'black') {
+        await $('#lab-garment-outline-redraw').tap();
+        await cleared();
+        assert.ok(!await consent.isChecked());
+        await $('#lab-garment-photo-preview').tap({position:{x:40,y:65}});
+        await $('#lab-garment-outline-restore').tap();
+        await $('#lab-garment-outline-suggested').tap();
+        assert.ok(await direct.isVisible() && await direct.isDisabled());
+        assert.ok(!await consent.isChecked() && await result.isHidden());
+        await consent.check();
+        await direct.tap();
+        await $('#lab-generated-canvas[data-generation=local]').waitFor();
+        assert.equal(await result.getAttribute('data-product-id'), id);
+        await $('#lab-change-style').tap();
+      }
     }
     await consent.uncheck();
+    assert.match(await $('#lab-local-photo-status').innerText(), /동의를 해제/);
     assert.ok(await direct.isDisabled());
     await cleared();
     assert.ok(await result.isHidden());

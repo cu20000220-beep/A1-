@@ -32,7 +32,7 @@
   '선택한 신체 비율을 반영했습니다. 상의를 바꿔 핏을 비교해보세요.': 'The selected body proportions are applied. Change the top to compare how it fits.',
   '3D 아바타를 준비하고 있습니다.': 'Preparing the 3D avatar.',
   '내 체형으로 의류 추천과 가상 피팅': 'Clothing recommendations and fitting for my proportions',
-  '이용 허락이 확인된 상품은 기본 가상 인물이나 분석한 사진에 원본 이미지로 2D 피팅할 수 있습니다.': 'Items with confirmed image permission can be fitted in 2D on a default studio character or an analyzed photo.',
+  '내 체형에 맞춘 아바타에 검정·파랑 티셔츠를 입혀 보세요. 주름과 음영이 바뀌는 2D 미리보기입니다.': 'Try black and blue T-shirts on an avatar adjusted to your proportions. This 2D preview lets you change the folds and shading.',
   '분석 결과로 옷 찾기': 'Find clothes from my analysis',
   '내 체형 추정과 옷 찾기': 'My body-shape estimate and clothing search',
   '참고 모델·추천용 비율': 'Proportions for reference models and recommendations',
@@ -58,7 +58,7 @@
  });
  if(workbench){
   I.setText(workbench.querySelector('#main-fitting-title'),'내 체형으로 의류 추천과 가상 피팅');
-  I.setText(workbench.querySelector('#main-fitting-intro'),'이용 허락이 확인된 상품은 기본 가상 인물이나 분석한 사진에 원본 이미지로 2D 피팅할 수 있습니다.');
+  I.setText(workbench.querySelector('#main-fitting-intro'),'내 체형에 맞춘 아바타에 검정·파랑 티셔츠를 입혀 보세요. 주름과 음영이 바뀌는 2D 미리보기입니다.');
  }
  I.setText(button, '내 체형으로 3D 피팅하기');
  const label = document.createElement('label'); label.className = 'avatar-reference-consent';
@@ -293,6 +293,8 @@
    '검정 티셔츠':'Black T-shirt','파랑 티셔츠':'Blue T-shirt',
    '판매처의 예시 옵션입니다. 실제 사이즈는 상품 실측표에서 확인하세요.':'Example listing options. Check the retailer’s measurements for your size.',
    '다른 옷 검색하기':'Search for other clothes',
+   '상품을 찾고 있습니다.':'Searching for the item.',
+   '상품 정보를 불러오지 못했습니다. 원하는 색상을 다시 눌러 주세요.':'Could not load the item. Tap your preferred color again to retry.',
    '모델 다시 불러오기':'Reload model'
   });
   const panel=element('section'),title=element('h3','내 아바타에 입혀 보기');
@@ -319,6 +321,12 @@
   const retry=element('button','모델 다시 불러오기');retry.type='button';
   retry.addEventListener('click',()=>portraitRetry.click());
   const feedback=element('p');feedback.setAttribute('role','status');
+  const searchNotice=element('p');searchNotice.setAttribute('role','status');searchNotice.hidden=true;
+  let searchRevision=0;
+  function cancelNotice(){
+   searchRevision++;searchNotice.hidden=true;
+  }
+  size.addEventListener('change',cancelNotice);
   const searches=['검정','파랑'].map((color,i)=>{
    const item=element('button',color+' 티셔츠');
    item.type='button';item.dataset.quickColor=i?'blue':'black';
@@ -327,7 +335,14 @@
     if(!event.isTrusted||panel.hidden||!portraitResult||item.disabled)return;
     // Older exclusions from “more” must not suppress the first match.
     seenAvatarUrls.clear();
+    const request=++searchRevision;
+    I.setText(searchNotice,'상품을 찾고 있습니다.');searchNotice.hidden=false;
     const found=await conversation.ask(color+' 반팔 티셔츠 '+size.value,{fresh:true});
+    if(request!==searchRevision)return;
+    // On mobile the conversation's error and retry button can be several
+    // screens below the color picker. Keep a local recovery path in view.
+    searchNotice.hidden=found||target.hidden||target.dataset.state!=='error';
+    if(!searchNotice.hidden)I.setText(searchNotice,'상품 정보를 불러오지 못했습니다. 원하는 색상을 다시 눌러 주세요.');
     if(!found||panel.hidden||target.hidden)return;
     const card=target.querySelector('[data-discovery-id]')||target;
     card.setAttribute('tabindex','-1');card.focus({preventScroll:true});
@@ -343,8 +358,8 @@
   const note=element('p','판매처의 예시 옵션입니다. 실제 사이즈는 상품 실측표에서 확인하세요.');
   const other=element('button','다른 옷 검색하기');
   other.className='quick-other';other.type='button';other.setAttribute('aria-controls',chatTarget.id);
-  other.addEventListener('click',()=>reveal(chatTarget));
-  panel.append(title,body,note,feedback,retry,other);
+  other.addEventListener('click',()=>{cancelNotice();reveal(chatTarget);});
+  panel.append(title,body,searchNotice,note,feedback,retry,other);
   // The analysis canvas and full-size portrait load asynchronously. Keeping
   // the controls above them avoids a large scroll jump in mobile WebKit.
   estimatedMount.before(panel);
@@ -352,6 +367,7 @@
    panel.hidden=personal.hidden||portrait.hidden||!consent.checked||!studioConsent?.checked||
     !valid(metrics)||document.querySelector('#ai-clean-canvas')?.dataset.referenceMode!=='ai';
    const ready=!panel.hidden&&portrait.dataset.state==='ready'&&portraitResult?.canvas;
+   if(!ready)cancelNotice();
    for(const button of switches)button.setAttribute('aria-pressed',String(button.dataset.quickModel===portraitSelect.value));
    for(const button of searches)button.disabled=!ready;
    feedback.hidden=panel.hidden||Boolean(ready);retry.hidden=panel.hidden||portrait.dataset.state!=='error';

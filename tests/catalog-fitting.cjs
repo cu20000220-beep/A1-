@@ -57,6 +57,7 @@ test('studio fits authorized observed items regardless of stock and clears selec
   setTimeout, clearTimeout, fetch: async (url, options) => {
    assert.ok(Object.hasOwn(snapshots, url));
    assert.equal(options.credentials, 'omit');
+   if (snapshots[url] === null) return new Response('', { status: 503 });
    return new Response(JSON.stringify(snapshots[url]), { headers: { 'content-type': 'application/json' } });
   }
  });
@@ -88,8 +89,29 @@ test('studio fits authorized observed items regardless of stock and clears selec
   assert.equal(fitting.current().expiresAt, manifest.authorization.validUntil);
 
   listing.checkedAt = now - 1000;
+  const expected = fitting.current();
+  const mismatch = await fitting.openObserved(image.id, { ...expected, productUrl: 'https://different.example.test/p/1' });
+  assert.equal(mismatch.retryable, false);
+  assert.match(mismatch.message, /옵션 또는 원본/);
+  assert.equal(fitting.current(), null);
+  snapshots['/assets/product-images.json'] = null;
+  const retry = await fitting.openObserved(image.id, expected);
+  assert.equal(retry.retryable, true);
+  assert.equal(retry.message, status.textContent);
+  assert.equal(fitting.current(), null);
+  snapshots['/assets/product-images.json'] = manifest;
+  await fitting.openObserved(image.id, expected);
+  assert.equal(fitting.current().id, image.id);
+  assert.equal(status.textContent, '');
+  snapshots['/assets/product-images.json'] = { ...manifest, authorization: { ...manifest.authorization, local2DFitting: false } };
+  const revoked = await fitting.openObserved(image.id, expected);
+  assert.equal(revoked.retryable, false);
+  assert.match(revoked.message, /권한/);
+  assert.equal(fitting.current(), null);
   snapshots['/assets/product-images.json'] = { version: 1, authorization: null, products: [] };
-  await fitting.openObserved(image.id);
+  const denied = await fitting.openObserved(image.id, expected);
+  assert.equal(denied.retryable, false);
+  assert.equal(denied.message, status.textContent);
   assert.equal(fitting.current(), null);
   assert.match(status.textContent, /권한/);
  } finally {
@@ -198,6 +220,35 @@ test('a newer explicit choice wins when the old handoff retry has not finished',
  assert.equal(f.query('#catalog-fitting-retry').hidden,true);
  assert.deepEqual(f.selected,[f.alternate]);
  f.controller.clear();
+});
+
+test('a stale discovery card cannot publish errors after newer selections or replacement results',async(t)=>{
+ for(const selectAnother of [false,true]){
+  const f=handoffFixture({studio:true,blockRetry:true});t.after(()=>f.controller.clear());
+  await waitUntil(()=>f.query('#catalog-fitting-retry')?.hidden===false);
+  let attached=true;
+  const old=f.controller.openObserved(f.id,{...f.exact,color:'changed'},undefined,{isCurrent:()=>attached});
+  await waitUntil(()=>f.calls()===2);
+  if(selectAnother)await f.controller.openObserved(f.alternate);
+  else attached=false;
+  f.release();
+  assert.equal(await old,undefined);
+  assert.equal(f.query('#catalog-fitting-status').textContent,'');
+  assert.equal(f.controller.current()?.id,selectAnother?f.alternate:undefined);
+  assert.deepEqual(f.selected,selectAnother?[f.alternate]:[]);
+ }
+});
+
+test('replacing search results while opening the studio cancels the pending card selection',async(t)=>{
+ const f=handoffFixture({studio:true});t.after(()=>f.controller.clear());
+ await waitUntil(()=>f.query('#catalog-fitting-retry')?.hidden===false);
+ let attached=true;
+ f.window.A1StudioPhotoFitting={snapshot:()=>({state:'idle'}),async open(){attached=false;return true;}};
+ await f.controller.openObserved(f.id,f.exact,undefined,{isCurrent:()=>attached});
+ assert.equal(attached,false);
+ assert.equal(f.controller.current(),null);
+ assert.deepEqual(f.selected,[]);
+ assert.equal(f.query('#catalog-fitting-status').textContent,'');
 });
 
 for(const studio of [false,true]){

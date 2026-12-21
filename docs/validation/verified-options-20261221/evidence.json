@@ -1,0 +1,174 @@
+{
+  "baseCommit": "d1fe556820a761ccea2627c719d593b601d191ea",
+  "reviewDateKst": "2026-12-21",
+  "matchedAt": "2026-12-21T11:38:02.217Z",
+  "scope": "Four existing Wikimedia Store variants. Each timestamp records the later of the product JSON and selected variant responses. Product review deadlines remain unchanged.",
+  "limitations": "Canvas is the seller's vendor and structured brand label. Manufacturer identity was not independently verified. The linked Anvil 980 (2019) chart is a historical reference. No current garment measurements, delivery, duties, or checkout totals were verified.",
+  "comparison": "The current seller images and Commons originals show a corresponding front globe design and base color. Draping, print scale and shade may differ. Photo size and reverse side are unconfirmed. No seller images are bundled.",
+  "families": [
+    {
+      "familyId": "wikimedia-144573623",
+      "name": "Globe black t-shirt (Unisex)",
+      "vendor": "Canvas",
+      "sellerColor": "black",
+      "material": "100% Cotton",
+      "historicalChartLink": "https://cdn.shopify.com/s/files/1/0160/7500/files/Anvil_Size_Guide_2019.pdf?v=1598542444",
+      "product": {
+        "url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:35.348Z",
+        "responseDate": "2026-12-21T11:33:35.000Z",
+        "responseSha256": "8cd62ca303fd5b1795c9f69e669cbaf11a2d2e9f50fb5b8266b5634f1793606a"
+      },
+      "sellerFrontForComparison": {
+        "url": "https://cdn.shopify.com/s/files/1/0160/7500/files/GlobeBlack__1.jpg?v=1690222910",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:35:21.885Z",
+        "responseDate": "2026-12-21T11:35:21.000Z",
+        "responseSha256": "aaf216662d4facd859db84a996ba6f8c1396b79c6276eb450640886f521d13fd"
+      },
+      "commons": {
+        "url": "https://commons.wikimedia.org/wiki/File:GlobeTeeBlack.jpg",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:45.848Z",
+        "responseDate": "2026-12-21T11:33:45.000Z",
+        "responseSha256": "146042b25ae9150453f800a4f86662802b353e84bc70f806b24618e012880af6"
+      },
+      "original": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/GlobeTeeBlack.jpg",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:40.834Z",
+        "responseDate": "2026-12-21T11:33:40.000Z",
+        "responseSha256": "fd63407ff8149728f192d2a9222d61163db58207c89598e8edf38bf339d47bd6",
+        "width": 402,
+        "height": 388,
+        "bytes": 29239,
+        "author": "Daniel Furon under contract for the Wikimedia Foundation",
+        "year": 2013,
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+      }
+    },
+    {
+      "familyId": "wikimedia-93069306",
+      "name": "Globe royal t-shirt (unisex)",
+      "vendor": "Canvas",
+      "sellerColor": "true royal",
+      "material": "100% Cotton",
+      "historicalChartLink": "https://cdn.shopify.com/s/files/1/0160/7500/files/Anvil_Size_Guide_2019.pdf?v=1598542444",
+      "product": {
+        "url": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages.js",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:56.059Z",
+        "responseDate": "2026-12-21T11:33:55.000Z",
+        "responseSha256": "b00e239e5110b7e2ac18daeaba8f2ea5de03163101db0eb60da09d8168abd540"
+      },
+      "sellerFrontForComparison": {
+        "url": "https://cdn.shopify.com/s/files/1/0160/7500/files/GlobeRoyal__1_2.jpg?v=1690388632",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:35:28.017Z",
+        "responseDate": "2026-12-21T11:35:27.000Z",
+        "responseSha256": "74b085e30b1afe69331b00fd66fb009f310e016d3200a4f994423345c294733a"
+      },
+      "commons": {
+        "url": "https://commons.wikimedia.org/wiki/File:GlobeTeeRoyal.jpg",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:34:04.997Z",
+        "responseDate": "2026-12-21T11:34:04.000Z",
+        "responseSha256": "bc4e284be23e3f096805f935e7e5c4a690ca086dd475fbf72a6b88b5dbe0fb88"
+      },
+      "original": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/GlobeTeeRoyal.jpg",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:34:01.386Z",
+        "responseDate": "2026-12-21T11:34:01.000Z",
+        "responseSha256": "95e3e76b512d683d32ac1d00bb291bf157bcca678bfab56048768384c93c0ca7",
+        "width": 366,
+        "height": 402,
+        "bytes": 40359,
+        "author": "Daniel Furon under contract for the Wikimedia Foundation",
+        "year": 2012,
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+      }
+    }
+  ],
+  "sellerObservations": [
+    {
+      "id": "wikimedia-144573623-330289195",
+      "checkedAt": "2026-12-21T11:33:35.348Z",
+      "variant": {
+        "url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289195",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:28.548Z",
+        "responseDate": "2026-12-21T11:33:27.000Z",
+        "responseSha256": "30e7c82ffa9817b651213304e8f050f00ead3e3bc6ca2ea8525706489f718cfb"
+      },
+      "selectedSize": "Medium",
+      "sku": "76647-21-M",
+      "available": true,
+      "priceUsdCents": 2600,
+      "compareAtPrice": null,
+      "structuredBrand": "Canvas",
+      "structuredAvailability": "http://schema.org/InStock",
+      "productValidUntil": "2027-01-02T10:58:41.386Z"
+    },
+    {
+      "id": "wikimedia-144573623-330289201",
+      "checkedAt": "2026-12-21T11:33:49.232Z",
+      "variant": {
+        "url": "https://store.wikimedia.org/products/black-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=330289201",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:49.232Z",
+        "responseDate": "2026-12-21T11:33:48.000Z",
+        "responseSha256": "4e7ab1ca68b1ca4eed2325698e6a1201e766203a96ac3f72f33a3f805b5ed903"
+      },
+      "selectedSize": "X-Large",
+      "sku": "76647-21-XL",
+      "available": true,
+      "priceUsdCents": 2600,
+      "compareAtPrice": null,
+      "structuredBrand": "Canvas",
+      "structuredAvailability": "http://schema.org/InStock",
+      "productValidUntil": "2027-01-02T10:58:41.386Z"
+    },
+    {
+      "id": "wikimedia-93069306-217722762",
+      "checkedAt": "2026-12-21T11:33:56.059Z",
+      "variant": {
+        "url": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722762",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:33:52.641Z",
+        "responseDate": "2026-12-21T11:33:52.000Z",
+        "responseSha256": "5162b73a0109a2cc2c3b2a4ffd24f1ff2f3a8d0494a716598e3f7f578be6f1b5"
+      },
+      "selectedSize": "Medium",
+      "sku": "76647-30-M",
+      "available": true,
+      "priceUsdCents": 2600,
+      "compareAtPrice": null,
+      "structuredBrand": "Canvas",
+      "structuredAvailability": "http://schema.org/InStock",
+      "productValidUntil": "2027-01-02T10:57:48.000Z"
+    },
+    {
+      "id": "wikimedia-93069306-217722766",
+      "checkedAt": "2026-12-21T11:34:08.967Z",
+      "variant": {
+        "url": "https://store.wikimedia.org/products/royal-wikipedia-globe-t-shirt-with-wikipedia-written-in-multiple-languages?variant=217722766",
+        "httpStatus": 200,
+        "checkedAt": "2026-12-21T11:34:08.967Z",
+        "responseDate": "2026-12-21T11:34:08.000Z",
+        "responseSha256": "9a98b0419b9c8ffdaa6fc87105348135214959d3db8ecf616da9e1475f5ed020"
+      },
+      "selectedSize": "X-Large",
+      "sku": "76647-30-XL",
+      "available": true,
+      "priceUsdCents": 2600,
+      "compareAtPrice": null,
+      "structuredBrand": "Canvas",
+      "structuredAvailability": "http://schema.org/InStock",
+      "productValidUntil": "2027-01-02T10:57:48.000Z"
+    }
+  ]
+}

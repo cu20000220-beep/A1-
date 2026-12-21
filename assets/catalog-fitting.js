@@ -65,21 +65,23 @@
   if(remaining>0){timer=setTimeout(checkExpiry,Math.min(2147483647,remaining));return;}
   clear();failure(Error('expired'));
  }
- async function showProduct(product,id,token,kind='approved',outfit=null,handoff=null,preferPortrait=false){
-  if(token!==revision)return;
+ async function showProduct(product,id,token,kind='approved',outfit=null,handoff=null,{preferPortrait=false,isCurrent=()=>true}={}){
+  // Search results can be replaced while the studio or template loads.
+  const live=()=>token===revision&&isCurrent();
+  if(!live())return;
   // The public item ID and a digest of its public variant/image fields survive navigation.
   if(window.A1StudioPhotoFitting){
    if(window.A1StudioPhotoFitting.snapshot().state!=='ready'&&!await window.A1StudioPhotoFitting.open('fitting'))return;
-   if(token!==revision)return;
+   if(!live())return;
   }else if(!document.querySelector('#ai-form')){
    if(outfit)throw Error('outfit');
    const fragment=await fragmentFor(kind,product);
-   if(token===revision)location.assign('/'+fragment);
+   if(live())location.assign('/'+fragment);
    return;
   }
   if(!document.querySelector('#lab-root')){
    if(!window.A1LabTemplates)throw Error('catalog');
-   const template=await window.A1LabTemplates.load('product');if(token!==revision)return;
+   const template=await window.A1LabTemplates.load('product');if(!live())return;
    if(!document.querySelector('#lab-root')){
     const lab=document.importNode(template,true);
     lab.querySelector('#ai-studio')?.remove();
@@ -88,7 +90,7 @@
     else document.querySelector('#ai-studio').after(lab);
    }
   }
-  if(token!==revision)return;window.A1LabTemplates.initialize('product',document.querySelector('#lab-root'));
+  if(!live())return;window.A1LabTemplates.initialize('product',document.querySelector('#lab-root'));
   const now=Date.now();
   if(outfit?outfit.some(item=>item.expiresAt<=now):product.expiresAt<=now)throw Error('expired');
   if(outfit)selectedOutfit=Object.freeze(outfit.map(item=>Object.freeze({...item})));
@@ -158,21 +160,26 @@
    }
    forgetHandoff();
   }
-  status(reasons[error.message]||'선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.');
+  // Keep global feedback for handoffs. A card that is several screens away
+  // can also present the localized reason beside its own action.
+  const blocked=Object.hasOwn(reasons,error.message);
+  const message=blocked?reasons[error.message]:'선택한 상품을 준비하지 못했습니다. 다시 선택해주세요.';
+  status(message);
+  return {message,retryable:!blocked};
  }
- async function open(id,expected,handoff){
+ async function open(id,expected,handoff,{isCurrent=()=>true}={}){
   if(typeof id!=='string'||! /^[A-Za-z0-9_.:-]{1,160}$/.test(id))return;
   beginSelection(handoff);const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
    const snapshot=await publicJson('/assets/approved-products.json',active),listing=C.validateSnapshot(snapshot).find(p=>p.id===id);
    if(!listing)throw Error('missing');
    const product=C.fittingProduct(snapshot,id);if(!product)throw Error('rights');
-   await requireListing(product,expected);if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
-   await showProduct(product,id,token,'approved',null,handoff);
-  }catch(error){if(token===revision)failure(error,handoff);}
+   await requireListing(product,expected);if(token!==revision||!isCurrent())return;if(active.signal.aborted)throw Error('catalog_unavailable');
+   await showProduct(product,id,token,'approved',null,handoff,{isCurrent});
+  }catch(error){if(token===revision&&isCurrent())return failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }
- async function openObserved(id,expected,handoff,{preferPortrait=false}={}){
+ async function openObserved(id,expected,handoff,{preferPortrait=false,isCurrent=()=>true}={}){
   if(typeof id!=='string'||!/^[A-Za-z0-9_.:-]{1,160}$/.test(id))return;
   beginSelection(handoff);const token=revision;controller=new AbortController();const active=controller,deadline=setTimeout(()=>active.abort(),10000);
   try{
@@ -182,12 +189,16 @@
    if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
    const observation=D.validateSnapshot(observations).find(row=>row.id===id);
    if(!observation)throw Error('missing');
-   try{P.validateManifest(images,observations);}catch(error){if(error.message==='product_image_authorization_expired')throw Error('expired');throw error;}
+   try{P.validateManifest(images,observations);}catch(error){
+    if(error.message==='product_image_authorization_expired')throw Error('expired');
+    if(error.message==='product_image_identity')throw Error('changed');
+    throw Error('rights');
+   }
    const product=P.fittingProduct(images,observations,id);if(!product)throw Error('rights');
-   await requireListing(product,expected);if(token!==revision)return;if(active.signal.aborted)throw Error('catalog_unavailable');
+   await requireListing(product,expected);if(token!==revision||!isCurrent())return;if(active.signal.aborted)throw Error('catalog_unavailable');
    selectedObservation=observations;selectedImages=images;
-   await showProduct(product,id,token,'observed',null,handoff,preferPortrait);
-  }catch(error){if(token===revision)failure(error,handoff);}
+   await showProduct(product,id,token,'observed',null,handoff,{preferPortrait,isCurrent});
+  }catch(error){if(token===revision&&isCurrent())return failure(error,handoff);}
   finally{clearTimeout(deadline);}
  }
  async function openOutfit(ids,expected){

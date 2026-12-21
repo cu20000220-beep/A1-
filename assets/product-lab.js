@@ -376,6 +376,7 @@ function initializeProductLab(){
  const consentCopy=node('span'),beforeCopy=node('span'),fitTargetLabel=node('label');
  const fitTarget=node('select'),targetTitle=node('span'),targetNote=node('p');
  const photoConsentText='얼굴을 제외한 내 사진과 선택한 의류 사진을 이 기기 안에서 겹쳐 보는 데 동의합니다. 외부로 전송하지 않습니다.';
+ const withdrawnText='피팅 동의를 해제해 착용 결과를 지웠습니다.';
  const photoResultText='실제 의류 사진 로컬 2D 미리보기 · AI 착용 합성 아님';
  const sampleResultText='공개 예시 사진 · 미리 정한 위치에 겹쳐 본 2D 피팅';
  const portraitResultText='MODEL A/B 가상 인물 · 원본 의류 2D 미리보기';
@@ -413,6 +414,8 @@ function initializeProductLab(){
   '옷의 가장자리를 따라 점을 찍고 의류 영역 적용을 누르세요. 얼굴·손·배경은 영역에서 제외하세요. 키보드는 방향키로 이동하고 Enter로 점을 찍습니다.':'Mark the garment outline, then apply the selection. Leave out faces, hands and background. Use arrow keys to move and Enter to add a point with the keyboard.',
   '의류 영역 적용':'Apply garment selection',
   '검토한 윤곽 적용':'Apply reviewed outline',
+  '검토한 윤곽으로 복원':'Restore reviewed outline',
+  [withdrawnText]:'Fitting permission was withdrawn and the try-on result was cleared.',
   '표시된 윤곽을 확인하고 적용하세요. 직접 그리려면 옷의 가장자리를 따라 점을 찍으세요.':'Check the outline and apply it, or mark points along the garment edge to draw your own.',
   '상품 사진에서 어깨와 소매 위치를 찾고 있습니다.':'Finding shoulders and sleeves in the product photo.',
   '자세를 반영한 2D 피팅 · 소매와 몸통을 맞췄습니다.':'Pose-aligned 2D fitting · sleeves and torso adjusted.',
@@ -440,10 +443,12 @@ function initializeProductLab(){
  const applyOutline=node('button'),undoOutline=node('button'),redrawOutline=node('button'),useSuggestion=node('button');
  useSuggestion.type='button';useSuggestion.id='lab-garment-outline-suggested';useSuggestion.hidden=true;
  useSuggestion.className='dark-button';I.setText(useSuggestion,'검토한 윤곽 적용');
+ const restoreOutline=node('button');restoreOutline.type='button';restoreOutline.hidden=true;
+ restoreOutline.id='lab-garment-outline-restore';I.setText(restoreOutline,'검토한 윤곽으로 복원');
  for(const [button,id,label] of [[applyOutline,'apply','의류 영역 적용'],[undoOutline,'undo','마지막 점 취소'],[redrawOutline,'redraw','의류 영역 다시 선택']]){
   button.type='button';button.id='lab-garment-outline-'+id;I.setText(button,label);
  }
- outlinePanel.append(outlineHint,useSuggestion,applyOutline,undoOutline,redrawOutline);
+ outlinePanel.append(outlineHint,useSuggestion,applyOutline,undoOutline,restoreOutline,redrawOutline);
  $('#lab-garment-photo-figure').append(outlinePanel);
  // Exterior contour reviewed against the exact Wikimedia reference bytes. Coordinates
  // leave the original RGB values and the interior logo intact.
@@ -451,7 +456,7 @@ function initializeProductLab(){
   [235,6],[288,24],[324,52],[386,83],[394,90],[361,142],[354,159],[336,152],[328,144],[318,140],[308,144],
   [288,248],[274,362],[242,359],[200,345],[196,363],[164,366],[118,377],[111,307],[96,215],[84,163],[80,158],
   [71,173],[64,180],[56,182],[42,170],[5,121],[52,85],[97,37],[141,15],[160,22],[195,24],[217,19]
- ];
+ ].map(([x,y])=>({x:x/402,y:y/388}));
  const reviewedFlatLay=product=>window.A1ProductImages?.hasReviewedOutline?.(product)===true;
  // Hand-traced separately on GlobeTeeRoyal.jpg, including its folded hem.
  // The guide is drawn on the preview only. Crop the verified original only
@@ -465,6 +470,11 @@ function initializeProductLab(){
   [86,124],[65,134],[18,81],[28,72],[41,64],[76,36],[99,22],[116,16],[137,10]
  ].map(([x,y])=>({x:x/366,y:y/402}));
  const suggestedFlatLay=product=>window.A1ProductImages?.hasSuggestedOutline?.(product)===true;
+ // Keep the two guides bound to their own verified originals. A visitor's
+ // manual points never become the studio's reviewed clothing mesh.
+ function reviewedGuide(){
+  return reviewedFlatLay(localCatalogProduct)?wikimediaContour:suggestedFlatLay(localCatalogProduct)?royalContour:null;
+ }
  let cursor={x:.5,y:.5};
  function paintGarmentPreview(canvas){
   const scale=Math.min(1,360/Math.max(canvas.width,canvas.height));
@@ -475,13 +485,15 @@ function initializeProductLab(){
  function paintOutline(){
   paintGarmentPreview(localGarment);
   const ctx=garmentPreview.getContext('2d'),w=garmentPreview.width,h=garmentPreview.height;
-  const suggest=!outline.length&&suggestedFlatLay(localCatalogProduct);
+  const guide=reviewedGuide();
+  const suggest=!outline.length&&Boolean(guide);
+  restoreOutline.hidden=!guide||!outline.length;
   const wasSuggested=!useSuggestion.hidden;
   if(wasSuggested!==suggest)localMessage(suggest?suggestionHint:'먼저 상품 사진에서 옷의 윤곽을 선택해주세요.');
   useSuggestion.hidden=!suggest;applyOutline.hidden=undoOutline.hidden=suggest;
   I.setText(outlineHint,suggest?suggestionHint:manualHint);
   ctx.lineWidth=3;ctx.strokeStyle='#092d25';ctx.fillStyle='#dfff64';
-  const points=suggest?royalContour:outline;
+  const points=suggest?guide:outline;
   if(points.length){
    ctx.beginPath();points.forEach(({x,y},index)=>index?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));
    if(points.length>=3)ctx.closePath();ctx.stroke();
@@ -521,6 +533,10 @@ function initializeProductLab(){
   }
  });
  undoOutline.addEventListener('click',()=>{outline.pop();paintOutline();});
+ restoreOutline.addEventListener('click',()=>{
+  if(!editingOutline||!reviewedGuide()||!isCurrentCatalogProduct(localCatalogProduct))return;
+  outline=[];paintOutline();useSuggestion.focus();
+ });
  redrawOutline.addEventListener('click',()=>{startOutline();garmentPreview.focus();});
  function applyGarmentOutline({reviewed=false}={}){
   if(!editingOutline||outline.length<3)return false;
@@ -538,7 +554,7 @@ function initializeProductLab(){
    );
   }
   preparedGarment=cut;outlineOrigin={left,top};editingOutline=false;garmentPreview.removeAttribute('tabindex');garmentPreview.removeAttribute('aria-describedby');
-  outlineHint.hidden=useSuggestion.hidden=applyOutline.hidden=undoOutline.hidden=true;redrawOutline.hidden=false;
+  outlineHint.hidden=useSuggestion.hidden=applyOutline.hidden=undoOutline.hidden=restoreOutline.hidden=true;redrawOutline.hidden=false;
   I.setText(redrawOutline,'의류 영역 다시 선택');
   paintGarmentPreview(cut);if(localCatalogProduct)presetCatalogPlacement(localCatalogProduct);
   renderFitTargetCopy();
@@ -549,8 +565,9 @@ function initializeProductLab(){
  }
  applyOutline.addEventListener('click',()=>applyGarmentOutline());
  useSuggestion.addEventListener('click',()=>{
-  if(!editingOutline||outline.length||!suggestedFlatLay(localCatalogProduct)||!isCurrentCatalogProduct(localCatalogProduct))return;
-  outline=royalContour.slice();
+  const guide=reviewedGuide();
+  if(!editingOutline||outline.length||!guide||!isCurrentCatalogProduct(localCatalogProduct))return;
+  outline=guide.slice();
   if(applyGarmentOutline({reviewed:true})){
    localMessage(liveTarget()?liveReady:'검토한 의류 윤곽을 적용했습니다. 동의 후 2D 디자인 참고를 열 수 있습니다.');
    photoConsent.focus();
@@ -1076,7 +1093,7 @@ function initializeProductLab(){
  }
  function clearLocalPhoto({keepRights=false,silent=false}={}){
   userSelectedTarget=false;
-  useSuggestion.hidden=true;
+  useSuggestion.hidden=restoreOutline.hidden=true;
   outline=[];editingOutline=false;outlineOrigin=null;transparentTrim=null;garmentSilhouette=null;outlinePanel.hidden=true;discardPoseFit();
   garmentPreview.removeAttribute('tabindex');garmentPreview.removeAttribute('aria-describedby');
   $('#lab-local-photo-remove-bg').closest('label').hidden=false;
@@ -1399,7 +1416,7 @@ function initializeProductLab(){
    if(observed&&product.imageKind!=='isolated-garment'){
     startOutline();
     if(reviewedFlatLay(product)){
-     outline=wikimediaContour.map(([x,y])=>({x:x/402,y:y/388}));
+     outline=wikimediaContour.slice();
      if(applyGarmentOutline({reviewed:true}))localMessage(liveTarget()?liveReady:'검토한 의류 윤곽을 적용했습니다. 동의 후 2D 디자인 참고를 열 수 있습니다.');
     }
     return;
@@ -1555,7 +1572,16 @@ function initializeProductLab(){
   catch(error){if(token===localRevision&&!localDisposed)localMessage(error.message==='dimensions'?'의류 사진이 너무 큽니다. 사진을 줄이거나 스크린샷을 사용해주세요.':'의류 사진을 열지 못했습니다. JPG·PNG 또는 사진의 스크린샷으로 다시 선택해주세요.');}
  });
  $('#lab-garment-photo-rights').addEventListener('change',()=>{if(!$('#lab-garment-photo-rights').checked)clearLocalPhoto();});
- $('#lab-local-photo-consent').addEventListener('change',()=>{if(!photoConsent.checked)eraseLocalResult();updateDirect();});
+ photoConsent.addEventListener('change',()=>{
+  if(!photoConsent.checked){
+   const hadResult=!$('#lab-local-photo-result').hidden;
+   eraseLocalResult();
+   if(hadResult)localMessage(withdrawnText);
+  }else{
+   updateDirect();
+   if($('#lab-local-photo-status').textContent===t(withdrawnText))localMessage('');
+  }
+ });
  photoFitButton.addEventListener('click',()=>{
   resetGenerated();before.checked=false;drawLocalPhoto(true);
  });
