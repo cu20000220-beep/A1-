@@ -242,3 +242,25 @@ test('pagehide aborts pending policy, revokes exposure and BFCache restoration r
   f.page('pageshow',{persisted:true});assert.equal(f.reloads,1);assert.equal(f.window.A1PublicBeta,undefined);assert.equal(f.window.A1PublicLocal,undefined);assert.equal(f.calls.length,1);
  }
 });
+
+test('free-beta presentation reuses verified local policy once and ignores premature readiness notifications', async () => {
+ for(const enabled of [true,false]){
+  const start=deferred(), f=load({fetchImpl:()=>start.promise});
+  const select=f.document.querySelector;
+  f.document.querySelector=k=>k==='script[src="assets/public-beta-bootstrap.js"]'?{}:select(k);
+  f.document.querySelectorAll=()=>[];
+  f.window.A1I18n.refresh=()=>{};
+  const notices=[];
+  f.document.addEventListener('a1:policy-ready', e=>notices.push(e.detail.freeBetaMode));
+  vm.runInNewContext(read('free-beta.js'),{document:f.document,window:f.window,
+    location:{origin:'https://a1fashion.pages.dev'},fetch(){assert.fail('unexpected second request');},
+    CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}}});
+  f.emit('a1:public-local-ready',{freeBetaMode:true});
+  assert.deepEqual(notices,[]);
+  start.resolve(response({...validPolicy,freeBetaMode:enabled}));await flush();
+  f.emit('a1:public-local-ready',{freeBetaMode:!enabled});
+  assert.deepEqual(notices,[enabled]);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0].options.credentials,'omit');
+ }
+});

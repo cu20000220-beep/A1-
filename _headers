@@ -53,6 +53,9 @@
 /assets/ai-studio.js
   Cache-Control: no-cache
 
+/assets/free-beta.js
+  Cache-Control: no-cache
+
 /assets/public-beta-bootstrap.js
   Cache-Control: no-cache
 

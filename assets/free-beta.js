@@ -48,6 +48,22 @@
     // Option values stay canonical; only their visible labels change.
     I.refresh();
   }
+  // Where the public bootstrap is present it already checks the exact URL,
+  // content type, flags and deadline. Avoid a competing cookie-bearing GET.
+  // The event is a notification only. Read the validated state, never detail.
+  if (location.origin === 'https://a1fashion.pages.dev' &&
+      document.querySelector('script[src="assets/public-beta-bootstrap.js"]')) {
+    function showPolicy() {
+      if (window.A1PublicLocal?.mode !== 'server-public-local') return;
+      document.removeEventListener('a1:public-local-ready', showPolicy);
+      const freeBetaMode = window.A1PublicBeta?.mode === 'server-free-beta-local';
+      if (freeBetaMode) apply();
+      document.dispatchEvent(new CustomEvent('a1:policy-ready', { detail: { freeBetaMode } }));
+    }
+    document.addEventListener('a1:public-local-ready', showPolicy);
+    showPolicy();
+    return;
+  }
   fetch('api/policy', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
     .then(async response => { if (!response.ok) return; const policy = await response.json();
       if (policy.freeBetaMode === true) apply();
