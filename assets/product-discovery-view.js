@@ -794,6 +794,10 @@
     const displayedApproved=ranked.filter(row=>approved.includes(row));
     const candidates=ranked.filter(row=>observedRows.includes(row));
     const budgetUnconfirmed=eligible(result.budgetUnconfirmed).slice(0,pageSize);
+    // A missing source can contain the only matching option. For a card-only
+    // search, offer a retry instead of reporting that no clothing matched.
+    const partial=observed.status==='rejected'||registered.status==='rejected';
+    if(cardOnly&&partial&&!ranked.length&&!budgetUnconfirmed.length)throw Error('discovery_unavailable');
     reported=Object.freeze({
      state:'ready',count:ranked.length,unconfirmed:budgetUnconfirmed.length,
      productUrls:Object.freeze([...ranked,...budgetUnconfirmed].map(row=>row.product.productUrl)),
@@ -801,7 +805,6 @@
      ...(cardOnly?{explanations:Object.freeze(ranked.slice(0,2).map(row=>explanation(row,last)))}:{})
     });
     target.dataset.state='ready';target.dataset.count=String(candidates.length);target.dataset.snapshotCount=String(result.snapshotCount);
-    const partial=observed.status==='rejected'||registered.status==='rejected';
     fallback.hidden=cardOnly||!partial&&Boolean(approved.length);
     if(partial){I.setText(sourceStatus,'일부 상품 정보를 불러오지 못했습니다. 다시 불러오거나 판매처 검색을 이용하세요.');sourceStatus.hidden=false;retry.hidden=false;}
     if(!result.snapshotCount&&!catalog?.products.length)I.setText(status,cardOnly?'조건에 맞는 상품이 없습니다. 색상이나 핏, 품목을 바꿔보세요.':'추천 상품 정보가 없습니다. 판매처 검색에서 옷을 찾을 수 있습니다.');

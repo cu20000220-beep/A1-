@@ -640,6 +640,26 @@
     referenceConsent.checked = false;
   }
 
+  // Wait for controls() to remove the cancel button or the open crop panel.
+  // WebKit otherwise restores the upload form's position as the panel closes.
+  function revealPhotoStep(step) {
+    const token = revision;
+    window.requestAnimationFrame?.(() => {
+      if (token !== revision || !step.getClientRects().length) return;
+      const review = step === referencePanel;
+      if (review) {
+        const bounds = form.getBoundingClientRect();
+        if (!step.open || bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+      }
+      const header = Math.max(0, $('header')?.getBoundingClientRect().bottom || 0);
+      const rect = step.getBoundingClientRect();
+      if (rect.top >= header && rect.bottom <= window.innerHeight) return;
+      // Fit the confirmation button too when possible, keeping the crop instructions below the header.
+      const offset = review ? Math.max(header, Math.min(header + 12, window.innerHeight - rect.height - 8)) : header + 12;
+      window.scrollBy({ top: rect.top - offset, behavior: 'instant' });
+    });
+  }
+
   function requestAnalysisReview(source, points, result, widths) {
     const sourceHeight = source.height;
     const shoulderCrop = Math.max(0, Math.floor(Math.min(points[11].y, points[12].y) * sourceHeight));
@@ -663,6 +683,7 @@
     referencePanel.open = true;
     renderReferenceCrop();
     status('신체 기준점을 찾았습니다. 얼굴이 제외된 미리보기를 확인하면 분석 결과를 볼 수 있습니다.');
+    revealPhotoStep(referencePanel);
   }
 
   function completeAnalysis(source, crop) {
@@ -685,6 +706,8 @@
       detail: Object.freeze({ metrics: Object.freeze({ shoulderHipRatio, legTorsoRatio }) })
     }));
     status(analysisComplete);
+    // With avatar consent the photo bridge already navigates to the fitting studio.
+    if (!avatarConsent()) revealPhotoStep($('#ai-result'));
   }
 
   function renderReferenceCrop() {
@@ -727,7 +750,8 @@
     cropLabel.append(referenceCropCaption, referenceCrop);
     referenceCanvas = element('canvas'); referenceCanvas.id = 'ai-reference-canvas';
     eraseCanvas(referenceCanvas);
-    referenceCanvas.style.maxWidth = '100%'; referenceCanvas.style.maxHeight = '420px'; referenceCanvas.style.height = 'auto';
+    referenceCanvas.style.display = 'block'; referenceCanvas.style.margin = '8px auto 0';
+    referenceCanvas.style.maxWidth = '100%'; referenceCanvas.style.maxHeight = 'clamp(260px, 38vh, 420px)'; referenceCanvas.style.height = 'auto';
     referenceCanvas.setAttribute('role', 'img');
     referenceCanvas.setAttribute('aria-label', t('얼굴을 제외할 범위를 조절하고 미리보기를 확인해주세요.'));
     const consentLabel = element('label'); consentLabel.style.display = 'block'; consentLabel.style.margin = '16px 0';
@@ -735,6 +759,7 @@
     consentLabel.append(referenceConsent, element('span', '미리보기에서 얼굴이 완전히 제외된 것을 확인했습니다.'));
     referenceApply = element('button'); referenceApply.id = 'ai-reference-apply';
     referenceApply.type = 'button'; referenceApply.className = 'dark-button'; referenceApply.disabled = true;
+    referenceApply.style.textWrap = 'balance'; referenceApply.style.wordBreak = 'keep-all';
     referencePanel.append(referenceSummary, referenceHelp, referenceDescription, cropLabel, referenceCanvas, consentLabel, referenceApply);
     setReferenceMode(false);
     $('#ai-clear').before(referencePanel);
@@ -802,6 +827,7 @@
       document.dispatchEvent(new CustomEvent('a1:photo-reference-ready', { detail: Object.freeze({ mode: 'manual' }) }));
       status('사진 준비 완료 · 의류를 선택하면 이 사진 위에서 2D 미리보기를 할 수 있습니다.');
       controls();
+      revealPhotoStep($('#ai-result'));
     });
   }
 
@@ -831,6 +857,7 @@
         renderReferenceCrop();
         status('공개 예시 사진을 불러왔습니다. 얼굴이 제외된 것을 확인한 뒤 2D 미리보기에 사용하세요. AI 분석은 실행하지 않았습니다.');
         controls();
+        revealPhotoStep(referencePanel);
         return;
       }
       status('사진이 준비됐습니다. 무료 분석 버튼을 눌러주세요.');
@@ -952,7 +979,11 @@
         const message = stage === 'capability' ? error.message : resultError || analysisStages[stage];
         status(message || analysisStages.inference, true);
         referenceRecovery(resultError ? 'quality' : stage);
-        if (photograph && referencePanel) { referencePanel.open = true; renderReferenceCrop(); }
+        if (photograph && referencePanel) {
+          referencePanel.open = true;
+          renderReferenceCrop();
+          revealPhotoStep(referencePanel);
+        }
       }
     } finally {
       run.current = false;
