@@ -148,15 +148,18 @@ export function renderGeneratedFit(canvas,portrait,garment,product,image,model,c
   const printCenter={x:2*chest.x,y:2*(chest.y-cropTop)};
   restorePrint(ctx,garment,original,printCenter,radius);
   if(!generate)return active.personalized;
-  return function regenerate(){
+  function redraw(sample,strength){
     if(studioMappingFor(portrait)!==active||canvas.width!==frame.width||canvas.height!==frame.height||
        globalThis.A1ProductImages.studioExample(product,model)?.sha256!==example.sha256)throw Error('expired_studio_frame');
-    const next=generate();
+    const next=sample(strength);
     for(let i=0;i<used;i+=4){
       const pos=changed[i],a=changed[i+1],b=a+width*4,tx=changed[i+2],ty=changed[i+3];
       for(let c=0;c<3;c++)result[pos+c]=mix(mix(next[a+c],next[a+c+4],tx),mix(next[b+c],next[b+c+4],tx),ty);
     }
     ctx.putImageData(frame,0,0);
     restorePrint(ctx,garment,original,printCenter,radius);
-  };
+  }
+  const regenerate=(strength=1)=>redraw(generate,strength);
+  if(generate.shade)regenerate.shade=strength=>redraw(generate.shade,strength);
+  return regenerate;
 }

@@ -17,6 +17,7 @@
   '실제 상품사진 · 운영자 이용 승인':'Actual product photo · operator-authorized use',
   '상품 사진 · 판매처 이용 범위 확인':'Product image · retailer usage scope reviewed',
   '이 상품 2D 피팅':'Try this product in 2D',
+  '아바타 피팅 열기':'Open avatar fitting',
   '추천 상품 {count}개':'Recommended products ({count})',
   '이용 승인 상품':'Authorized product listings',
   '이용 승인 상품 · 체형 맞춤 추천':'Authorized listings for your proportions',
@@ -699,7 +700,15 @@
       finally{if(!disposed&&token===revision&&image.naturalWidth>0)action.disabled=!P.fittingProduct(manifest,data,id);}
      });
      media.append(image,caption);image.src=product.imageUrl;article.prepend(media);
-     if(fitting)article.querySelector('.product-discovery-actions').append(action);
+     if(fitting){
+      const avatar=target.id==='avatar-recommendation-results'&&
+       P.studioExample?.(fitting,document.querySelector('#studio-personal-model-select')?.value);
+      if(avatar){
+       I.setText(action,'아바타 피팅 열기');
+       const shortcut=node('div');shortcut.className='product-discovery-actions avatar-fit-action';
+       shortcut.append(action);image.after(shortcut);
+      }else article.querySelector('.product-discovery-actions').append(action);
+     }
      count++;
     }
     target.dataset.imageState='ready';target.dataset.imageCount=String(count);

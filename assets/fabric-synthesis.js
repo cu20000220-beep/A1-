@@ -102,11 +102,27 @@ export function createFabric({pixels,garment,model,pattern,contour,print},random
     }
   }
   const result=pixels.slice();
-  return function sample(){
+  // Cache only the active fabric pixels. Adjusting the strength reuses the
+  // selected wrinkle field and the same swatch without sampling new noise.
+  const active=[];
+  for(let y=low;y<=high;y++)for(let x=82;x<=380;x++){
+    const p=y*464+x;
+    if(mask[p])active.push(p);
+  }
+  const baseRGB=new Float32Array(active.length*3),deltaRGB=new Float32Array(active.length*3);
+  function shade(strength){
+    if(!Number.isFinite(strength))throw Error('fabric_strength_invalid');
+    strength=clamp(strength,.25,1.5);
+    for(let j=0;j<active.length;j++){
+      const i=active[j]*4,k=j*3;
+      for(let c=0;c<3;c++)result[i+c]=baseRGB[k+c]+strength*deltaRGB[k+c];
+    }
+    return result;
+  }
+  function sample(strength=1){
     const broad=field(3,shape,random), fine=field(2,shape,random);
-    for(let y=low;y<=high;y++)for(let x=82;x<=380;x++){
-      const p=y*464+x, w=mask[p];
-      if(!w)continue;
+    for(let j=0;j<active.length;j++){
+      const p=active[j], w=mask[p], x=p%464, y=Math.floor(p/464);
       const i=p*4;
       const side=Math.min(1,Math.abs(x-232)/92), waist=clamp((y-310)/109,0,1);
       // Coarse shading from the reviewed studio image anchors neckline and
@@ -126,9 +142,12 @@ export function createFabric({pixels,garment,model,pattern,contour,print},random
       for(let c=0;c<3;c++){
         const albedo=.91*mean[c]+.09*data[weave+c];
         const dyed=mix(pixels[i+c],albedo*light,.48);
-        result[i+c]=mix(pixels[i+c],dyed*(1+folds),w);
+        baseRGB[3*j+c]=mix(pixels[i+c],dyed,w);
+        deltaRGB[3*j+c]=w*dyed*folds;
       }
     }
-    return result;
-  };
+    return shade(strength);
+  }
+  sample.shade=shade;
+  return sample;
 }

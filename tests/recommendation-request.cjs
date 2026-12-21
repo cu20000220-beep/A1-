@@ -535,6 +535,37 @@ test('conversation does not search for unspecified recommendations or style ques
   assert.equal(calls[0].purpose, 'work');
 });
 
+test('only the latest chat search links to the shared result list, even while changing colors', async () => {
+  const h = harness(); h.run('shopping-conversation.js');
+  const target = new Node();
+  let release;
+  const chat = h.window.A1ShoppingConversation.create(target, {
+    resultId: 'avatar-recommendation-results',
+    search: async filters => {
+      if (filters.color === 'blue') await new Promise(resolve => { release = resolve; });
+      const names = {black: 'Globe Black', blue: 'Globe Royal'};
+      const products = names[filters.color] ? [{name: names[filters.color]}] : [];
+      return {state: 'ready', count: products.length, products};
+    }
+  });
+  const replies = target.children.find(node => node.id === 'shopping-conversation-replies');
+  const linked = () => replies.children.filter(panel => panel.children.some(node => node.href === '#avatar-recommendation-results'));
+  await chat.ask('검정 티셔츠');
+  await chat.ask('검정 셔츠가 어울리나요?');
+  assert.deepEqual(linked(), [replies.children[0]], 'advice keeps the existing search');
+  const next = chat.ask('파랑 티셔츠');
+  assert.equal(linked().length, 0, 'old result link disappears before the new search finishes');
+  release(); await next;
+  assert.match(replies.children[0].textContent, /Globe Black/);
+  assert.deepEqual(linked(), [replies.children.at(-1)]);
+  assert.match(linked()[0].textContent, /Globe Royal/);
+  await chat.ask('베이지 티셔츠');
+  assert.equal(linked().length, 0, 'no matches leave no result link');
+  await chat.ask('검정 티셔츠');
+  await chat.ask('처음부터');
+  assert.equal(linked().length, 0, 'reset retires the last result link');
+});
+
 test('other-product phrasing keeps all existing filters and requests an explicit new search for changes', () => {
   const conversation = require('../assets/shopping-conversation.js');
   const current = {...require('../assets/shopping-query.js').parse('검정 티셔츠'), size:'S',currency:'USD'};

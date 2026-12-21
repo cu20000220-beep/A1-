@@ -104,6 +104,9 @@
 /assets/product-discovery-view.js
   Cache-Control: no-cache
 
+/assets/product-discovery-view.css
+  Cache-Control: no-cache
+
 /assets/stylist.js
   Cache-Control: no-cache
 
