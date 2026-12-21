@@ -111,3 +111,50 @@ test('a streamed Preview credential body stays entirely unread and uncancelled',
   assert.equal(response.status, 503); assert.equal(request.bodyUsed, false);
   assert.equal(pulls, 0); assert.equal(cancellations, 0);
 });
+
+test('a1 Worker builds are separate from Pages and the disabled price monitor', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../wrangler.jsonc'), 'utf8'));
+  assert.equal(config.name, 'a1');
+  assert.equal(config.main, 'workers/a1/index.mjs');
+  assert.equal(config.keep_vars, true);
+  assert.deepEqual(config.previews, {});
+  for (const key of ['pages_build_output_dir', 'assets', 'd1_databases', 'triggers', 'routes', 'route']) {
+    assert.equal(Object.hasOwn(config, key), false, key);
+  }
+});
+
+test('a1 only redirects public navigation to fixed homepage sections', async t => {
+  const { default: worker } = await import('../workers/a1/index.mjs');
+  const env = new Proxy({}, { get() { throw Error('No Worker bindings should be read'); } });
+  t.mock.method(globalThis, 'fetch', () => { throw Error('No upstream request is needed'); });
+  for (const [path, target] of [
+    ['/', 'main-content'], ['/index.html', 'main-content'], ['/search', 'shopping-search'],
+    ['/fitting', 'main-fitting-studio'], ['/fitting-studio', 'main-fitting-studio'],
+    ['/fitting-studio.html', 'main-fitting-studio']
+  ]) {
+    for (const method of ['GET', 'HEAD']) {
+      const request = new Request('https://worker.invalid' + path + '?next=https://example.com/#other', {
+        method, headers: { Cookie: 'private=fixture', 'X-Forwarded-Host': 'example.com' }
+      });
+      const response = await worker.fetch(request, env);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get('location'), 'https://a1fashion.pages.dev/#' + target);
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+      assert.equal(response.body, null);
+    }
+  }
+  for (const [method, path] of [...routes, ['GET', '//example.com'], ['GET', '/account'],
+    ['GET', '/assets/product-images.json'], ['POST', '/'], ['PUT', '/fitting']]) {
+    const request = new Request('https://worker.invalid' + path, {
+      method, ...(['POST', 'PUT'].includes(method) ? { body: 'unread fixture' } : {})
+    });
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, path === '/' || path === '/fitting' ? 405 : 404);
+    assert.equal(response.headers.has('location'), false);
+    assert.equal(request.bodyUsed, false);
+  }
+});

@@ -15,6 +15,20 @@
 | Build output directory | `dist` |
 | Root directory | 기본값 유지(저장소 루트) |
 
+## 별도 Worker `a1`
+
+저장소 루트의 `wrangler.jsonc`는 `Workers Builds: a1`용입니다. `main`은 Worker 실행 파일을 가리키고 `previews`는 분기별 미리보기 빌드를 위한 설정입니다. `pages_build_output_dir`를 추가하지 않습니다. Pages의 기존 빌드, Functions, 회원 인증과 데이터베이스는 계속 `a1fashion`에서 관리합니다.
+
+Worker는 `GET`과 `HEAD`에 한해 아래 공개 화면으로 302 응답을 보냅니다. 쿼리와 입력 주소의 해시를 전달하지 않습니다. 다른 경로와 `/api` 요청에는 404를, 공개 경로의 다른 메서드에는 405를 반환합니다. 가격 모니터와 예약 작업은 실행하지 않습니다.
+
+| Worker 경로 | 정식 사이트 도착 지점 |
+| --- | --- |
+| `/`, `/index.html` | [메인 화면](https://a1fashion.pages.dev/#main-content) |
+| `/search` | [의류 추천](https://a1fashion.pages.dev/#shopping-search) |
+| `/fitting`, `/fitting-studio`, `/fitting-studio.html` | [사진 분석과 가상 피팅](https://a1fashion.pages.dev/#main-fitting-studio) |
+
+로컬에서 `node --test tests/preview-isolation.cjs`를 실행하고 설치된 Wrangler로 `wrangler deploy --dry-run`과 `wrangler versions upload --dry-run`을 확인합니다. GitHub에서 동일한 커밋의 Worker 빌드와 Pages 배포 결과를 각각 확인합니다. Worker만 복구해야 할 때는 Worker 배포 이력을 사용합니다.
+
 기존 Git 통합을 유지하면 됩니다. 새 프로젝트나 유료 도메인을 만들 필요가 없습니다. 초기 연결이 필요한 경우 Pages 생성 전용 화면은 https://dash.cloudflare.com/?to=/:account/workers-and-pages/create/pages 입니다. 일반 Create app 화면에서는 Workers 설정으로 들어갈 수 있습니다. 비밀번호·인증키를 채팅으로 보내지 않습니다.
 
 ## 무료 분석과 보호된 API
