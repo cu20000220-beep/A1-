@@ -4,6 +4,7 @@ exclude:
   - server
   - functions
   - workers
+  - wrangler.jsonc
   - scripts
   - tests
   - docs
