@@ -89,6 +89,7 @@
  let portrait, portraitTitle, portraitSelect, portraitOutput, portraitStatus, portraitRetry, portraitModule, portraitAbort, portraitResult, portraitKey;
  let defaultPortraitRequested=false;
  let estimatedMount, estimatedView, estimatedRevision=0;
+ let quickStudio;
  const clothingConditions = window.A1ShoppingQuery?.parse('의류');
  const seenAvatarUrls = new Set();
  let avatarConditions = clothingConditions, avatarRequested = false;
@@ -109,7 +110,10 @@
   if(text)I.setText(item,text);
   return item;
  };
- const portraitChanged = () => document.dispatchEvent(new CustomEvent('a1:studio-portrait-changed'));
+ const portraitChanged = () => {
+  quickStudio?.sync();
+  document.dispatchEvent(new CustomEvent('a1:studio-portrait-changed'));
+ };
  function resetPortrait({signalChange=true} = {}) {
   portraitAbort?.abort(); portraitAbort=null; portraitKey=null;
   if(portraitResult){portraitModule.releaseStudioModel(portraitResult);portraitResult=null;portraitOutput.replaceChildren();}
@@ -132,8 +136,9 @@
   if(key===portraitKey)return;
   resetPortrait({signalChange:false}); portraitKey=key;
   const request=new AbortController();portraitAbort=request;
-  portrait.dataset.state='loading';portraitRetry.hidden=true;portraitChanged();
+  portrait.dataset.state='loading';portraitRetry.hidden=true;
   I.setText(portraitStatus,personalized?'맞춤 2D 모델을 만드는 중입니다.':'기본 2D 모델을 준비하고 있습니다.');
+  portraitChanged();
   try{
    const renderer=portraitModule??=await import('./studio-personal-model.js');
    if(request.signal.aborted)return;
@@ -221,10 +226,11 @@
    studioConsent.checked=!studioConsent.disabled;studioMeasurements.render();
   }
   applyStudioFit();
-  if(focus)reveal(personal);
+  if(focus)reveal(quickStudio&&!quickStudio.element.hidden?quickStudio.element:personal);
  }
  function clearStudioInputs() {
   defaultPortraitRequested=false;
+  quickStudio?.reset();
   estimatedRevision++;estimatedView?.clear();
   if(!estimatedView)estimatedMount?.replaceChildren();
   studioMeasurements?.clear();
@@ -276,6 +282,87 @@
   root.querySelector('#gltf-delete').addEventListener('click', () => {
    activeRequest = null; consent.checked=false; clearStudioInputs();
   });
+ }
+ // Shortcuts start a new, explicit shopping request. The same recommendation
+ // engine, listing checks, Royal outline review and fitting consent still apply.
+ function mountQuickStudio(target) {
+  I.register({
+   '내 아바타에 입혀 보기':'Try on my avatar',
+   '반팔 티셔츠 찾기':'Find a short-sleeve T-shirt',
+   '판매처 옵션':'Listed size',
+   '검정 티셔츠':'Black T-shirt','파랑 티셔츠':'Blue T-shirt',
+   '판매처의 예시 옵션입니다. 실제 사이즈는 상품 실측표에서 확인하세요.':'Example listing options. Check the retailer’s measurements for your size.',
+   '다른 옷 검색하기':'Search for other clothes',
+   '모델 다시 불러오기':'Reload model'
+  });
+  const panel=element('section'),title=element('h3','내 아바타에 입혀 보기');
+  panel.id='avatar-quick-studio';title.id='avatar-quick-title';
+  panel.setAttribute('aria-labelledby',title.id);panel.hidden=true;
+  const preview=element('canvas'),choices=element('div'),models=element('div'),colors=element('div');
+  preview.width=preview.height=1;preview.setAttribute('aria-hidden','true');
+  const label=element('label'),size=element('select');
+  size.id='avatar-quick-size';label.htmlFor=size.id;
+  for(const value of ['XL','M']){
+   const option=element('option');option.textContent=option.value=value;size.append(option);
+  }
+  label.append(element('span','판매처 옵션'),size);
+  const switches=['male','female'].map((model,i)=>{
+   const button=element('button');button.type='button';button.textContent=i?'MODEL B':'MODEL A';
+   button.dataset.quickModel=model;
+   button.addEventListener('click',()=>{
+    if(panel.hidden||portraitSelect.value===model)return;
+    portraitSelect.value=model;portraitSelect.dispatchEvent(new Event('change'));
+   });
+   models.append(button);
+   return button;
+  });
+  const retry=element('button','모델 다시 불러오기');retry.type='button';
+  retry.addEventListener('click',()=>portraitRetry.click());
+  const feedback=element('p');feedback.setAttribute('role','status');
+  const searches=['검정','파랑'].map((color,i)=>{
+   const item=element('button',color+' 티셔츠');
+   item.type='button';item.dataset.quickColor=i?'blue':'black';
+   item.setAttribute('aria-controls',target.id);
+   item.addEventListener('click',async event=>{
+    if(!event.isTrusted||panel.hidden||!portraitResult||item.disabled)return;
+    // Older exclusions from “more” must not suppress the first match.
+    seenAvatarUrls.clear();
+    const found=await conversation.ask(color+' 반팔 티셔츠 '+size.value,{fresh:true});
+    if(!found||panel.hidden||target.hidden)return;
+    const card=target.querySelector('[data-discovery-id]')||target;
+    card.setAttribute('tabindex','-1');card.focus({preventScroll:true});
+    card.scrollIntoView({block:'start',behavior:'instant'});
+   });
+   colors.append(item);return item;
+  });
+  models.className='quick-models';colors.className='quick-colors';
+  const options=element('div');options.className='quick-options';
+  options.append(element('strong','반팔 티셔츠 찾기'),label);
+  choices.append(models,options,colors);
+  const body=element('div');body.className='quick-body';body.append(preview,choices);
+  const note=element('p','판매처의 예시 옵션입니다. 실제 사이즈는 상품 실측표에서 확인하세요.');
+  const other=element('button','다른 옷 검색하기');
+  other.className='quick-other';other.type='button';other.setAttribute('aria-controls',chatTarget.id);
+  other.addEventListener('click',()=>reveal(chatTarget));
+  panel.append(title,body,note,feedback,retry,other);
+  // The analysis canvas and full-size portrait load asynchronously. Keeping
+  // the controls above them avoids a large scroll jump in mobile WebKit.
+  estimatedMount.before(panel);
+  function sync(){
+   panel.hidden=personal.hidden||portrait.hidden||!consent.checked||!studioConsent?.checked||
+    !valid(metrics)||document.querySelector('#ai-clean-canvas')?.dataset.referenceMode!=='ai';
+   const ready=!panel.hidden&&portrait.dataset.state==='ready'&&portraitResult?.canvas;
+   for(const button of switches)button.setAttribute('aria-pressed',String(button.dataset.quickModel===portraitSelect.value));
+   for(const button of searches)button.disabled=!ready;
+   feedback.hidden=panel.hidden||Boolean(ready);retry.hidden=panel.hidden||portrait.dataset.state!=='error';
+   feedback.textContent=feedback.hidden?'':portraitStatus.textContent;
+   preview.width=preview.height=1;
+   if(ready){
+    preview.width=170;preview.height=256;
+    preview.getContext('2d')?.drawImage(ready,0,0,170,256);
+   }
+  }
+  return {sync,reset(){size.value='XL';},element:panel};
  }
  function mountPersonal() {
   personal=element('section');personal.id='studio-personal-workbench';personal.hidden=true;
@@ -340,7 +427,10 @@
   if(wardrobePreferences)personal.append(wardrobeControls);
   estimatedMount=element('div');estimatedMount.id='studio-estimated-avatar-mount';
   personal.append(estimatedMount,gallery);
-  if(chatTarget)personal.append(chatTarget,target);
+  if(chatTarget){
+   personal.append(chatTarget,target);
+   if(workbench&&conversation)quickStudio=mountQuickStudio(target);
+  }
   const lab=workbench?.querySelector('#main-fitting-lab');
   if(lab)lab.before(personal);
   else analyze.closest('#ai-studio').after(personal);
@@ -424,7 +514,7 @@
    if(!valid(metrics)||result.hidden)return;
    consent.checked=true;
    showPersonal(true);
-   reveal(chatTarget||personal);
+   reveal(quickStudio&&!quickStudio.element.hidden?quickStudio.element:chatTarget||personal);
   }
  });
  function revoke() {

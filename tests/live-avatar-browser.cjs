@@ -44,6 +44,7 @@ async function run(browser) {
   const model = $('#studio-personal-model-select'), ready = () => $('#studio-personal-model[data-state=ready] canvas').waitFor();
   const result = $('#lab-local-photo-result'), consent = $('#lab-local-photo-consent'), target = $('#lab-local-fit-target');
   const frame = $('#lab-generated-canvas'), toggle = $('#lab-generated-fit'), again = $('#lab-regenerate-fit');
+  const strength = $('#lab-fold-strength');
   const link = result.locator('[data-result-catalog-buy="' + royal.id + '"]');
   const evidence = async name => {
     if (proof) await result.screenshot({ path: path.join(proof, name + '.png') });
@@ -59,7 +60,8 @@ async function run(browser) {
   const cleared = async () => {
     assert.equal(await frame.getAttribute('data-generation'), null);
     assert.deepEqual(await frame.evaluate(c => [c.width, c.height]), [1, 1]);
-    assert.ok(await frame.isHidden() && await again.isHidden() && await toggle.isHidden());
+    assert.ok(await frame.isHidden() && await again.isHidden() && await toggle.isHidden() && await strength.isHidden());
+    assert.equal(await strength.inputValue(), '100');
   };
   try {
     await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
@@ -73,11 +75,18 @@ async function run(browser) {
     assert.ok(requests.includes('/assets/vendor/mediapipe/pose_landmark_lite.tflite'));
     assert.ok(requests.some(p => p.startsWith('/assets/vendor/mediapipe/') && p.endsWith('.wasm')));
     assert.ok(await $('#ai-metrics dd').count() >= 2);
+    const studio = $('#avatar-quick-studio'), thumb = studio.locator('canvas');
+    assert.ok(await studio.isHidden(), 'no personal shortcut before sharing proportions');
     await $('#lab-open-recommend').click();
     await ready();
     assert.ok(await $('#avatar-reference-consent').isChecked() && await $('#avatar-proportion-consent').isChecked());
-    await model.selectOption('female');
+    assert.ok(await studio.isVisible());
+    assert.equal(await $('#avatar-recommendation-results [data-discovery-id]').count(), 0);
+    await studio.locator('[data-quick-model=female]').tap();
     await ready();
+    assert.equal(await model.inputValue(), 'female');
+    assert.equal(await studio.locator('[data-quick-model=female]').getAttribute('aria-pressed'), 'true');
+    assert.ok(await thumb.evaluate(c => c.width > 1 && c.height > 1));
     await $('#shopping-query').fill('파랑 반팔 티셔츠 XL');
     await $('#shopping-search-form [type=submit]').click();
     await $('#shopping-discovery [data-discovery-fit="' + royal.id + '"]').click();
@@ -101,7 +110,26 @@ async function run(browser) {
     // Keep full image data inside the page. Only pixel counts leave Chromium.
     const first = await frame.evaluateHandle(c => c.getContext('2d').getImageData(0, 0, c.width, c.height));
     await page.waitForLoadState('networkidle');
-    const count = requests.length, refresh = performance.now();
+    const count = requests.length;
+    async function adjust(value) {
+      await strength.fill(value);
+      return frame.evaluate(async (c, image) => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let changed=0, outside=0;
+        for(let i=0;i<pixels.length;i+=4) {
+          if (image.data[i]===pixels[i] && image.data[i+1]===pixels[i+1] && image.data[i+2]===pixels[i+2]) continue;
+          const y = Math.floor(i/4/c.width);
+          if (y<c.height*.16 || y>c.height*.60) outside++;
+          changed++;
+        }
+        return {changed,outside};
+      }, first);
+    }
+    const soft = await adjust('25');
+    assert.ok(soft.changed > 500 && soft.outside===0);
+    assert.deepEqual(await adjust('100'), {changed:0,outside:0});
+    const refresh = performance.now();
     await again.click();
     await $('#lab-regenerate-fit:enabled').waitFor();
     await checkFrame();
@@ -138,6 +166,33 @@ async function run(browser) {
     assert.ok(await frame.isHidden() && await again.isHidden() && await toggle.isVisible());
     await toggle.click();
     await checkFrame();
+    await $('#lab-change-style').tap();
+    assert.equal(await $('#avatar-quick-size').inputValue(), 'XL');
+    assert.ok(await studio.evaluate(el => el.getBoundingClientRect().top < innerHeight));
+    await $('#avatar-quick-size').selectOption('M');
+    for (const [color, id] of [['black','wikimedia-144573623-330289195'],['blue','wikimedia-93069306-217722762']]) {
+      const item = catalog.products.find(p => p.id === id);
+      assert.equal(await $('#avatar-quick-size').inputValue(), 'M');
+      await studio.locator('[data-quick-color=' + color + ']').tap();
+      const card = $('#avatar-recommendation-results [data-discovery-fit="' + id + '"]:enabled');
+      await card.waitFor();
+      assert.equal(await $('#avatar-conversation-replies a').count(), 1);
+      await card.tap();
+      await $('#lab-selected-catalog[data-image-state=ready] [data-selected-catalog-buy="' + id + '"]').waitFor();
+      if (color === 'blue') {
+        assert.ok(await direct.isHidden(), 'review the Royal outline before fitting');
+        await $('#lab-garment-outline-suggested').tap();
+      }
+      assert.equal(await target.inputValue(), 'portrait');
+      assert.ok(!await consent.isChecked() && await result.isHidden() && await direct.isDisabled());
+      assert.match(await $('#lab-avatar-option').innerText(), /MODEL B.*Medium/);
+      await consent.check();
+      await direct.tap();
+      await $('#lab-generated-canvas[data-generation=local]').waitFor();
+      assert.equal(await result.getAttribute('data-product-id'), id);
+      assert.equal(await result.locator('[data-result-catalog-buy]').getAttribute('href'), item.productUrl);
+      if (color === 'black') await $('#lab-change-style').tap();
+    }
     await consent.uncheck();
     assert.ok(await direct.isDisabled());
     await cleared();
@@ -151,10 +206,13 @@ async function run(browser) {
     await cleared();
     await $('#lab-clear').click();
     await cleared();
+    assert.ok(await studio.isHidden());
+    assert.equal(await thumb.evaluate(c => c.width * c.height), 1);
+    assert.equal(await $('#lab-avatar-option').textContent(), '');
     assert.equal(await page.evaluate(() => A1CatalogFitting.current()), null);
     assert.deepEqual(errors, []);
     console.log({ width, firstMs, nextMs, ...stats });
-    console.log('File picker → local pose → MODEL B → home Royal XL → local generation, regeneration and revocation passed');
+    console.log('File picker → local pose → MODEL B → Royal XL → new folds → Black/Royal M → revoke and reset passed');
   } catch (error) {
     console.error(await $('#ai-status, #lab-local-photo-status, #lab-generated-fit').allTextContents(), errors);
     throw error;

@@ -28,11 +28,13 @@ const templates = {
     knee: 356, ankle: 465, wrist: 260, figureHeight: 473, waistHip: .78,
     armBand: [42, 48, 69, 94],
     contour: {
-      neck: [[169,94],[202,94]], shoulders: [[133,108],[239,108]],
+      // The short-sleeve frame has a lower collar and sloping cuffs. Its
+      // right sleeve reaches farther out when the shoulders narrow.
+      neck: [[169,96],[202,96]], shoulders: [[135,109],[238,109]],
       chest: [[145,140],[223,140]], armpits: [[149,161],[220,161]],
-      sleeveEnds: [[130,158],[239,158]], waist: [[152,183],[218,183]],
+      sleeveEnds: [[129,154],[242,154]], waist: [[152,183],[218,183]],
       hem: [[144,216],[225,216]], hips: [[137,239],[230,239]],
-      hair: [[149,89],[180,89],[179,109],[179,122],[174,131],[164,139],
+      hair: [[149,89],[184,89],[184,109],[179,122],[174,131],[164,139],
         [164,152],[165,170],[147,170],[138,141],[139,110]]
     },
     landmarks: [[229,111],[141,112],[218,239],[149,239],[208,356],[161,356],

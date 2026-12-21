@@ -182,7 +182,13 @@
     moreButton.addEventListener('click', () => void ask('다른 상품 보기'));
     target.append(heading, description, replies, form, moreButton);
 
-    let revision = 0;
+    let revision = 0, resultLink = null;
+    // Each search replaces the same list. Keep earlier replies as history
+    // without pointing their product names at the next search's results.
+    function removeResultLink() {
+      resultLink?.remove();
+      resultLink = null;
+    }
     function reply() {
       const panel = element('article');
       panel.className = 'shopping-conversation-reply';
@@ -193,6 +199,7 @@
     }
     function clear() {
       revision++;
+      removeResultLink();
       onClarification?.(null);
       input.value = '';
       replies.replaceChildren();
@@ -239,7 +246,7 @@
       if (currencies.size > 1) comparisonList.append(element('p', '통화가 달라 가격 순위를 매기지 않습니다.'));
       panel.append(comparisonList);
     }
-    async function ask(message) {
+    async function ask(message, {fresh=false} = {}) {
       const token = ++revision;
       const panel = reply();
       let conditions;
@@ -250,7 +257,7 @@
           panel.append(element('p', '색상은 상하의 중 한쪽을 중심으로 정하고, 다른 쪽은 차분한 색부터 비교해보세요. 핏은 한쪽에 여유를 주면 실루엣을 조절하기 쉽습니다.'), element('p', '특정 옷을 찾고 싶다면 종류와 용도를 말해 주세요. 요청한 조건으로만 상품을 찾습니다.'));
           return true;
         }
-        conditions = intent === 'more' ? moreConditions(message, getConditions?.()) : refine(message, getConditions?.());
+        conditions = intent === 'more' ? moreConditions(message, getConditions?.()) : refine(message, fresh ? undefined : getConditions?.());
       } catch (error) {
         onClarification?.(null);
         const errors = {
@@ -273,6 +280,7 @@
       }
       if (intent === 'reset') {
         // The search owner clears its requested state for default conditions.
+        removeResultLink();
         try { await search(conditions); } catch { return false; }
         if (revision === token) panel.append(element('p', '검색 조건을 초기화했습니다. 찾는 옷의 종류나 용도를 알려주세요.'));
         return true;
@@ -290,6 +298,7 @@
       const hasProfile = Boolean(Object.keys(getProfile?.() || {}).length);
       const wantsBody = /체형|proportions?|my body|my figure/i.test(message);
       let result;
+      removeResultLink();
       try {
         result = await search(conditions, { more: intent === 'more' });
       } catch {
@@ -337,9 +346,9 @@
       }
       if (count || unconfirmed) {
         const targetId = typeof resultId === 'function' ? resultId(result) : resultId;
-        const link = element('a', '추천 후보 보기');
-        link.href = '#' + targetId;
-        panel.append(link);
+        resultLink = element('a', '추천 후보 보기');
+        resultLink.href = '#' + targetId;
+        panel.append(resultLink);
       }
       return true;
     }

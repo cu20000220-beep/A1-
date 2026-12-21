@@ -48,3 +48,30 @@
 }
 #lab-root #lab-regenerate-fit:not([hidden]) { font-weight:600; font-size:14px; }
 #lab-root #lab-direct-fit[hidden], #lab-root #lab-regenerate-fit[hidden] { display:none; }
+#lab-root #lab-local-photo-fitting.lab-studio-item { background:#fafbf7; border:1px solid #a4b69f; border-radius:14px; }
+#lab-root .lab-studio-item #lab-local-photo-title { margin:0 0 12px; font-size:21px; }
+#lab-root .lab-studio-item #lab-garment-photo-figure { padding:10px; margin:10px 0; border-radius:9px; }
+#lab-root .lab-studio-item #lab-garment-photo-figure figcaption { display:none; }
+#lab-root #lab-garment-photo-figure.lab-compact-item {
+  display:grid; grid-template-columns:78px minmax(0,1fr); align-items:center; column-gap:12px;
+}
+#lab-root .lab-compact-item #lab-garment-photo-preview { grid-row:1/3; width:78px; height:auto; background:transparent; }
+#lab-avatar-option { overflow-wrap:anywhere; font-size:15px; line-height:1.45; }
+#lab-avatar-option span { display:block; color:#3b594b; font-size:13px; margin-top:3px; }
+#lab-root .lab-compact-item #lab-garment-outline-redraw { font-size:13px; min-height:44px; margin:0; padding:4px 0; background:transparent; border:none; color:#294b3c; text-decoration:underline; text-underline-offset:3px; }
+#lab-root .lab-studio-item .lab-photo-check { margin:10px 0; font-size:15px; line-height:1.55; }
+#lab-root .lab-studio-item #lab-local-fit-target { width:100%; padding:7px; border:1px solid #a7b9ad; border-radius:7px; }
+#lab-root .lab-studio-item #lab-local-photo-consent { width:21px; height:21px; vertical-align:middle; accent-color:#294b3c; }
+#lab-root .lab-studio-item #lab-portrait-fitting-limit { font-size:13px; margin:8px 0; line-height:1.5; }
+#lab-root .lab-studio-item :is(#lab-direct-fit, #lab-local-photo-fit) { margin:6px 0; width:100%; }
+#lab-root #lab-change-style:not([hidden]) { display:block; margin:4px auto; padding:8px 10px; font-size:14px; min-height:44px; background:transparent; border:none; color:#294b3c; text-decoration:underline; text-underline-offset:3px; }
+#lab-root .lab-studio-review :is(#lab-portrait-fitting-limit, .lab-photo-check:has(#lab-local-photo-consent), #lab-local-photo-fit),
+#lab-root .lab-studio-item:has(#lab-local-photo-result[hidden]) .lab-photo-controls { display:none; }
+#lab-root .lab-studio-item #lab-garment-outline-suggested { width:100%; border-radius:9px; }
+#lab-root #lab-fold-control:not([hidden]) {
+  display:grid; grid-template-columns:auto minmax(0,1fr) 3.4em; gap:10px;
+  max-width:360px; margin:0 auto; align-items:center; line-height:1.4;
+  font-size:14px; font-weight:600; color:#294b3c; font-variant-numeric:tabular-nums;
+}
+#lab-root #lab-fold-strength { min-width:0; width:100%; accent-color:#294b3c; margin:0; height:44px; }
+#lab-fold-control span:last-child { text-align:right; }

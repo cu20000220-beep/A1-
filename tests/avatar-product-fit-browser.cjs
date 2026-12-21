@@ -278,7 +278,8 @@ async function run(browser) {
     await noFit();
 
     // The same Black XL was targeted at MODEL A by the avatar chat above.
-    // A fresh selection from home search should still start with the photo.
+    // Home preserves the consented avatar. The user may explicitly switch
+    // to fitting on the analysis photo, with fresh permission.
     assert.ok(await $('#avatar-reference-consent').isChecked());
     assert.ok(await $('#avatar-proportion-consent').isChecked());
     await $('#shopping-query').fill('검정 반팔 티셔츠 XL');
@@ -286,6 +287,9 @@ async function run(browser) {
     await $('#shopping-discovery [data-discovery-fit="' + black + '"]').click();
     await $('#lab-selected-catalog[data-image-state=ready] [data-selected-catalog-buy="' + black + '"]').waitFor();
     await target.waitFor();
+    assert.equal(await target.inputValue(), 'portrait');
+    await noFit();
+    await target.selectOption('photo');
     assert.equal(await target.inputValue(), 'photo');
     await noFit();
     await consent.check();

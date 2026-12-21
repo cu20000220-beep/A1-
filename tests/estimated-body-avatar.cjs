@@ -340,6 +340,26 @@ test('both studio portraits keep clothing contours registered to body pixels and
         assert.equal(pixels[(y * 341 + x) * 4 + 2], 144, 'elbows and wrists use the short sleeve front');
       }
       assert.equal(pixels[(190 * 341 + 70) * 4 + 2], 0, 'the outside backdrop is untouched');
+      // On the narrow-shoulder fixture the outer edge of B's cream sleeve
+      // moves farther right than the shoulder cap. Check the actual shirt
+      // triangles against the same projected points on the stock frame.
+      const narrow = await renderStudioModel(model, profile.build({legTorsoRatio:1.43}, {
+        shoulderWidthCm:36, hipWidthCm:40
+      }));
+      const {mapping} = studioMappingFor(narrow.canvas);
+      const {studioShirt} = require('../assets/garment-pose.js');
+      const area = (a,b,p) => (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x);
+      for (const pattern of ['black','royal']) {
+        const {triangles} = studioShirt(pattern, narrow.canvas.fittingContour, {left:0,top:0});
+        for (const edge of [[129,144],[243,144],[243,145]]) {
+          const p = mapping.project(edge);
+          assert.ok(triangles.some(([a,b,c]) => {
+            const sign = Math.sign(area(a,b,c));
+            return sign && sign*area(a,b,p)>=0 && sign*area(b,c,p)>=0 && sign*area(c,a,p)>=0;
+          }), pattern + ' must cover the base sleeve at ' + edge);
+        }
+      }
+      releaseStudioModel(narrow);
     }
     const corrected = await renderStudioModel(model, {}, {frontWaistRatio: .18});
     assert.ok(width(corrected.canvas.fittingContour.waist) > width(front.waist));
@@ -439,10 +459,19 @@ test('fabric decoder uses both avatar proportions and new latent samples and pro
     const contour = {shoulders:pair(55,110),chest:pair(42,145),waist:pair(waist,185),hem:pair(40,216)};
     const draw = createFabric({pixels:bytes, garment, contour, model:'female', pattern:'royal', print:[240,291,51]},
       () => ((seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296));
-    const first = draw().slice(), second = draw();
+    const first = draw().slice(), beforeAdjusting = seed;
+    const softer = draw.shade(.25).slice(), stronger = draw.shade(1.5).slice();
+    assert.equal(seed, beforeAdjusting, 'dragging must not sample new folds');
+    assert.notDeepEqual(softer,stronger);
+    assert.deepEqual(draw.shade(1),first,'restoring the slider must restore the exact frame');
+    assert.throws(()=>draw.shade(NaN),/fabric_strength_invalid/);
+    const second = draw();
     assert.deepEqual(first.subarray(0, 464*200*4),second.subarray(0,464*200*4));
     assert.deepEqual(first.subarray(464*490*4),second.subarray(464*490*4));
     const center = (291*464+240)*4;
+    assert.deepEqual(softer.subarray(0,464*200*4),stronger.subarray(0,464*200*4));
+    assert.deepEqual(softer.subarray(464*490*4),stronger.subarray(464*490*4));
+    assert.deepEqual(softer.subarray(center-40,center+40),stronger.subarray(center-40,center+40));
     assert.deepEqual(first.subarray(center-40,center+40),bytes.subarray(center-40,center+40));
     let changed = 0;
     for(let i=2;i<bytes.length;i+=4) if(Math.abs(first[i]-second[i])>3) changed++;
