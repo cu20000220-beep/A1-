@@ -18,7 +18,7 @@ async function run(browser) {
     isMobile: true, hasTouch: true, locale: 'ko-KR', serviceWorkers: 'block'
   });
   const errors = [], requests = [];
-  let catalogUnavailable = false;
+  let failObserved = false, failApproved = false, catalogGate, releaseCatalog;
   await context.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname;
     requests.push(p);
@@ -29,9 +29,10 @@ async function run(browser) {
     if (p === '/api/policy') return route.fulfill({ json: {
       localFashionEnabled: true, freeBetaMode: false, billingEnabled: false, accountRequiredForSaving: true
     } });
-    if (catalogUnavailable && ['/assets/observed-products.json', '/assets/approved-products.json'].includes(p)) {
+    if ((failObserved && p === '/assets/observed-products.json') || (failApproved && p === '/assets/approved-products.json')) {
       return route.fulfill({status:503,body:'temporary failure'});
     }
+    if (catalogGate && p === '/assets/observed-products.json') await catalogGate;
     if (p.endsWith('.html')) return route.fulfill({ status: 308, headers: { Location: p.slice(0, -5) } });
     const file = path.resolve(root, p === '/' ? 'index.html' : p.slice(1) + (path.extname(p) ? '' : '.html'));
     if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) {
@@ -91,15 +92,53 @@ async function run(browser) {
     assert.equal(await model.inputValue(), 'female');
     assert.equal(await studio.locator('[data-quick-model=female]').getAttribute('aria-pressed'), 'true');
     assert.ok(await thumb.evaluate(c => c.width > 1 && c.height > 1));
-    catalogUnavailable = true;
+    failObserved = failApproved = true;
     await studio.locator('[data-quick-color=black]').tap();
     const failure = studio.getByText(/원하는 색상을 다시/);
     await failure.waitFor();
     assert.ok(await failure.evaluate(el => el.getBoundingClientRect().top < innerHeight));
-    catalogUnavailable = false;
+    // A valid but empty approved feed cannot answer for the failed catalog.
+    failApproved = false;
     await studio.locator('[data-quick-color=black]').tap();
-    await $('#avatar-recommendation-results [data-discovery-fit]:enabled').waitFor();
+    await $('#avatar-conversation-replies article:nth-child(2)').getByText(/상품 자료를 확인할 수 없습니다/).waitFor();
+    assert.ok(await failure.isVisible());
+    assert.equal(await $('#avatar-recommendation-results').getAttribute('data-state'), 'error');
+    failObserved = false;
+    // A size change during a slow first load must supersede the XL query.
+    const size = $('#avatar-quick-size'), matches = studio.getByRole('button',{name:'추천 후보 보기'});
+    const cards = $('#avatar-recommendation-results [data-discovery-fit]');
+    const blackM = 'wikimedia-144573623-330289195', blackXL = 'wikimedia-144573623-330289201';
+    catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
+    const loading = page.waitForRequest('**/assets/observed-products.json');
+    await studio.locator('[data-quick-color=black]').tap();
+    await loading;
+    await size.selectOption('M');
+    assert.ok(await matches.isHidden());
+    releaseCatalog();
+    await $('#avatar-recommendation-results [data-discovery-fit="' + blackM + '"]').waitFor();
+    assert.equal(await cards.count(), 1);
+    assert.equal(await $('#avatar-conversation-replies a').count(), 1);
+    assert.ok(await matches.evaluate(el => el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < innerHeight));
     assert.ok(await failure.isHidden());
+    // The item image loads lazily when the card approaches the viewport.
+    await matches.tap();
+    await $('#avatar-recommendation-results [data-discovery-fit="' + blackM + '"]:enabled').waitFor();
+    // Replace an already rendered card too. No extra color tap is needed.
+    await size.selectOption('XL');
+    await matches.tap();
+    await $('#avatar-recommendation-results [data-discovery-fit="' + blackXL + '"]:enabled').waitFor();
+    assert.equal(await cards.count(), 1);
+    assert.equal(await $('#avatar-conversation-replies a').count(), 1);
+    // Once a typed search takes over, the picker must leave it alone.
+    await $('#avatar-conversation-input').fill('파랑 반팔 티셔츠 XL');
+    await $('#avatar-conversation-send').click();
+    assert.ok(await matches.isHidden());
+    await $('#avatar-recommendation-results [data-discovery-fit="' + royal.id + '"]:enabled').waitFor();
+    const history = await $('#avatar-conversation-replies').innerText();
+    await size.selectOption('M');
+    assert.ok(await matches.isHidden());
+    assert.equal(await cards.getAttribute('data-discovery-fit'), royal.id);
+    assert.equal(await $('#avatar-conversation-replies').innerText(), history);
     await $('#shopping-query').fill('파랑 반팔 티셔츠 XL');
     await $('#shopping-search-form [type=submit]').click();
     await $('#shopping-discovery [data-discovery-fit="' + royal.id + '"]').click();
@@ -244,7 +283,7 @@ async function run(browser) {
   } catch (error) {
     console.error(await $('#ai-status, #lab-local-photo-status, #lab-generated-fit').allTextContents(), errors);
     throw error;
-  } finally { await context.close(); }
+  } finally { releaseCatalog?.(); await context.close(); }
 }
 
 (async () => {

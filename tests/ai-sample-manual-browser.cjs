@@ -69,6 +69,17 @@ async function open(browser, { lang = 'ko', delayExample = false, noWebgl = true
 const ai = page => page.evaluate(() => window.__ai);
 const exampleRequests = requests => requests.filter(file => file === '/assets/photos/man.jpg').length;
 
+// Playwright scrolls offscreen inputs into view when clicking. Check the
+// user's viewport first, before the next interaction can hide a regression.
+async function visibleStep(page, first, last) {
+  await page.waitForFunction(([first, last]) => {
+    const top = document.querySelector(first)?.getBoundingClientRect();
+    const bottom = document.querySelector(last)?.getBoundingClientRect();
+    return top?.height && bottom?.height && top.top >= document.querySelector('header').getBoundingClientRect().bottom - 1
+      && bottom.bottom <= innerHeight + 1;
+  }, [first, last], { timeout: 5000 });
+}
+
 async function manualFlow(browser) {
   const t = await open(browser);
   const { page, requests } = t;
@@ -85,6 +96,7 @@ async function manualFlow(browser) {
 
     await page.locator('#ai-sample-manual').click();
     await page.locator('#ai-photo-reference[open]').waitFor();
+    await visibleStep(page, '#ai-reference-crop', '#ai-reference-apply');
     assert.equal(exampleRequests(requests), 1);
     assert.equal(await page.locator('#ai-photo-reference').getAttribute('data-mode'), 'manual');
     assert.equal(await page.locator('#ai-reference-apply').isDisabled(), true, 'nothing is used before the face confirmation');
@@ -98,6 +110,7 @@ async function manualFlow(browser) {
     await page.locator('#ai-reference-face-confirm').check();
     await page.locator('#ai-reference-apply').click();
     await page.locator('#ai-result[data-photo-mode=manual]').waitFor();
+    await visibleStep(page, '#ai-canvas', '#ai-summary');
     state = await ai(page);
     assert.deepEqual([state.ctor, state.send, state.submits, state.analysisReady, state.referenceReady], [0, 0, 0, 0, ['manual']],
       'only the manual reference event exists; no AI success event or metrics were invented');
@@ -152,8 +165,15 @@ async function aiButtonStillWorks(browser) {
   try {
     await t.page.locator('#ai-sample-check > summary').click();
     await t.page.locator('#ai-sample-analyze').click();
+    await t.page.locator('#ai-photo-reference[data-mode=ai-review][open]').waitFor();
+    await visibleStep(t.page, '#ai-reference-crop', '#ai-reference-apply');
+    await t.page.locator('#ai-reference-face-confirm').check();
+    await t.page.locator('#ai-reference-crop').press('PageUp');
+    assert.equal(await t.page.locator('#ai-reference-face-confirm').isChecked(), false, 'a changed crop requires a fresh confirmation');
+    assert.equal(await t.page.locator('#ai-reference-apply').isDisabled(), true);
     await confirmAnalysisCrop(t.page);
     await t.page.waitForFunction(() => window.__ai.analysisReady === 1);
+    await visibleStep(t.page, '#ai-canvas', '#ai-metrics');
     const state = await ai(t.page);
     assert.ok(state.ctor >= 1 && state.send >= 1 && state.submits >= 1, 'the existing AI button still runs the analysis path');
     assert.deepEqual(t.errors, []);

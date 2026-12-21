@@ -171,6 +171,7 @@
  async function recommend(filters = avatarConditions, options = {}) {
   const profile=studioMeasurements?.current();
   if(!recommendations||personal.hidden||!filters)return {state:'empty',count:0,unconfirmed:0};
+  quickStudio?.hideMatches();
   if(options.more){
    for(const url of recommendations.summary()?.productUrls||[])seenAvatarUrls.add(url);
   }else if(options.requested&&Object.keys(filters).some(key=>avatarConditions[key]!==filters[key]))seenAvatarUrls.clear();
@@ -322,38 +323,59 @@
   retry.addEventListener('click',()=>portraitRetry.click());
   const feedback=element('p');feedback.setAttribute('role','status');
   const searchNotice=element('p');searchNotice.setAttribute('role','status');searchNotice.hidden=true;
-  let searchRevision=0;
+  const matches=element('button','추천 후보 보기');matches.type='button';matches.hidden=true;
+  matches.id='avatar-quick-matches';matches.setAttribute('aria-controls',target.id);
+  let searchRevision=0,quickSearch=null;
+  function hideMatches(){matches.hidden=true;}
   function cancelNotice(){
-   searchRevision++;searchNotice.hidden=true;
+   searchRevision++;searchNotice.hidden=true;hideMatches();
   }
-  size.addEventListener('change',cancelNotice);
+  function showCard(){
+   if(panel.hidden||target.hidden||target.dataset.state!=='ready'||quickSearch?.conditions!==avatarConditions)return;
+   const card=target.querySelector('[data-discovery-id],[data-approved-recommendation]')||target;
+   card.setAttribute('tabindex','-1');card.focus({preventScroll:true});
+   card.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  matches.addEventListener('click',showCard);
+  async function findShirt(color,focusCard){
+   // Older exclusions from “more” must not suppress the first match.
+   seenAvatarUrls.clear();
+   const request=++searchRevision;
+   I.setText(searchNotice,'상품을 찾고 있습니다.');searchNotice.hidden=false;
+   // ask installs new conditions before awaiting the catalog. Keep their
+   // identity so a later typed search (even for the same item) takes over.
+   const pending=conversation.ask(color+' 반팔 티셔츠 '+size.value,{fresh:true});
+   quickSearch={color,conditions:avatarConditions};
+   const found=await pending;
+   if(request!==searchRevision)return;
+   // On mobile the conversation's error and retry button can be several
+   // screens below the color picker. Keep a local recovery path in view.
+   searchNotice.hidden=found||target.hidden||target.dataset.state!=='error';
+   if(!searchNotice.hidden)I.setText(searchNotice,'상품 정보를 불러오지 못했습니다. 원하는 색상을 다시 눌러 주세요.');
+   if(!found||panel.hidden||target.hidden||quickSearch.conditions!==avatarConditions)return;
+   if(focusCard)showCard();
+   else matches.hidden=!recommendations.summary().count;
+  }
+  size.addEventListener('change',()=>{
+   cancelNotice();
+   // Replace both the pending chat reply and the card without moving focus
+   // away from the size and color controls.
+   if(!panel.hidden&&quickSearch&&quickSearch.conditions===avatarConditions)void findShirt(quickSearch.color,false);
+  });
   const searches=['검정','파랑'].map((color,i)=>{
    const item=element('button',color+' 티셔츠');
    item.type='button';item.dataset.quickColor=i?'blue':'black';
    item.setAttribute('aria-controls',target.id);
-   item.addEventListener('click',async event=>{
+   item.addEventListener('click',event=>{
     if(!event.isTrusted||panel.hidden||!portraitResult||item.disabled)return;
-    // Older exclusions from “more” must not suppress the first match.
-    seenAvatarUrls.clear();
-    const request=++searchRevision;
-    I.setText(searchNotice,'상품을 찾고 있습니다.');searchNotice.hidden=false;
-    const found=await conversation.ask(color+' 반팔 티셔츠 '+size.value,{fresh:true});
-    if(request!==searchRevision)return;
-    // On mobile the conversation's error and retry button can be several
-    // screens below the color picker. Keep a local recovery path in view.
-    searchNotice.hidden=found||target.hidden||target.dataset.state!=='error';
-    if(!searchNotice.hidden)I.setText(searchNotice,'상품 정보를 불러오지 못했습니다. 원하는 색상을 다시 눌러 주세요.');
-    if(!found||panel.hidden||target.hidden)return;
-    const card=target.querySelector('[data-discovery-id]')||target;
-    card.setAttribute('tabindex','-1');card.focus({preventScroll:true});
-    card.scrollIntoView({block:'start',behavior:'instant'});
+    void findShirt(color,true);
    });
    colors.append(item);return item;
   });
   models.className='quick-models';colors.className='quick-colors';
   const options=element('div');options.className='quick-options';
   options.append(element('strong','반팔 티셔츠 찾기'),label);
-  choices.append(models,options,colors);
+  choices.append(models,options,colors,matches);
   const body=element('div');body.className='quick-body';body.append(preview,choices);
   const note=element('p','판매처의 예시 옵션입니다. 실제 사이즈는 상품 실측표에서 확인하세요.');
   const other=element('button','다른 옷 검색하기');
@@ -378,7 +400,7 @@
     preview.getContext('2d')?.drawImage(ready,0,0,170,256);
    }
   }
-  return {sync,reset(){size.value='XL';},element:panel};
+  return {sync,hideMatches,reset(){cancelNotice();quickSearch=null;size.value='XL';},element:panel};
  }
  function mountPersonal() {
   personal=element('section');personal.id='studio-personal-workbench';personal.hidden=true;
@@ -425,6 +447,7 @@
    conversation=window.A1ShoppingConversation?.create(chatTarget,{
     prefix:'avatar',getConditions:()=>avatarConditions,getProfile:()=>studioMeasurements?.current(),
     onClarification:filters=>{
+     quickStudio?.hideMatches();
      if(avatarRequested)return;
      // Keep only parsed clothing preferences while asking for a garment.
      // Clear, rejected input and the existing photo lifecycle discard them.
